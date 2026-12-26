@@ -1,7 +1,7 @@
 """Run from repository root with python -m tools.build (Python 3.10+ and zstandard)."""
 from .place import Place
 from .world.kit import Kit
-from .world import rooftop
+from .world import rooftop,tropical
 
 def bake(course,place):
     plan=course.plan()
@@ -16,6 +16,6 @@ def bake(course,place):
 
 if __name__=='__main__':
     place=Place()
-    for course in (rooftop,):
+    for course in (rooftop,tropical):
         bake(course,place)
     place.save('RushIt_0.2.0.rbxl')

@@ -113,12 +113,12 @@ class Kit:
             f(r.at(d*.5+0,x).at(0,y*cos(tilt),-y*sin(tilt)),name,wid,thick,ln,c,solid,pitch=tilt,area=area,**kw)
         # Avoid coplanar overlapping materials at bends, without physical steps.
         overlap=r.overlap
-        k=(self.idx%3)*.022 if overlap else 0
+        k=(.023+(self.idx%3)*.019) if overlap else 0
         face(style,0,-body*.5-k,w,body,z+2*overlap,self.paints[style],True,stud=style not in ('beam','stairs'))
         band=CYAN if area==ALT else MINT if area==REC else GOLD
         for sign in SIDES:
             # Fascia and inset lip carry the same colours through all three maps.
-            face('Borda',sign*(w*.5-.48),-.52-k,.99,1.13,z+.5*overlap,band)
+            face('Borda',sign*(w*.5-.48),-.49-k*.3,.99,1.13,z+.5*overlap,band)
             if w>=32 and d>45:
                 face('Friso',sign*(w*.5-1.3),.022,.48,.075,z-.12,WHITE)
         height=min(p.y,p.y+h)
@@ -263,7 +263,7 @@ class Kit:
             foot=q.at(side*(edge+rw/2),0,gap)
             rise=h-floor
         else:
-            length=41 if risk else 33
+            length=36 if risk else 31
             foot=q.at(side*(edge+rw/2),0,0,180)
             rise=-floor
         self.deck(Deck(foot,length,rw,rise,'escape',REC,section))
@@ -291,17 +291,17 @@ class Kit:
         f(p.at(y=21),'Testeira',width+6,6,3.2,main,stud=True)
         f(p.at(y=21,s=-1.52),'Painel',width+1,5.2,.54,INK)
         f(p.at(y=24.24),'Coroa',width+7,.67,4,GOLD,stud=True)
-        if finish:
-            # Simple block lettering built into the gantry. No surface GUI.
-            chars={'F':['111','100','110','100','100'],'I':['111','010','010','010','111'],
-                'N':['1001','1101','1011','1001','1001'],'S':['111','100','111','001','111'],
-                'H':['101','101','111','101','101']}
-            x=-12
-            for ch in 'FINISH':
-                for row,bits in enumerate(chars[ch]):
-                    for col,b in enumerate(bits):
-                        if b=='1':f(p.at(x+col,(2-row)*.82+21,-1.86),'Letra',1,.82,.22,WHITE)
-                x+=len(chars[ch][0])+1
+        # Simple block lettering built into the gantry. No surface GUI.
+        chars={'F':['111','100','110','100','100'],'I':['111','010','010','010','111'],
+            'N':['1001','1101','1011','1001','1001'],'S':['111','100','111','001','111'],
+            'H':['101','101','111','101','101'],'T':['111','010','010','010','010'],
+            'A':['010','101','111','101','101'],'R':['110','101','110','101','101']}
+        x=-12 if finish else -9
+        for ch in ('FINISH' if finish else 'START'):
+            for row,bits in enumerate(chars[ch]):
+                for col,b in enumerate(bits):
+                    if b=='1':f(p.at(x+col,(2-row)*.82+21,-1.86),'Letra',1,.82,.22,WHITE)
+            x+=len(chars[ch][0])+1
         for sign in SIDES:
             for i in range(3):
                 f(p.at((width*.5-3-2.4*i)*sign,21,-1.87),'Listras',1.25,4,.2,GOLD,roll=-.32)
