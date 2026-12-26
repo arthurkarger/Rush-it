@@ -10,7 +10,7 @@ local Input={held={},pressed={},owners={},pad=Vector2.zero,stick=Vector2.zero,mo
  settings=Settings.clean(),reasons={},epoch=0}
 local keys={W="forward",S="back",A="left",D="right",LeftShift="sprint",RightShift="sprint",
  Space="jump",C="slide",LeftControl="slide",RightControl="slide",Q="dash",
- Backspace="backspace",H="hud",F3="debug",F2="options",One=1,Two=2,Three=3,Four=4,Five=5,Six=6,Seven=7,
+ Backspace="backspace",H="hud",F3="debug",F2="options",
  ButtonA="jump",ButtonX="dash",ButtonB="slide",ButtonL3="sprint",ButtonR2="sprint",DPadDown="backspace"}
 local function device()
  local p=UIS.PreferredInput

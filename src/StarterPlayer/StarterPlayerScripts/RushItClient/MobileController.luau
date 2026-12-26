@@ -1,6 +1,5 @@
 local Players=game:GetService("Players")
 local UIS=game:GetService("UserInputService")
-local Tween=game:GetService("TweenService")
 local Gui=game:GetService("GuiService")
 local R=game:GetService("ReplicatedStorage").RushIt
 local S=require(R.Shared.MobileSettings)
@@ -76,26 +75,14 @@ function Mobile:modeChanged()
  self.screen.Enabled=touch
  if self.menu.shade.Visible and not touch then self.menu:open(false) end
  if self.editing and not touch then self:edit(false) end
- local desktop=self.ui
- desktop.hud.Visible=not touch and not desktop.hidden
- desktop.help.Visible=desktop.hud.Visible
- if touch then
-  desktop.debug.Visible=false desktop.options.Visible=false self:layout()
- end
- if Input.mode=="Gamepad" then
-  for i,l in ipairs(self.hints) do l.Text=self.padHints[i] end
- else
-  for i,l in ipairs(self.hints) do l.Text=self.pcHints[i] end
- end
+ self.ui:modeChanged(touch)
+ if touch then self:layout() end
  if self.fallback then pcall(function() Gui.TouchControlsEnabled=not touch end) end
 end
 function Mobile:feedback(k,down)
  local b=self.buttons[k]
  if not b then return end
- if b.tween then b.tween:Cancel() end
- b.tween=Tween:Create(b.scale,TweenInfo.new(.065,Enum.EasingStyle.Quad),{Scale=down and .8 or 1})
- b.tween:Play()
- b.outline.Color=(down or (self.editing and self.selected==k)) and W.white or W.ink
+ W.press(b,down)
  if down and Input.settings.haptic and self.haptic then pcall(function() self.haptic:Play() end) end
 end
 function Mobile:cancel()
@@ -178,16 +165,9 @@ function Mobile:layout(drag,where)
   local entry=positions[key]
   local diameter=entry.r*2
   W.place(b.button,entry.pos.X,entry.pos.Y,diameter,diameter)
-  b.button.BackgroundTransparency=1-prefsNow.opacity
-  b.outline.Transparency=(1-prefsNow.opacity)*.62
-  if self.editing then
-   b.outline.Color=self.selected==key and W.white or W.ink
-   b.face.Visible=true b.status.Visible=false b.button.BackgroundColor3=b.color
-  end
+  W.style(b,prefsNow.opacity,self.editing,self.editing and self.selected==key)
  end
- local compact=v.X<620
- self.info.Visible=not compact
- self.barScale.Scale=math.clamp(v.Y/390,.83,1.28)
+ self.barScale.Scale=math.clamp(v.Y/390,.90,1.28)
  self.editScale.Scale=math.min((v.X*.46-8)/216,(v.Y-14)/245,1.36)
  self.run.Position=UDim2.fromScale(.32,.20)
  local d=math.clamp(v.Y*.25,72,142)
@@ -201,27 +181,31 @@ function Mobile:layout(drag,where)
 end
 function Mobile:edit(active)
  self.editing=active self.editor.Visible=active self.selected="jump"
+ if active then W.enter(self.editor,UDim2.fromScale(.25,.5),-1) end
  Input:pause("editing",active)
  self:layout()
  for key in pairs(self.buttons) do self:feedback(key,false) end
  if not active then self:flush() end
 end
 function Mobile:buildEditor()
- local frame=W.make(self.root,"Frame","Editar",W.ink,UDim.new(0,16))
+ local frame=W.make(self.root,"Frame","Editar")
  self.editor=frame frame.Visible=false frame.Active=true frame.ZIndex=6
  frame.Size=UDim2.fromOffset(216,245) frame.AnchorPoint=V(.5,.5) frame.Position=UDim2.fromScale(.25,.5)
  self.editScale=Instance.new("UIScale",frame)
- W.text(frame,"ARRASTE UM BOTÃO",6,11,204,28,16,W.mint)
- self.selection=W.text(frame,"PULO",8,43,200,30,16)
- W.button(frame,"−",15,80,89,42,function() self:adjust(self.selected.."Size",-1) end).TextSize=25
- W.button(frame,"+",111,80,89,42,function() self:adjust(self.selected.."Size",1) end).TextSize=23
- W.button(frame,"RESTAURAR LAYOUT",15,135,185,40,function()
+ W.panel(frame,216,245)
+ W.heading(frame,"ARRASTE",6,-3,183)
+ W.paper(frame,25,50,178,31,W.deep,-2,.08,.05)
+ self.selection=W.text(frame,"PULO",13,48,196,34,21,W.white,true)
+ self.selection.Rotation=-2
+ W.button(frame,"−",14,84,91,46,function() self:adjust(self.selected.."Size",-1) end,W.white,30,2)
+ W.button(frame,"+",110,84,91,46,function() self:adjust(self.selected.."Size",1) end,W.white,30,-3)
+ W.button(frame,"RESTAURAR LAYOUT",15,133,186,46,function()
   for _,k in ipairs(S.keys) do
    self:change(k.."X",0) self:change(k.."Y",0) self:change(k.."Size",1)
   end
   self:change("size",1) self:layout()
  end)
- W.button(frame,"PRONTO",15,187,185,42,function() self:edit(false) end,W.mint).TextColor3=W.ink
+ W.button(frame,"PRONTO",9,183,196,49,function() self:edit(false) end,W.red,27,-3)
 end
 function Mobile:joystick()
  local gui=player:WaitForChild("PlayerGui")
@@ -249,13 +233,7 @@ function Mobile:joystick()
  end)
 end
 function Mobile:init(ui)
- self.ui=ui self.hints={} self.pcHints={}
- for _,l in ipairs(ui.help:GetChildren()) do
-  if l:IsA("TextLabel") then table.insert(self.hints,l) end
- end
- table.sort(self.hints,function(a,b) return a.Position.Y.Offset<b.Position.Y.Offset end)
- for i,l in ipairs(self.hints) do self.pcHints[i]=l.Text end
- self.padHints={"L  mover     R  câmera","A  salto / borda      X  impulso","B  slide / rolamento","RT / L3  sprint",C.Test and "↓  checkpoint" or "RUSH IT!"}
+ self.ui=ui
  local screen=Instance.new("ScreenGui")
  screen.Name="RushItTouch" screen.ResetOnSpawn=false screen.DisplayOrder=6
  screen.ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets screen.ClipToDeviceSafeArea=true
@@ -295,21 +273,16 @@ function Mobile:init(ui)
   local b=W.action(self.group,k) self.buttons[k]=b
   b.button.InputBegan:Connect(function(t) self:action(t,k) end)
  end
- self.run=W.button(root,"CORRER",0,0,90,40,function()
+ self.run,self.setRun=W.button(root,"CORRER",0,0,93,45,function()
   Input.manual=not Input.manual
- end)
+  self:updateSprint()
+ end,W.ink,21,-4)
  self.run.AnchorPoint=V(.5,.5) self.run.ZIndex=4
- self.top=W.place(W.make(root,"Frame","Painel"),-8,6,238,42)
- self.top.AnchorPoint=V(1,0) self.top.Position=UDim2.new(1,-8,0,6) self.top.ZIndex=4
+ self.top=W.place(W.make(root,"Frame","Painel"),-8,4,55,46)
+ self.top.AnchorPoint=V(1,0) self.top.Position=UDim2.new(1,-8,0,4) self.top.ZIndex=4
  self.barScale=Instance.new("UIScale",self.top)
- self.info=W.text(self.top,"",0,0,101,38,13,W.mint)
- self.info.BackgroundColor3=W.ink self.info.BackgroundTransparency=.23
- Instance.new("UICorner",self.info).CornerRadius=UDim.new(0,11)
- self.speed=W.text(self.top,"00",106,0,71,38,16,W.white)
- self.speed.BackgroundColor3=W.ink self.speed.BackgroundTransparency=.2
- Instance.new("UICorner",self.speed).CornerRadius=UDim.new(0,11)
- local options=W.button(self.top,"•••",182,0,55,38,function() self.menu:open(true) end,W.ink)
- options.TextColor3=W.mint options.TextSize=21
+ W.paper(self.top,1,5,51,36,W.white,-7,.08,.11)
+ W.button(self.top,"•••",0,0,54,46,function() self.menu:open(true) end,W.ink,22,-6)
  self.menu=Menu.new(self)
  -- O ponteiro do joystick é independente dos botões e do dedo que gira a câmera.
  UIS.TouchStarted:Connect(function(t)
@@ -334,20 +307,20 @@ function Mobile:init(ui)
  end
  self:settings()
 end
+function Mobile:updateSprint()
+ if self.sprinting==Input.manual then return end
+ self.sprinting=Input.manual
+ self.setRun(Input.manual and W.red or W.ink,Input.manual and "SPRINT" or "CORRER")
+end
 function Mobile:step(m,dt)
  if not self.screen.Enabled or self.editing or self.menu.shade.Visible then return end
  self.rate-=dt if self.rate>0 then return end self.rate=.04
- self.run.Text=Input.manual and "SPRINT ✓" or "CORRER"
- self.run.TextColor3=Input.manual and W.mint or W.white
- local v=m.root.AssemblyLinearVelocity
- self.speed.Text=string.format("%02d s/s",math.sqrt(v.X^2+v.Z^2)+.5)
- self.info.Text=m.combo>1 and ("×"..m.combo.."  COMBO") or ("PISTA  "..(player:GetAttribute("RushArea") or 1))
+ self:updateSprint()
  local b=self.buttons.dash
  local cd=m.grounded and math.max(0,m.dashCD-m.now) or 0
  local lock=m.low or m.path or m.mods.lock>=0 or m.mods.blocked[m.grounded and "Dash" or "AirDash"]
  local ok=not lock and cd<=0 and (m.grounded or m.airReady)
- b.face.Visible=ok b.status.Visible=not ok
- b.status.Text=cd>0 and string.format("%.1f",cd) or "—"
- b.button.BackgroundColor3=ok and b.color or W.panel
+ local fill=ok and 1 or (cd>0 and math.clamp(1-cd/C.Dash.Cool,0,1) or 0)
+ W.availability(b,ok,fill)
 end
 return Mobile

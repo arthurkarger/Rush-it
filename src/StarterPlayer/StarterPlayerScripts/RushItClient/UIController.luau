@@ -4,58 +4,81 @@ local M=require(R.MovementMath)
 local Input=require(script.Parent.InputController)
 local Player=game:GetService("Players").LocalPlayer
 local ui={lines={},tick=0}
-local rgb=Color3.fromRGB
-local navy,light,cyan,gold=rgb(19,24,36),rgb(247,250,255),rgb(82,239,221),rgb(255,209,65)
-local function box(parent,x,y,w,h,anchor)
- local b=Instance.new("Frame")
- b.BorderSizePixel=0 b.BackgroundColor3=navy b.BackgroundTransparency=.12
- b.Size=UDim2.fromOffset(w,h) b.Position=UDim2.new(anchor or 0,x,1,y)
- b.Parent=parent
- Instance.new("UICorner",b).CornerRadius=UDim.new(0,9)
- local edge=Instance.new("UIStroke",b) edge.Thickness=2 edge.Color=Color3.new(.025,.042,.069)
- return b
-end
-local function label(p,x,y,w,h,str,size,col,button)
- local l=Instance.new(button and "TextButton" or "TextLabel")
- l.Name=str:sub(1,12) l.Position=UDim2.fromOffset(x,y) l.Size=UDim2.fromOffset(w,h)
- l.BackgroundTransparency=1 l.TextColor3=col or light l.TextSize=size l.Font=Enum.Font.GothamBold
- l.TextXAlignment=Enum.TextXAlignment.Left l.TextStrokeTransparency=.63 l.Text=str l.Parent=p
- return l
+local W=require(script.Parent.TouchWidgets)
+local light=W.white
+local offset=UDim2.fromOffset
+local half=UDim2.fromScale(.5,.5)
+local function panel(screen,title,key,w,h)
+ local frame=W.make(screen,"Frame",title)
+ local corner=key~="F2"
+ frame.Visible=false frame.AnchorPoint=Vector2.new(.5,.5) frame.Position=half
+ if corner then frame.AnchorPoint=Vector2.new(0,1) end
+ frame.Size=offset(w,h) frame.ZIndex=4
+ local scale=Instance.new("UIScale",frame)
+ local function fit()
+  local v=screen.AbsoluteSize
+  scale.Scale=math.max(.1,math.min((v.X-28)/(w+18),(v.Y-24)/(h+38),corner and 1.12 or 1.36))
+ end
+ screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(fit) fit()
+ W.panel(frame,w,h)
+ local heading=W.heading(frame,title,4,-19,212)
+ heading.ZIndex=2
+ W.paper(frame,w-91,5,75,34,W.deep,3,.08,.1)
+ W.text(frame,key,w-90,6,72,32,20,W.white,true).Rotation=3
+ return frame
 end
 function ui:init(settings)
  local screen=Instance.new("ScreenGui")
  screen.Name="RushItPractice" screen.ResetOnSpawn=false screen.DisplayOrder=3
+ screen.ScreenInsets=Enum.ScreenInsets.CoreUISafeInsets screen.ClipToDeviceSafeArea=true
+ screen.ZIndexBehavior=Enum.ZIndexBehavior.Sibling
  screen.Parent=Player:WaitForChild("PlayerGui")
  self.screen=screen
- self.hud=box(screen,20,-155,270,132)
- self.title=label(self.hud,14,5,236,19,"RUSH IT!   /   01  CORRIDA",13,cyan)
- self.speed=label(self.hud,12,22,76,44,"00",38)
- label(self.hud,86,38,72,20,"studs/s",13)
- self.combo=label(self.hud,174,32,85,26,"",19,gold)
- local rail=box(self.hud,14,-62,242,8) rail.BackgroundColor3=rgb(60,78,96)
- self.fill=Instance.new("Frame",rail) self.fill.BorderSizePixel=0 self.fill.BackgroundColor3=cyan
- self.state=label(self.hud,14,83,242,21,"Idle",18)
- self.dash=label(self.hud,14,106,125,21,"",14,cyan)
- self.air=label(self.hud,142,106,120,21,"",14,cyan)
- self.help=box(screen,-304,-155,284,132,1)
- label(self.help,14,7,252,22,"SHIFT correr    Q impulso    C slide",14)
- label(self.help,14,31,260,22,"ESPAÇO saltar / transpor / subir",14)
- label(self.help,14,55,260,22,"C antes de cair    •    cambalhota",14)
- label(self.help,14,79,264,22,C.Test and "1–7 pistas    BACKSPACE voltar" or "CTRL também ativa o slide",14,gold)
- label(self.help,14,103,260,22,"F2 câmera    F3 debug    H ocultar",14,cyan)
- self.debug=box(screen,20,-350,348,181) self.debug.Visible=false
- self.stats=label(self.debug,12,7,329,166,"",14)
- self.stats.Font=Enum.Font.Code
- self.options=box(screen,-303,-342,283,173,1) self.options.Visible=false
- label(self.options,14,6,256,25,"CÂMERA   /   clique para ajustar",14,cyan)
- for i,option in ipairs({{"Shake","Impacto"},{"Bank","Inclinação"},{"FovScale","FOV dinâmico"},{"Lines","Linhas de velocidade"}}) do
-  local key,title=option[1],option[2]
-  local b=label(self.options,14,31+(i-1)*34,251,32,title,15,light,true)
-  local function refresh() b.Text=title.."   •   "..math.floor(settings[key]*100+.5).."%" end
-  b.Activated:Connect(function()
-   settings[key]=settings[key]>.5 and .5 or (settings[key]>0 and 0 or 1) refresh()
-  end) refresh()
+ self.hud=panel(screen,"MOVIMENTO","H",391,254)
+ W.paper(self.hud,-6,54,388,51,W.red,-2,.03,.055,20)
+ self.speed=W.text(self.hud,"",2,48,156,65,33,W.white,true)
+ self.speed.Rotation=-3
+ self.state=W.text(self.hud,"",147,51,223,50,25,W.white,true)
+ self.state.Rotation=-2
+ local line=W.place(W.make(self.hud,"Frame","Momentum",W.coal),21,112,345,5)
+ self.fill=W.make(line,"Frame","Reserva",W.white)
+ self.status=W.text(self.hud,"",12,125,364,26,15)
+ self.controls=W.text(self.hud,"",15,159,361,81,15)
+ self.controls.LineHeight=1.35
+ self.debug=panel(screen,"DIAGNÓSTICO","F3",372,233)
+ self.stats=W.text(self.debug,"",18,45,340,177,16)
+ self.stats.TextXAlignment=Enum.TextXAlignment.Left self.stats.Font=Enum.Font.Code
+ self.stats.LineHeight=1.2
+ self.options=panel(screen,"CÂMERA","F2",371,244)
+ self.items={}
+ local function focus(active)
+  for _,row in ipairs(self.items) do
+   row.paint(row==active and W.red or W.coal)
+  end
  end
+ for i,entry in ipairs({{"Shake","Impacto"},{"Bank","Inclinação"},{"FovScale","FOV dinâmico"},{"Lines","Linhas de velocidade"}}) do
+  local key,title=entry[1],entry[2]
+  local row={dest=offset(12-(i%2)*6,46+(i-1)*46)}
+  self.items[i]=row
+  row.frame=W.place(W.make(self.options,"Frame",key),0,0,349,46)
+  row.frame.Position=row.dest
+  local function update()
+   row.value.Text=math.floor(settings[key]*100+.5).."%"
+  end
+  local button,label,art
+  button,row.paint,label,art=W.button(row.frame,title,0,0,349,46,function()
+   settings[key]=settings[key]>.5 and .5 or (settings[key]>0 and 0 or 1)
+   focus(row) update()
+  end,W.coal,22,-1)
+  W.place(label,22,1,222,44) label.Font=Enum.Font.GothamBold label.TextSize=17
+  label.TextXAlignment=Enum.TextXAlignment.Left label.Rotation=-1
+  W.paper(art,247,6,80,32,W.white,3,.09,.05)
+  row.value=W.text(art,"",242,4,88,35,22,W.ink,true)
+  row.value.Rotation=3
+  button.MouseEnter:Connect(function() focus(row) end)
+  update()
+ end
+ focus(self.items[1])
  for i=1,26 do
   local b=Instance.new("Frame") b.AnchorPoint=Vector2.new(.5,.5) b.BorderSizePixel=0
   b.BackgroundColor3=light b.Visible=false b.Parent=screen
@@ -81,27 +104,37 @@ function ui:wind(k,dt)
   end
  end
 end
+function ui:modeChanged(touch)
+ if touch then self.debug.Visible=false self.options.Visible=false self.hud.Visible=false end
+end
 function ui:toggle(k)
- if k=="hud" then self.hidden=self.hud.Visible end
- self[k].Visible=not self[k].Visible
- if k=="hud" then self.help.Visible=self.hud.Visible end
+ local target=self[k]
+ local show=not target.Visible
+ self.debug.Visible=false self.options.Visible=false self.hud.Visible=false
+ if not show then return end
+ target.Visible=true
+ W.enter(target,k=="options" and half or UDim2.new(0,16,1,-15),-1)
+ if k=="options" then
+  for i,row in ipairs(self.items) do W.enter(row.frame,row.dest,1,i) end
+ end
+ self.tick=0
 end
 function ui:step(m,dt)
- if Input.mode=="Touch" then return end
+ if Input.mode=="Touch" or not (self.hud.Visible or self.debug.Visible) then return end
  self.tick-=dt if self.tick>0 then return end self.tick=.05
  local live=m.root.AssemblyLinearVelocity
  local s=M.flat(live).Magnitude
- local id=Player:GetAttribute("RushArea") or 1
- self.title.Text=string.format("RUSH IT!   /   %02d  %s",id,C.Course.Names[id] or "")
- self.speed.Text=string.format("%02d",math.floor(s+.5))
- self.fill.Size=UDim2.fromScale(math.clamp(s/C.Run.Boost,0,1),1)
- self.fill.BackgroundColor3=s>C.Run.Limit and gold or cyan
- self.combo.Text=m.combo>1 and ("×"..m.combo.."  LINK") or ""
- self.state.Text=m.f.state..(m.low and m.f.state=="Walk" and "  •  baixo" or "")
  local cd=math.max(0,m.dashCD-m.now)
- self.dash.Text=cd>0 and string.format("DASH   %.1fs",cd) or "DASH   OK"
- self.air.Text=m.airReady and "AIR   OK" or "AIR   —"
- self.dash.TextColor3=cd>0 and light or cyan self.air.TextColor3=m.airReady and cyan or light
+ if self.hud.Visible then
+  self.speed.Text=string.format("%02d studs/s",math.floor(s+.5))
+  self.state.Text=m.f.state..(m.low and m.f.state=="Walk" and " • baixo" or "")
+  self.fill.Size=UDim2.fromScale(math.clamp(s/C.Run.Boost,0,1),1)
+  self.fill.BackgroundColor3=s>C.Run.Limit and W.red or W.white
+  self.status.Text=string.format("Dash  %s     Ar  %s     Combo  ×%d",cd>0 and string.format("%.1fs",cd) or "OK",m.airReady and "OK" or "—",m.combo)
+  local pad=Input.mode=="Gamepad"
+  local commands=pad and "L / R   mover e olhar     RT ou L3   correr\nA   saltar     X   impulso     B   slide / rolar" or "WASD   mover     Shift   correr     Espaço   saltar\nQ   impulso     C ou Ctrl   slide / rolar"
+  self.controls.Text=commands.."\n"..(C.Test and (pad and "↓   centro" or "Backspace   centro     ") or "")..(pad and "" or "F2   câmera     F3   dados")
+ end
  if self.debug.Visible then
   local n=m.contact and m.contact.n or (m.floor and m.floor.Normal or Vector3.zero)
   self.stats.Text=string.format("H %05.1f    V %+06.1f    t %.2f\n%s > %s\nChão %s    parede %s    baixo %s\nN (%.2f, %.2f, %.2f)\nQ %.2f  slide %.2f  borda %.2f\nAr %s   saltos na parede %d/%d\nCoyote %.2f    buffer %.2f\nMultiplicador %.2f    combo %d",

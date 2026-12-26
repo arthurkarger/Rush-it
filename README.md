@@ -1,6 +1,6 @@
-# RUSH IT! 0.1.1 — Mobile Experience
+# RUSH IT! 0.1.1 — HUD e treino livre
 
-Laboratório de parkour R6 com sete pistas. O mesmo controlador executa os movimentos no celular, no computador e com gamepad.
+Uma praça de treino livre para praticar parkour R6 no celular, no computador e com gamepad. A versão continua em **0.1.1**. A cópia anterior está em [RushIt_0.1.1_Pistas.rbxl](backups/RushIt_0.1.1_Pistas.rbxl).
 
 ## Abrir no Studio
 
@@ -9,17 +9,19 @@ Laboratório de parkour R6 com sete pistas. O mesmo controlador executa os movim
 3. Use **Play** para entrar com um avatar. O projeto já contém os scripts, o cenário e os eventos de rede. Não é necessário executar o instalador da 0.1.0.
 4. Para conferir a interface no computador, use o emulador de dispositivos do Studio com um celular em paisagem e simulação de toque. Para jogar pelo aplicativo Roblox em Android ou iOS, publique uma experiência de teste com acesso para sua conta.
 
+## Praça de treino
+
+O jogador nasce no quadrado verde. Olhando na direção inicial, as passagens de Slide ficam à esquerda. À direita estão duas paredes paralelas separadas por 10 studs e a rampa. Atrás ficam as barreiras laranja de Vault, os blocos de salto e o mirante de 17 studs para praticar a cambalhota. Para voltar ao centro, use **Backspace**, o direcional para baixo ou **Voltar ao centro** nos ajustes de toque.
+
 ## No celular
 
 - Mova o joystick esquerdo aos poucos para andar. Leve até a borda para correr. Arraste a metade direita livre para girar a câmera.
-- **Seta verde** aciona salto, salto na parede, transposição ou subida de borda conforme a situação.
-- **Setas amarelas** ativam o impulso de chão ou aéreo. O número indica o tempo de recarga. Um traço indica indisponibilidade.
-- **Ícone azul** inicia um slide em velocidade ou uma cambalhota perto do impacto. Para saltar após deslizar, toque na seta verde.
+- **Seta para cima no fundo vermelho** aciona o salto, o salto na parede, o Vault ou o Mantle.
+- **Seta dupla** ativa o Dash terrestre ou aéreo. Durante a recarga, o botão perde contraste e a faixa vermelha se preenche. No ar, o ícone mostra se há um impulso disponível.
+- **Figura deslizando** inicia um Slide em velocidade ou um Roll pouco antes do impacto. Para um Slide Jump, toque na seta para cima durante o Slide.
 - Abra **•••** na parte superior. Em **Toque**, ajuste tamanho, opacidade, zona morta, vibração e qualidade. Desative o sprint automático para exibir o botão **Correr**, que alterna o sprint manual.
 - Em **Editar posições e tamanhos**, arraste um botão para selecioná-lo e use + ou −. **Restaurar layout** redefine as três posições e tamanhos. As posições são relativas à área segura. Se uma configuração não couber após uma mudança de tela, o jogo reposiciona os botões.
-- Em **Câmera**, ajuste os dois eixos, a suavização, o impacto, a inclinação, o FOV e as linhas de velocidade. Em **Pistas**, escolha 1 a 7 ou retorne ao checkpoint.
-
-A pista 6 combina corrida, slide no túnel, salto, impulso aéreo, corrida na parede esquerda, salto para fora e cambalhota. Continue apontando o joystick para a frente ao entrar na parede. Acione o azul pouco antes de tocar o chão.
+- Em **Câmera**, ajuste os dois eixos, a suavização, o impacto, a inclinação, o FOV e as linhas de velocidade.
 
 ## Teclado e controle
 
@@ -30,9 +32,9 @@ A pista 6 combina corrida, slide no túnel, salto, impulso aéreo, corrida na pa
 | Salto contextual | Espaço | A |
 | Impulso | Q | X |
 | Slide e rolamento | C ou Ctrl | B |
-| Checkpoint | Backspace | Direcional para baixo |
+| Voltar ao centro | Backspace | Direcional para baixo |
 
-No PC, 1–7 escolhem as pistas, F2 abre a câmera, F3 mostra informações de movimento e H alterna o painel. As teclas de treino dependem de Config.Test.
+No PC, a HUD começa oculta. **H** alterna o painel de movimento e controles. **F2** abre as opções de câmera e **F3** alterna o diagnóstico. Pressione a mesma tecla para fechar o painel. O retorno ao centro depende de Config.Test.
 
 ## Preferências e desempenho
 
@@ -50,4 +52,4 @@ Os perfis Baixo, Médio e Alto alteram as partículas, trilhas, linhas e a dist�
 
 ## Verificação em dispositivo
 
-Antes de distribuir, teste três dedos simultâneos, chat e menu do Roblox, perda de foco, morte e respawn, mudanças entre toque e controle Bluetooth, túnel, Wall Slide e combo da pista 6. Verifique se outro jogador vê as animações, se as configurações voltam após reconectar e se o desempenho se mantém com vários jogadores.
+Antes de distribuir, teste três dedos simultâneos, chat e menu do Roblox, perda de foco, morte e respawn, mudanças entre toque e controle Bluetooth, túnel, Wall Slide e queda do mirante. Verifique se outro jogador vê as animações, se as configurações voltam após reconectar e se o desempenho se mantém com vários jogadores.
