@@ -119,6 +119,6 @@ function Input:read()
   self.pressed={}
   for key,t in pairs(p) do if os.clock()-t>C.Input.MaxAge then p[key]=nil end end
  end
- return w,sprint,p,look.Y,f
+ return w,sprint,p,look.Y
 end
 return Input

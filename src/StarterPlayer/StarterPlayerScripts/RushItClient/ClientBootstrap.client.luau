@@ -42,12 +42,11 @@ local function register(p)
   local hum=char.Humanoid
   hum.EvaluateStateMachine=false hum.AutoRotate=false hum.WalkSpeed=0
   mine=Controller.new(char,function(s,v)
-   Cam:event(s,v) Mobile:signal(s,v)
+   Cam:event(s,v)
    local dir=mine.wish
-   if s=="Dash" or s=="AirDash" then dir=mine.dashDir
-   elseif s=="WallJump" and mine.contact then dir=mine.contact.n+Vector3.yAxis
+   if s=="WallJump" and mine.contact then dir=mine.contact.n+Vector3.yAxis
    elseif dir.Magnitude<.05 then dir=mine.face end
-   view:event(s,v,dir)
+   view.fx:event(s,v,dir)
   end)
   Input:reset() Cam:attach(mine)
   control:FireServer(char,"Ready")
@@ -56,7 +55,7 @@ end
 Players.PlayerRemoving:Connect(clear)
 control.OnClientEvent:Connect(function(char,kind,data)
  if mine and mine.char==char then
-  if kind=="Reset" then Input:reset() views[player]:pause() Cam:attach(mine) end
+  if kind=="Reset" then Input:reset() end
   mine:control(kind,data)
  end
 end)
@@ -78,7 +77,7 @@ RS.PreSimulation:Connect(function(dt)
   elseif not mine or (mine.root.Position-char.HumanoidRootPart.Position).Magnitude<(Input.mode=="Touch" and distances[Input.settings.quality] or C.Net.Distance) then
    view:step(dt,nil)
   else
-   if not view.culled then view:pause() end
+   if not view.culled then view.fx:step(dt,"Idle",0) view.culled=true end
   end
  end
  Fx.update(dt)

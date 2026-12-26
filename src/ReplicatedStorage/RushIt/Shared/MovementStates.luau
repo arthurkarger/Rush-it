@@ -1,46 +1,30 @@
 local C=require(script.Parent.Config)
 local S={list={},wall={WallRunLeft=true,WallRunRight=true,WallSlide=true},climb={Vault=true,Mantle=true}}
-local gait="Idle Walk Sprint"
-local ground="Vault Jump Slide Dash"
-local contacts="Mantle WallJump WallRunLeft WallRunRight WallSlide"
-local land="Landing Roll"
-local function set(names)
- local result={}
- for key in string.gmatch(names,"%w+") do result[key]=true end
- return result
+local function add(names,priority,duration,kind,interrupt)
+ for key in string.gmatch(names,"%w+") do
+  local to={}
+  for name in string.gmatch(interrupt or "","%w+") do to[name]=true end
+  S.list[key]={priority=priority,time=duration,kind=kind,to=to}
+ end
 end
--- As saídas por término ou perda de contato têm uma coluna própria.
-local function row(names,priority,time,kind,cancel,finish)
- local rule={priority=priority,time=time,kind=kind,to=set(cancel),finish=set(finish)}
- for name in pairs(set(names)) do S.list[name]=rule end
-end
-row(gait,1,nil,"ground",gait.." "..ground.." Fall",gait.." Fall")
-row("Landing",2,C.Land.Heavy,"ground",ground.." Fall",gait.." Fall")
-row("Slide",3,C.Slide.Time,"ground","Jump Fall",gait.." Fall")
-row("Dash",4,C.Dash.Time,"ground","Jump Slide Vault Fall",gait.." Fall")
-row("Jump",5,nil,"air","Fall AirDash "..contacts.." "..land,gait.." Fall")
-row("Fall",1,nil,"air","Jump AirDash "..contacts.." "..land,gait.." Fall")
-row("AirDash",4,C.Dash.AirTime,"air",contacts.." "..land,gait.." Fall")
-row("WallRunLeft WallRunRight",3,C.Wall.Time,"wall","WallJump AirDash Mantle "..land,gait.." Fall")
-row("WallSlide",3,C.Wall.Slide,"wall","WallJump AirDash Mantle "..land,gait.." Fall")
-row("WallJump",6,C.Wall.Detach,"air","AirDash Mantle "..land,gait.." Fall")
-row("Vault",7,C.Climb.MaxTime,"climb","",gait.." Fall")
-row("Mantle",7,C.Climb.Time,"climb","",gait.." Fall")
-row("Roll",8,C.Land.Roll,"ground","Fall",gait.." Fall")
-row("Stunned",10,nil,"locked","",gait.." Fall")
-function S.can(from,to,finished)
+add("Idle Walk Sprint",1,nil,"ground")
+add("Jump Fall",2,nil,"air","Landing Roll")
+add("Landing",3,C.Land.Heavy,"ground","Jump Slide Dash Vault")
+add("Slide",4,C.Slide.Time,"ground","Jump Fall")
+add("Dash",5,C.Dash.Time,"ground","Jump Slide Vault Fall")
+add("AirDash",6,C.Dash.AirTime,"air","WallRunLeft WallRunRight WallJump Mantle Roll Landing")
+add("WallRunLeft WallRunRight",5,C.Wall.Time,"wall","WallJump AirDash Mantle Landing Roll")
+add("WallSlide",4,C.Wall.Slide,"wall","WallJump AirDash Mantle Landing Roll")
+add("WallJump",7,C.Wall.Detach,"air","AirDash Landing Roll Mantle")
+add("Vault",8,.4,"climb")
+add("Mantle",8,C.Climb.Time,"climb")
+add("Roll",8,C.Land.Roll,"ground","Fall")
+add("Stunned",10,nil,"locked")
+function S.can(from,to,expired)
  local a,b=S.list[from],S.list[to]
  if not a or not b then return false end
- if to=="Stunned" then return true end
- if from==to then return a.kind=="ground" and a.priority==1 end
- return a.to[to]==true or (finished==true and a.finish[to]==true)
-end
-function S.gait(m)
- if m.vel.Magnitude<.8 or m.mods.blocked.Walk then return "Idle" end
- return m.sprint and not m.low and not m.mods.blocked.Sprint and "Sprint" or "Walk"
-end
-function S.landing(v)
- local c=C.Land
- return v>=c.Hard and c.Heavy or (v>=c.Mid and c.Medium or c.Light)
+ if from==to or expired or to=="Stunned" then return true end
+ if a.time or from=="Stunned" then return a.to[to]==true end
+ return b.priority>=a.priority or a.kind=="air" and b.kind=="ground"
 end
 return S

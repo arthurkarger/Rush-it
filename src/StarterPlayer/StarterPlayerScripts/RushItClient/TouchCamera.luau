@@ -34,7 +34,7 @@ function Touch:base(cam,m,dt)
  self.pending-=angle
  self.yaw-=angle.X self.pitch=math.clamp(self.pitch-angle.Y,-1.21,.94)
  local orbit=CFrame.Angles(0,self.yaw,0)*CFrame.Angles(self.pitch,0,0)
- local desired=m.low and (m.f.state=="Roll" and .62 or -1.25) or 1.28
+ local desired=m.low and -1.25 or 1.28
  self.eye+=(desired-self.eye)*M.alpha(m.low and 34 or 15,dt)
  local focus=m.root.Position+Y*self.eye
  if m.low and self.eye> -1.17 then
@@ -42,10 +42,10 @@ function Touch:base(cam,m,dt)
   if cap then self.eye=math.min(self.eye,cap.Distance-1.71) focus=m.root.Position+Y*self.eye end
  end
  local away=-orbit.LookVector
- local target=12.65
+ local target=12
  local hit=workspace:Spherecast(focus,.46,away*target,m.q)
  if hit then target=math.max(.15,hit.Distance-.21) end
- self.distance=math.min(target,self.distance+(target-self.distance)*M.alpha(8,dt))
+ self.distance=math.min(target,self.distance+(target-self.distance)*M.alpha(12,dt))
  cam.Focus=CFrame.new(focus)
  return CFrame.new(focus+away*self.distance)*orbit
 end

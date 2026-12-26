@@ -96,15 +96,7 @@ function Mobile:feedback(k,down)
  b.tween=Tween:Create(b.scale,TweenInfo.new(.065,Enum.EasingStyle.Quad),{Scale=down and .8 or 1})
  b.tween:Play()
  b.outline.Color=(down or (self.editing and self.selected==k)) and W.white or W.ink
-end
-function Mobile:signal(s,v)
- if Input.mode~="Touch" or not Input.settings.haptic or not self.haptic then return end
- local strong=s=="Landing" and v>=C.Land.Hard
- if not (strong or s=="Jump" or s=="Dash" or s=="AirDash" or s=="WallJump" or s=="Slide" or s=="Roll" or s=="Vault" or s=="Mantle") then return end
- local now=os.clock()
- if now<(self.nextPulse or 0) then return end
- self.nextPulse=now+.105
- pcall(function() self.haptic:Play() end)
+ if down and Input.settings.haptic and self.haptic then pcall(function() self.haptic:Play() end) end
 end
 function Mobile:cancel()
  if self.hands then
@@ -114,7 +106,7 @@ function Mobile:cancel()
   end
   table.clear(self.hands)
  end
- self.debugFinger=nil self.cameraTouch=nil self.stickTouch=nil self.dragTouch=nil
+ self.cameraTouch=nil self.stickTouch=nil self.dragTouch=nil
  if self.stickBase then self.stickBase.Visible=false end
  Camera:clear()
 end
@@ -314,15 +306,6 @@ function Mobile:init(ui)
  self.info.BackgroundColor3=W.ink self.info.BackgroundTransparency=.23
  Instance.new("UICorner",self.info).CornerRadius=UDim.new(0,11)
  self.speed=W.text(self.top,"00",106,0,71,38,16,W.white)
- self.speed.Active=true
- self.speed.InputBegan:Connect(function(t)
-  if not began(t) or Input.paused then return end
-  self.debugFinger=t
-  task.delay(.62,function()
-   if self.debugFinger==t and not Input.paused and self.screen.Enabled then ui:toggle("debug") end
-  end)
- end)
- self.speed.InputEnded:Connect(function(t) if self.debugFinger==t then self.debugFinger=nil end end)
  self.speed.BackgroundColor3=W.ink self.speed.BackgroundTransparency=.2
  Instance.new("UICorner",self.speed).CornerRadius=UDim.new(0,11)
  local options=W.button(self.top,"•••",182,0,55,38,function() self.menu:open(true) end,W.ink)

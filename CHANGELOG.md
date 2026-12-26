@@ -1,19 +1,5 @@
 # Histórico do RUSH IT!
 
-## 0.1.2 — Flow & Momentum
-
-- Aceleração, frenagem e curvas revistas. Fim do dash, slide, Roll e transposição agora pode levar direto à corrida. A matriz de estados diferencia cancelamento e término.
-- O slide usa a inclinação e o salto transfere parte da velocidade horizontal para a subida. O dash responde ao direcional ou à câmera e perde força gradualmente.
-- A corrida na parede verifica altura, continuidade, normal, distância e espaço à frente. O salto aproveita a velocidade tangencial e pode levar à parede oposta.
-- Vault e Mantle seguem a altura e a profundidade do obstáculo, com conferência de espaço livre e destino. A aterrissagem usa três intensidades e uma janela de 210 ms para Roll.
-- Animações procedurais dos seis motores R6 com balanço em curvas, impulsos assimétricos e recuperação. A câmera recua gradualmente e usa FOV de 70 a 87 graus.
-- Trilhas de até 4,1 studs durante impulsos, dissipação em até 100 ms e limpeza após retorno ao checkpoint. Partículas de contato e anéis menores.
-- AudioController reproduz efeitos espaciais com sons do cliente Roblox e limites por personagem. A vibração opcional acompanha ações aceitas localmente.
-- Validação de recargas, contatos e tempo acumulado em alta velocidade. Diagnóstico ampliado no PC e no celular. Preservados os controles, o editor do HUD, as preferências e as sete pistas.
-- Projeto com 632 objetos e 33 scripts. A cópia 0.1.1 permanece no repositório.
-
-Verificações locais de estrutura, compilação, simulação simplificada e layout concluídas. A avaliação de animações, áudio, câmera, colisões reais, rede, respawn, vibração e desempenho depende do Studio e de dispositivos físicos.
-
 ## 0.1.1 — Mobile Experience
 
 - Controle analógico relativo à câmera, sprint automático opcional e botão de sprint manual.

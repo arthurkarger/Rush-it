@@ -9,8 +9,7 @@ function P.ground(m)
  local hit=workspace:Blockcast(CFrame.new(m.pos-Y*(B.Foot-.76)),Vector3.new(B.Width-.11,.12,B.Width-.11),-Y*(.7+pad),m.q)
  if hit and hit.Normal.Y>B.Floor then
   local rise=-m.vel:Dot(M.flat(hit.Normal))/hit.Normal.Y
-  -- Conserva contato no topo de uma rampa quando a sola ainda encontra piso.
-  if m.vy<=math.max(3,rise+5) or (m.grounded and m.vy<=C.Run.Boost*.45) then return hit,rise end
+  if m.vy<=math.max(3,rise+5) then return hit,rise end
  end
 end
 function P.head(m)

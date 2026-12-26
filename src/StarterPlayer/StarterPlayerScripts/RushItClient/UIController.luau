@@ -45,8 +45,7 @@ function ui:init(settings)
  label(self.help,14,103,260,22,"F2 câmera    F3 debug    H ocultar",14,cyan)
  self.debug=box(screen,20,-350,348,181) self.debug.Visible=false
  self.stats=label(self.debug,12,7,329,166,"",14)
- self.stats.Font=Enum.Font.Code self.stats.TextWrapped=true self.stats.TextSize=13
- self.debugScale=Instance.new("UIScale",self.debug)
+ self.stats.Font=Enum.Font.Code
  self.options=box(screen,-303,-342,283,173,1) self.options.Visible=false
  label(self.options,14,6,256,25,"CÂMERA   /   clique para ajustar",14,cyan)
  for i,option in ipairs({{"Shake","Impacto"},{"Bank","Inclinação"},{"FovScale","FOV dinâmico"},{"Lines","Linhas de velocidade"}}) do
@@ -72,13 +71,13 @@ function ui:wind(k,dt)
   b.Visible=k>.035 and i<=budget
   if b.Visible then
    d.t=(d.t+dt*d.k*(1+k))%1
-   local r=.425+.165*d.t
+   local r=.38+.23*d.t
    local wx=d.x*self.screen.AbsoluteSize.X
    local wy=d.y*self.screen.AbsoluteSize.Y
    b.Rotation=math.deg(math.atan2(wy,wx))
    b.Position=UDim2.fromScale(.5+d.x*r,.5+d.y*r)
-   b.Size=UDim2.fromOffset(8+k*19*d.k,1.24)
-   b.BackgroundTransparency=1-.34*k*math.sin(math.pi*d.t)
+   b.Size=UDim2.fromOffset(14+k*49*d.k,1.5)
+   b.BackgroundTransparency=1-.57*k*math.sin(math.pi*d.t)
   end
  end
 end
@@ -88,7 +87,7 @@ function ui:toggle(k)
  if k=="hud" then self.help.Visible=self.hud.Visible end
 end
 function ui:step(m,dt)
- if Input.mode=="Touch" and not self.debug.Visible then return end
+ if Input.mode=="Touch" then return end
  self.tick-=dt if self.tick>0 then return end self.tick=.05
  local live=m.root.AssemblyLinearVelocity
  local s=M.flat(live).Magnitude
@@ -104,12 +103,9 @@ function ui:step(m,dt)
  self.air.Text=m.airReady and "AIR   OK" or "AIR   —"
  self.dash.TextColor3=cd>0 and light or cyan self.air.TextColor3=m.airReady and cyan or light
  if self.debug.Visible then
-  local touch=Input.mode=="Touch"
-  self.debugScale.Scale=touch and math.clamp(self.screen.AbsoluteSize.Y/620,.52,.85) or 1
-  self.debug.Position=touch and UDim2.fromOffset(9,8) or UDim2.new(0,20,1,-350)
   local n=m.contact and m.contact.n or (m.floor and m.floor.Normal or Vector3.zero)
-  self.stats.Text=string.format("H %05.1f    V %+06.1f    t %.2f\n%s > %s\nChão %s    parede %s    baixo %s\nN (%.2f, %.2f, %.2f)\nQ %.2f  slide %.2f  borda %.2f\nAr %s   saltos na parede %d/%d\nCoyote %.2f    buffer %.2f\nMomentum %02d/%d  x%.2f\n%s",
-   s,live.Y,m.f.age,m.f.prev,m.f.state,m.grounded and "sim" or "não",m.contact and (m.side<0 and "E" or (m.side>0 and "D" or "F")) or "-",m.low and "sim" or "não",n.X,n.Y,n.Z,cd,math.max(0,m.slideCD-m.now),math.max(0,m.climbCD-m.now),m.airReady and "sim" or "não",m.jumps,C.Wall.Jumps,math.max(0,m.coyote-m.now),math.max(0,m.jumpUntil-m.now),math.floor(m.vel.Magnitude+.5),C.Run.Limit,m.mods.speed,table.concat(m.recent," > "))
+  self.stats.Text=string.format("H %05.1f    V %+06.1f    t %.2f\n%s > %s\nChão %s    parede %s    baixo %s\nN (%.2f, %.2f, %.2f)\nQ %.2f  slide %.2f  borda %.2f\nAr %s   saltos na parede %d/%d\nCoyote %.2f    buffer %.2f\nMultiplicador %.2f    combo %d",
+   s,live.Y,m.f.age,m.f.prev,m.f.state,m.grounded and "sim" or "não",m.contact and (m.side<0 and "E" or (m.side>0 and "D" or "F")) or "-",m.low and "sim" or "não",n.X,n.Y,n.Z,cd,math.max(0,m.slideCD-m.now),math.max(0,m.climbCD-m.now),m.airReady and "sim" or "não",m.jumps,C.Wall.Jumps,math.max(0,m.coyote-m.now),math.max(0,m.jumpUntil-m.now),m.mods.speed,m.combo)
  end
 end
 return ui
