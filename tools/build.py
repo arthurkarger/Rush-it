@@ -1,21 +1,19 @@
-"""Run from repository root with python -m tools.build (Python 3.10+ and zstandard)."""
+"""Bake the two islands directly into the place. Run python -m tools.build."""
 from .place import Place
-from .world.kit import Kit
-from .world import rooftop,tropical,wildwood
+from .islands import wildwood, frostpeak
+from .islands.land import Island
 
-def bake(course,place):
-    plan=course.plan()
-    k=Kit(place,plan)
-    for r in plan.decks:k.deck(r)
-    for gap in plan.rifts:k.recovery(*gap)
-    for event in plan.hazards:k.hazard(*event)
-    k.markers()
-    course.art(k)
-    print(plan.name,k.parts,'parts',k.solid,'solid')
-    return k
+def build():
+    place=Place()
+    islands=[]
+    for snow,plan in [(False,wildwood),(True,frostpeak)]:
+        island=Island(place,snow)
+        island.ocean()
+        plan.build(island)
+        islands.append(island)
+        print(island.name,island.count,'parts,',island.solid,'solid')
+    return place,islands
 
 if __name__=='__main__':
-    place=Place()
-    for course in (rooftop,tropical,wildwood):
-        bake(course,place)
-    place.save('RushIt_0.2.0.rbxl')
+    p,_=build()
+    p.save('RushIt_0.2.1.rbxl')

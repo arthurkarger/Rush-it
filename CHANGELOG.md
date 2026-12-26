@@ -1,5 +1,15 @@
 # Histórico do RUSH IT!
 
+## 0.2.1 — Islands Overhaul
+
+- Substituídos os três mapas da 0.2.0. O binário anterior e seus geradores saíram da versão atual do repositório.
+- Wildwood Island abre por padrão. Oito construções, uma feira, um rio com duas pontes, ruínas e um mirante sobre a nascente formam a ilha.
+- Frostpeak Island traz nove construções, um lago congelado, uma ponte suspensa e uma galeria com três acessos. A subida passa por encostas, saliências ou pela face sul.
+- O seletor em ServerStorage aceita Wildwood Island, Frostpeak Island e Treino. Os abrigos funcionam por proximidade, com dez pontos por ilha e doze lugares iniciais por vila.
+- O relógio compartilha o instante inicial do servidor. A entrada, os destaques de 30 e 10 segundos, os cinco pulsos finais e a transição de três segundos usam TweenService.
+- Preservados a praça de treino, os controladores de movimento R6, a câmera, as animações e os painéis anteriores. Somente a ilha ativa vai para o Workspace durante o jogo.
+- Conferidos fora do Studio o arquivo binário, os fontes incorporados, o apoio e espaço livre dos pontos de entrada e retorno, além da seleção e do ciclo de tempo com serviços simulados. A renderização e o controle em jogo ainda precisam de validação no Roblox Studio.
+
 ## 0.1.1 — HUD e treino livre
 
 - A praça ocupa 144 × 124 studs. O spawn e o retorno de treino usam o centro. Os atalhos numéricos para as sete pistas saíram junto com os percursos.

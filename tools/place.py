@@ -97,7 +97,7 @@ def frames(values,old=b'',count=0):
         seq+=b'\2' if not rot else b'\0'+pack('<9f',*rot)
     return seq+vector([xyz for xyz,rot in values],old[len(old)-12*count:])
 def attr_version(b):
-    return b.replace(string('RushVersion')+b'\x02'+string('0.1.1'),string('RushVersion')+b'\x02'+string('0.2.0'))
+    return b.replace(string('RushVersion')+b'\x02'+string('0.1.1'),string('RushVersion')+b'\x02'+string('0.2.1'))
 def extend(name,typ,old,count,new):
     if typ==1:
         default='Default' if name=='CollisionGroup' else ''
@@ -127,15 +127,29 @@ def extend(name,typ,old,count,new):
         rows.append(z)
     return weave(rows)
 
+def strings_manifest(data):
+    off=4
+    for _ in range(u(data)):
+        key=s(data,off)
+        off+=4+len(key)
+        assert data[off]==2
+        value=s(data,off+1)
+        off+=5+len(value)
+        yield key.decode(),value.decode()
+    assert off==len(data)
+
 class Place:
     def __init__(self,base='RushIt_0.1.1.rbxl'):
         self.h,self.chunks=read(base)
         self.groups,self.props,self.parents=inspect(self.chunks)
         self.n=len(self.parents)
         assert self.n==212 and self.groups[44][0]=='Part'
-        self.additions={28:[],44:[],68:[]}
+        self.additions={28:[],41:[],44:[],68:[]}
+        self.sources={f.name.split('.')[0]:f.read_bytes() for f in Path('src').rglob('*.luau')}
+        self.add(41,115,Name='IslandClock',ScriptGuid='{8BA41246-C8BF-4827-931E-FABEE31BFE10}',
+                 Source=self.sources['IslandClock'])
         self.folders={'Workspace':0,'ServerStorage':192}
-        self.add(68,192,Name='Mapa',Value='Rooftop')
+        self.add(68,192,Name='Mapa',Value='Wildwood Island')
         for n in (2,5,7):self.parents[n]=self.folder('ServerStorage/Treino')
     def add(self,group,parent,**vals):
         k=len(self.parents)
@@ -149,23 +163,35 @@ class Place:
         return self.folders[key]
     def prop(self,key,attr,typ,data):
         count=len(self.groups[key][1])
-        if key==41 and attr in ('Source','AttributesSerialize'):
+        updated={'CheckpointService','NetworkService','ClientBootstrap','Config'}
+        if self.groups[key][0] in ('ModuleScript','LocalScript','Script') and attr in ('Source','AttributesSerialize'):
             values=list(strings(data))
-            for name,file in [('CheckpointService','ServerScriptService/RushItServer'),('Config','ReplicatedStorage/RushIt/Shared')]:
-                i=list(strings(self.props[key]['Name'][1])).index(name.encode())
-                values[i]=(Path('src')/file/(name+'.luau')).read_bytes() if attr=='Source' else attr_version(values[i])
+            for i,name in enumerate(strings(self.props[key]['Name'][1])):
+                name=name.decode()
+                if attr=='Source':
+                    values[i]=self.sources[name]
+                elif name in updated:
+                    values[i]=attr_version(values[i])
             data=b''.join(map(string,values))
+        if key==89 and attr in ('StreamingMinRadius','StreamingTargetRadius'):
+            data=zigzag(128 if attr=='StreamingMinRadius' else 448)
         if key==28 and attr=='AttributesSerialize':
             rows=list(strings(data))
-            for a in ['CheckpointService','Config','RushVersion','InstalledVersion']:
-                sig=string(a)+b'\x02'
-                pos=rows[-1].index(sig)+len(sig)+4
-                rows[-1]=rows[-1][:pos]+b'0.2.0'+rows[-1][pos+5:]
+            # The version manifest here contains only string attributes.
+            values=iter(strings_manifest(rows[-1]))
+            entries=dict(values)
+            for a in updated | {'RushVersion','InstalledVersion'}:
+                entries[a]='0.2.1'+entries[a][5:]
+            entries['Components']+=',IslandClock'
+            entries['ClientBootstrap']+=',IslandClock'
+            entries['IslandClock']='0.2.1 / TouchWidgets'
+            entries['ReleaseName']='Islands Overhaul'
+            rows[-1]=pack('<I',len(entries))+b''.join(string(a)+b'\x02'+string(v) for a,v in sorted(entries.items()))
             data=b''.join(map(string,rows))
         if key==15 and attr in ('CFrame','Focus'):
             from math import cos,sin
-            a=-.365
-            data=frames([((0,135,39),(1,0,0,0,cos(a),-sin(a),0,sin(a),cos(a)))]) if attr=='CFrame' else frames([((0,113,-19),None)])
+            a=-.335
+            data=frames([((-65,94,320),(1,0,0,0,cos(a),-sin(a),0,sin(a),cos(a)))]) if attr=='CFrame' else frames([((-65,24,120),None)])
         if key in self.additions:
             data=extend(attr,typ,data,count,self.additions[key])
         return data

@@ -1,72 +1,67 @@
--- Teste de ambientes. Os marcadores de setor e de checkpoint são apenas referências.
-local C=require(game:GetService("ReplicatedStorage").RushIt.Shared.Config)
+local R=game:GetService("ReplicatedStorage").RushIt
+local C=require(R.Shared.Config)
 local Storage=game:GetService("ServerStorage")
 local Players=game:GetService("Players")
 local CP={}
-local starts={}
-local assigned={}
+local starts,assigned,refuges={},{},{}
 local training=false
-local grid={}
-local cell=96
+local wild="Wildwood Island"
+local frost="Frostpeak Island"
 
--- Os volumes são dados do servidor. Não criam paredes para o SurfaceProbe.
-local function index(bounds)
- for _,v in ipairs(bounds:GetChildren()) do
-  local p,r,h=v.Position,v.CFrame.RightVector,v.CFrame.LookVector
-  local x,z=v.Size.X*.5,v.Size.Z*.5
-  local dx,dz=math.abs(r.X)*x+math.abs(h.X)*z,math.abs(r.Z)*x+math.abs(h.Z)*z
-  local zone={cf=v.CFrame,x=x,z=z,minimum=p.Y}
-  for i=math.floor((p.X-dx)/cell),math.floor((p.X+dx)/cell) do
-   grid[i]=grid[i] or {}
-   for j=math.floor((p.Z-dz)/cell),math.floor((p.Z+dz)/cell) do
-    local list=grid[i][j] or {}
-    grid[i][j]=list
-    table.insert(list,zone)
-   end
-  end
+local function daylight(map,snow)
+ local light=game:GetService("Lighting")
+ local rgb=Color3.fromRGB
+ light.ClockTime=snow and 14.7 or 15.2
+ light.Brightness=snow and 2.05 or 2.35
+ light.OutdoorAmbient=snow and rgb(158,166,185) or rgb(161,167,156)
+ light.Ambient=snow and rgb(117,125,148) or rgb(124,118,115)
+ light.ShadowSoftness=.48
+ local sky=light:FindFirstChildOfClass("Atmosphere")
+ if sky then
+  sky.Density=snow and .26 or .22
+  sky.Haze=.95
+  sky.Color=snow and rgb(210,224,239) or rgb(234,235,212)
+ end
+ local blur=light:FindFirstChildOfClass("DepthOfFieldEffect")
+ if blur then blur.Enabled=false end
+ for _,stone in ipairs(map.Cavernas.Luzes:GetChildren()) do
+  local bulb=Instance.new("PointLight")
+  bulb.Range=30
+  bulb.Brightness=1.25
+  bulb.Color=stone.Color
+  bulb.Parent=stone
  end
 end
 
 function CP.init()
- local value=Storage.Mapa.Value:lower():gsub("%s+",""):gsub("rush$","")
- local pick=({rooftop="Rooftop",tropical="Tropical",wildwood="Wildwood",treino="Treino"})[value]
- if not pick or not (Storage:FindFirstChild(pick) or workspace:FindFirstChild(pick)) then
-  warn("Mapa desconhecido. Abrindo Rooftop.")
-  pick="Rooftop"
+ local key=Storage.Mapa.Value:lower():gsub("%s+","")
+ local pick=({wildwoodisland=wild,frostpeakisland=frost,treino="Treino"})[key]
+ if not pick then
+  warn("Mapa desconhecido. Abrindo Wildwood Island.")
+  pick=wild
  end
- local active=workspace:FindFirstChild("Rooftop")
- if active and pick~="Rooftop" then active.Parent=Storage end
+ local active=workspace:FindFirstChild(wild)
+ if active and pick~=wild then active.Parent=Storage end
  local map=Storage:FindFirstChild(pick) or workspace:FindFirstChild(pick)
  training=pick=="Treino"
  if training then
   for _,obj in ipairs(map:GetChildren()) do obj.Parent=workspace end
   starts[1]=workspace.RushItTestEnvironment.Praca.Centro.CFrame
  else
-  for i=1,12 do starts[i]=map.Markers.Starts[string.format("%02d",i)].CFrame end
-  index(map["Fall Zone"])
-  -- Somente a malha visível e os colisores precisam chegar ao cliente.
-  for _,name in ipairs({"Markers","Fall Zone","Out of Bounds"}) do
-   local data=map:FindFirstChild(name)
-   data.Name=pick.." "..name
-   data.Parent=Storage
-  end
+  local data=Storage.Recuperacao[pick]
+  for i=1,12 do starts[i]=data.Vila[string.format("%02d",i)].CFrame end
+  for _,v in ipairs(data.Abrigos:GetChildren()) do table.insert(refuges,v.CFrame) end
   map.Parent=workspace
-  local light=game:GetService("Lighting")
-  light.ClockTime=14.25
-  light.Brightness=2.35
-  light.OutdoorAmbient=Color3.fromRGB(151,163,183)
-  light.Ambient=Color3.fromRGB(111,117,143)
-  light.ShadowSoftness=.32
-  local haze=light:FindFirstChildOfClass("Atmosphere")
-  if haze then
-   haze.Density=.253
-   haze.Haze=1.22
-   haze.Color=Color3.fromRGB(197,225,255)
-  end
-  local blur=light:FindFirstChildOfClass("DepthOfFieldEffect")
-  if blur then blur.Enabled=false end
+  daylight(map,pick==frost)
  end
  Players.PlayerRemoving:Connect(function(p) assigned[p]=nil end)
+end
+
+-- Primeiro controlador R6 pronto. Os clientes tardios usam a mesma época.
+function CP.ready()
+ if not training and not R:GetAttribute("IslandEpoch") then
+  R:SetAttribute("IslandEpoch",workspace:GetServerTimeNow()+.3)
+ end
 end
 
 function CP.choose(d,id)
@@ -78,27 +73,32 @@ function CP.choose(d,id)
   while used[i] and i<#starts do i=i+1 end
   assigned[d.player]=i
  end
+ d.refuge=nil
  d.player:SetAttribute("RushArea",1)
  return true
 end
+
 function CP.spawn(d)
  if not assigned[d.player] then CP.choose(d,1) end
- return starts[assigned[d.player]]*CFrame.new(0,C.Rig.Foot+.17,0)
+ return (d.refuge or starts[assigned[d.player]])*CFrame.new(0,C.Rig.Foot+.17,0)
 end
+
 function CP.update(d)
  local p=d.root.Position
  if training then return p.Y<C.Course.Recovery end
- local column=grid[math.floor(p.X/cell)]
- local zones=column and column[math.floor(p.Z/cell)]
- if zones then
-  for _,v in ipairs(zones) do
-   if p.Y>v.minimum then
-    local q=v.cf:PointToObjectSpace(p)
-    if math.abs(q.X)<=v.x and math.abs(q.Z)<=v.z then return false end
+ -- O mar sem colisão está em Y=0. A mesma cota cobre quedas no vazio.
+ if p.Y<1 then return true end
+ if d.onGround then
+  local nearest=23*23
+  for _,cf in ipairs(refuges) do
+   local delta=p-cf.Position
+   local r=delta.X*delta.X+delta.Z*delta.Z
+   if r<nearest and math.abs(delta.Y-C.Rig.Foot)<4 then
+    nearest=r
+    d.refuge=cf
    end
   end
  end
- -- Sem apoio no perímetro ou abaixo de todas as saídas de recuperação.
- return true
+ return false
 end
 return CP

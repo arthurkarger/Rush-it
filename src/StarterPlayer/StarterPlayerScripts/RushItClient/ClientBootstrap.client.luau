@@ -16,6 +16,7 @@ local UI=require(base.UIController)
 UI:init(Cam.settings) Input:init(UI) Cam:bind(UI)
 local Mobile=require(base.MobileController)
 Mobile:init(UI)
+require(base:WaitForChild("IslandClock")).start(UI,Mobile)
 local views={}
 local mine
 local function clear(p)

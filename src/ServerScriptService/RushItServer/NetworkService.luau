@@ -22,14 +22,14 @@ function Net.start(users)
  R.Remotes.Control.OnServerEvent:Connect(function(p,char,k)
   local d=find(p)
   if d and char==d.char and k=="Ready" and os.clock()-(d.ready or -1)>.3 then
-   d.ready=os.clock() Mod.sync(d)
+   d.ready=os.clock() CP.ready() Mod.sync(d)
   end
  end)
  R.Remotes.Practice.OnServerEvent:Connect(function(p,id)
   if not C.Test or not N.finite(id) or id%1~=0 or id<0 or id>7 then return end
   local d=find(p)
   if not d or os.clock()-(d.practice or -1)<.55 then return end
-  if id>0 and not CP.choose(d,id) then return end
+  if not CP.choose(d,math.max(1,id)) then return end
   d.practice=os.clock() Net.recover(d)
  end)
 end

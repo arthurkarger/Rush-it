@@ -1,13 +1,22 @@
-# RUSH IT! 0.1.1 — HUD e treino livre
+# RUSH IT! 0.2.1 — Islands Overhaul
 
-Uma praça de treino livre para praticar parkour R6 no celular, no computador e com gamepad. A versão continua em **0.1.1**. A cópia anterior está em [RushIt_0.1.1_Pistas.rbxl](backups/RushIt_0.1.1_Pistas.rbxl).
+Abra [RushIt_0.2.1.rbxl](RushIt_0.2.1.rbxl) pelo menu **File → Open from File** do Roblox Studio. No Linux Mint, abra o Studio pelo Vinegar. Clique em **Play** para começar. As ilhas, os scripts e os eventos já estão dentro do arquivo.
 
-## Abrir no Studio
+## Escolher o cenário
 
-1. Baixe [RushIt_0.1.1.rbxl](RushIt_0.1.1.rbxl) usando o botão de download do arquivo no GitHub.
-2. No Roblox Studio, use **File → Open from File**. No Linux Mint, abra o Studio pelo Vinegar e selecione o arquivo baixado.
-3. Use **Play** para entrar com um avatar. O projeto já contém os scripts, o cenário e os eventos de rede. Não é necessário executar o instalador da 0.1.0.
-4. Para conferir a interface no computador, use o emulador de dispositivos do Studio com um celular em paisagem e simulação de toque. Para jogar pelo aplicativo Roblox em Android ou iOS, publique uma experiência de teste com acesso para sua conta.
+Com o Play parado, abra **Explorer → ServerStorage → Mapa** e edite a propriedade **Value**. A troca acontece ao iniciar a sessão. No modo de edição, a vista inicial sempre mostra Wildwood.
+
+| Value | O que explorar |
+| --- | --- |
+| Wildwood Island | Ilha padrão. Saia da vila pelo bosque para chegar à nascente. Atravesse as pontes ou os troncos para alcançar a abadia. A galeria sob a cachoeira liga as duas encostas. |
+| Frostpeak Island | Siga pelo lago até a encosta leste para a subida mais suave. Tente os saltos do flanco oeste ou a fenda da face sul. A galeria de gelo liga a base, o fiorde e o pinheiral. |
+| Treino | Praça de treino livre da 0.1.1, sem contagem. |
+
+Cada vila tem 12 pontos de entrada. Após cair no oceano, o jogador volta ao último abrigo que visitou em terra firme ou à vila se ainda não tiver visitado nenhum. O comando de retorno manual limpa o abrigo e volta à vila. Os pontos não têm ordem obrigatória.
+
+## Relógio das ilhas
+
+O servidor registra o horário de início quando o primeiro controlador R6 sinaliza que está pronto. Todos os clientes calculam a contagem a partir desse horário, inclusive quem entrar depois. A cada ciclo são 60 segundos de movimento livre e três segundos de **TIME'S UP!**. O zero não teleporta ninguém. Os painéis e o editor de toque ocultam o relógio enquanto estiverem abertos. A contagem continua em segundo plano.
 
 ## Praça de treino
 
@@ -32,9 +41,9 @@ O jogador nasce no quadrado verde. Olhando na direção inicial, as passagens de
 | Salto contextual | Espaço | A |
 | Impulso | Q | X |
 | Slide e rolamento | C ou Ctrl | B |
-| Voltar ao centro | Backspace | Direcional para baixo |
+| Voltar à vila ou ao centro do treino | Backspace | Direcional para baixo |
 
-No PC, a HUD começa oculta. **H** alterna o painel de movimento e controles. **F2** abre as opções de câmera e **F3** alterna o diagnóstico. Pressione a mesma tecla para fechar o painel. O retorno ao centro depende de Config.Test.
+No PC, os painéis auxiliares começam ocultos. **H** alterna o painel de movimento e controles. **F2** abre as opções de câmera e **F3** alterna o diagnóstico. Pressione a mesma tecla para fechar o painel. O retorno ao centro depende de Config.Test.
 
 ## Preferências e desempenho
 
@@ -50,6 +59,16 @@ Os perfis Baixo, Médio e Alto alteram as partículas, trilhas, linhas e a dist�
 - O projeto contém o RemoteEvent Preferences em ReplicatedStorage/RushIt/Remotes e o manifesto em ServerStorage/RushItVersionManager.
 - Alterações no GitHub não se sincronizam automaticamente com o Studio. Mantenha o lugar binário e os fontes correspondentes na mesma revisão.
 
-## Verificação em dispositivo
+## Construção e dimensões
 
-Antes de distribuir, teste três dedos simultâneos, chat e menu do Roblox, perda de foco, morte e respawn, mudanças entre toque e controle Bluetooth, túnel, Wall Slide e queda do mirante. Verifique se outro jogador vê as animações, se as configurações voltam após reconectar e se o desempenho se mantém com vários jogadores.
+Para gerar o arquivo a partir dos fontes, use Python 3.10 ou superior com o pacote zstandard e a biblioteca liblz4. Na raiz do repositório, execute `python -m tools.build`. A base [RushIt_0.1.1.rbxl](RushIt_0.1.1.rbxl) fornece o avatar, os serviços, o treino e a interface. O gerador incorpora os fontes de [src](src/) e constrói as ilhas de [tools/islands](tools/islands/). O jogador só precisa do arquivo 0.2.1.
+
+Os dois terrenos têm aproximadamente 500 studs de largura. Wildwood chega a 91 studs sobre o mar no mirante e Frostpeak a 128 no cume, antes das agulhas de gelo. As superfícies de gelo usam material comum, sem configuração especial de atrito. O oceano fica em Y = 0 e a recuperação é acionada quando o centro do avatar desce abaixo de Y = 1. O modo de treino mantém sua cota própria.
+
+O dimensionamento usa velocidade de sprint de 36 studs/s, salto vertical inicial de 52 studs/s e gravidade de 196,2 studs/s². Em terreno nivelado, a estimativa balística em sprint é de 19,1 studs de alcance e 6,9 de altura. O deslocamento nominal durante o Dash é de 10,44 studs e durante o Air Dash, 13,2. O Wall Run requer pelo menos 22 studs/s e dura até 1,4 s. Esses cálculos são aproximações para desenho dos vãos.
+
+## Referências de projeto
+
+- As casas junto ao cais e as copas em volumes vêm do estudo visual de Moosewood. O relevo costeiro toma [Terrapin](https://fischepedia.com/wiki/terrapin-island/) como referência. [Snowcap](https://fisch.wiki/wiki/snowcap-island/) e [Northern Expedition](https://fisch.wiki/wiki/northern-expedition/) orientaram os contrastes entre chalés, gelo e rocha.
+- [Mirror’s Edge](https://www.videogamer.com/previews/20080714093905-mirrors-edge-interview/) orientou a escolha de trajetórias pelo cenário e [Titanfall 2](https://www.digipen.edu/showcase/news/digipen-grads-get-future-first-person-shooters-respawn) o encadeamento das manobras.
+- A composição do relógio usa os recortes, o contraste e o movimento gráfico estudados na [interface de Persona 5](https://personacentral.com/persona-5-panel-concept-development-ui/) e em Persona 5 Royal. O desenho é produzido pelos componentes nativos da HUD.

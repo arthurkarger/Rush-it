@@ -1,6 +1,6 @@
 -- Unidades: studs, segundos e graus. Altura do pivô relativa à sola do R6.
 return {
- Version="0.2.0", Test=true, Group="RushIt_010_Runners",
+ Version="0.2.1", Test=true, Group="RushIt_010_Runners",
  Rig={Foot=3,Width=1.72,Height=5,Low=2.24,Floor=.64,Snap=.33},
  Run={Walk=16,Start=24,Sprint=36,Limit=52,Boost=65,Accel=86,Build=31,Brake=65,Coast=16,Turn=13,AirTurn=3.7,AirAccel=27,Slope=36},
  Jump={Up=52,Coyote=.12,Buffer=.12,SlideBonus=3,Terminal=135},
