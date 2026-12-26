@@ -5,7 +5,7 @@ local Anim={}
 Anim.__index=Anim
 local names={"RootJoint","Neck","Left Shoulder","Right Shoulder","Left Hip","Right Hip"}
 function Anim.new(char)
- local self=setmetatable({bones={},phase=0,speed=0,char=char,clock=0},Anim)
+ local self=setmetatable({bones={},phase=0,speed=0,bank=0,push=0,char=char,clock=0},Anim)
  local torso=char:FindFirstChild("Torso")
  if not torso or not char:FindFirstChild("HumanoidRootPart") then return end
  for i,name in ipairs(names) do
@@ -27,11 +27,19 @@ function Anim.new(char)
  return self
 end
 function Anim:step(dt,f,speed)
- self.speed+=(speed-self.speed)*M.alpha(16,dt)
+ local root=self.char.HumanoidRootPart
+ local look=M.dir(M.flat(root.CFrame.LookVector),-Vector3.zAxis)
+ local delta=(self.look or look):Cross(look).Y/math.max(dt,.004)
+ self.look=look
+ local turn=math.clamp(delta*.18,-1,1)*math.clamp(speed/18,0,1)
+ self.bank+=(turn-self.bank)*M.alpha(14,dt)
+ self.push+=(math.clamp((speed-self.speed)*.14,-1,1)-self.push)*M.alpha(13,dt)
+ self.speed+=(speed-self.speed)*M.alpha(19,dt)
  self.clock+=dt
- self.phase=(self.phase+dt*math.clamp(self.speed*.47,4,21))%(2*math.pi)
- local poses,spin=A.sample(f.state,f.variant,f.age,self.speed,self.phase,self.clock)
- local alpha=M.alpha((f.state=="Slide" or f.state=="Landing" or f.state=="Roll") and 36 or 23,dt)
+ self.phase=(self.phase+dt*math.clamp(5+self.speed*.34,5,21))%(2*math.pi)
+ local poses,spin=A.sample(f.state,f.variant,f.age,self.speed,self.phase,self.clock,self.bank,root.AssemblyLinearVelocity.Y,self.push)
+ local fast=f.state=="Slide" or f.state=="Landing" or f.state=="Roll" or f.state=="WallJump"
+ local alpha=M.alpha(fast and 38 or 27,dt)
  for i,b in ipairs(self.bones) do
   b.pose=b.pose:Lerp(poses[i],alpha)
   local pose=i==1 and spin*b.pose or b.pose

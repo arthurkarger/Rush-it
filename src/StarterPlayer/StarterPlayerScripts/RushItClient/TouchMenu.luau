@@ -72,7 +72,7 @@ function Menu.new(host)
  main.Size=UDim2.fromOffset(368,398) main.AnchorPoint=Vector2.new(.5,.5) main.Position=UDim2.fromScale(.5,.5)
  self.scale=Instance.new("UIScale",main) W.border(main,W.panel,3)
  W.text(main,"RUSH IT!",17,6,90,36,19,W.mint).TextXAlignment=Enum.TextXAlignment.Left
- W.text(main,"0.1.1",112,8,55,36,13,W.white)
+ W.text(main,C.Version,112,8,55,36,13,W.white)
  W.button(main,"PRONTO",252,7,101,35,function() self:open(false) end)
  local count=C.Test and 3 or 2
  for i=1,count do

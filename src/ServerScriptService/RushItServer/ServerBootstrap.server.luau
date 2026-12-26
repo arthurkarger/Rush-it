@@ -65,4 +65,4 @@ RS.Heartbeat:Connect(function(dt)
   end
  end
 end)
-print("[RUSH IT!] Servidor "..C.Version.." • R6 / Momentum Foundation")
+print("[RUSH IT!] Servidor "..C.Version.." • R6 / Flow & Momentum")
