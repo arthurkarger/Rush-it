@@ -15,8 +15,9 @@ colors={
  'mag':'686d6e','rib':'454a50','mark':'c4b89c','signal':'d47643','brass':'c09051',
  'cloth':'373c49','seam':'545865','hide':'433d38','pad':'28292d','stitch':'87755e'}
 colors.update(olive='525848',web='383f33',edge='cdd4d3',steel='87939c',flat='65737e',dot='daedb5')
-weapon=next((w for w in ('USP','Knife') if w in sys.argv),'M4A4')
-module={'USP':'PistolGeometry','Knife':'KnifeGeometry','M4A4':'Geometry'}[weapon]
+colors.update(sage='667352',field='47513c',wood='874229',walnut='a85b35',grain='723c28',glass='153445',teal='38c5c2',carbon='353f47')
+weapon=next((w for w in ('USP','Knife','AK47','AWP','Karambit') if w in sys.argv),'M4A4')
+module={'USP':'PistolGeometry','Knife':'KnifeGeometry','M4A4':'Geometry','AK47':'AKGeometry','AWP':'AWPGeometry','Karambit':'KarambitGeometry'}[weapon]
 materials={}
 for k,h in colors.items():
     m=bpy.data.materials.new(k)
@@ -236,6 +237,165 @@ elif weapon=='USP':
             rod('Dimple',.097*sin(a),y,.054+.097*cos(a),.027,.008,'shadow',(0,j*60,0))
     rod('End cap',0,1.63,.054,.168,.022,'case')
     rod('Bore',0,1.644,.054,.094,.008,'shadow')
+elif weapon=='AK47':
+    # Stamped receiver and ribbed cover
+    box('Receiver',0,0,-.055,.216,1.09,.264,'case')
+    box('Sill',0,0,-.181,.223,1.085,.029,'oxide')
+    rod('Cover',0,-.042,.066,.227,.952,'oxide')
+    box('Cover latch',0,-.523,.073,.108,.077,.085,'lip')
+    for y in [-.381,-.267,-.103,.043,.223]:
+        rod('Band',0,y,.067,.236,.027,'case')
+    for side in [-1,1]:
+        for y,z in [(-.416,-.103),(-.315,-.072),(-.219,-.11),(.247,-.05),(.361,-.04),(.441,-.118)]:
+            pin(side*.112,y,z,.039,'lip',.014)
+        box('Stamp',side*.11,.103,-.11,.014,.184,.051,'oxide')
+        box('Seam',side*.112,-.047,.024,.014,.91,.017,'lip')
+    box('Selector',.126,-.146,-.061,.022,.431,.042,'alloy',-7)
+    box('Port',.112,.211,.066,.024,.385,.08,'shadow')
+    group='Bolt'
+    box('Carrier',.124,.245,.061,.019,.275,.069,'silver')
+    group='Latch'
+    pin(.181,.146,.051,.051,'alloy',.133)
+    box('Handle',.252,.121,.055,.045,.119,.062,'oxide',-8)
+    group='Body'
+    box('Stock root',0,-.613,-.046,.217,.149,.21,'oxide')
+    box('Comb',0,-1.113,-.063,.207,.967,.245,'walnut',6)
+    box('Stock toe',0,-1.281,-.229,.202,.687,.17,'wood',17)
+    box('Butt plate',0,-1.612,-.216,.225,.059,.461,'oxide',-5)
+    box('Grip',0,-.366,-.427,.166,.208,.543,'walnut',-18)
+    box('Guard',0,-.036,-.355,.061,.396,.025,'case')
+    box('Post',0,.145,-.262,.062,.024,.19,'case',10)
+    box('Trigger',0,-.098,-.263,.04,.034,.116,'oxide',-20)
+    for i in range(7):
+        box('Grip line',0,-.342-i*.014,-.355-i*.045,.17,.206,.012,'wood',-18)
+    group='Mag'
+    y,z=.303,-.187
+    for i in range(8):
+        a=rad(4+i*5)
+        y+=.053*sin(a)
+        z-=.053*cos(a)
+        box('Curved mag',0,y,z,.168,.347,.132,'oxide',math.degrees(a))
+        for j in [-1.45,-.5,.5,1.45]:
+            box('Stamped rib',0,y+j*.079*cos(a),z+j*.079*sin(a),.193,.027,.116,'case',math.degrees(a))
+        y+=.053*sin(a)
+        z-=.053*cos(a)
+    box('Plate',0,y,z,.208,.37,.041,'alloy',39)
+    group='Body'
+    rod('Barrel',0,1.29,.014,.087,1.6,'oxide')
+    rod('Gas tube',0,.977,.154,.087,.998,'case')
+    rod('Rear handguard',0,.884,.138,.166,.647,'wood')
+    box('Lower handguard',0,.903,-.034,.23,.682,.166,'walnut')
+    for side in [-1,1]:
+        for y in [.706,.85,.994,1.138]:
+            box('Vent',side*.1,y,.054,.042,.08,.051,'shadow')
+        for y,z,l in [(.844,-.017,.437),(.905,-.047,.581),(.952,-.073,.327),(-1.151,-.049,.671),(-1.221,-.108,.557),(-1.105,-.088,.369),(-1.256,-.177,.531)]:
+            box('Grain',side*(.116 if y>0 else .104),y,z,.006,l,.005,'grain',1 if y>0 else 6)
+    for y,d,l in [(.549,.236,.07),(1.247,.221,.06),(1.51,.134,.106),(1.881,.132,.117),(2.068,.126,.192)]:
+        rod('Barrel collar',0,y,.018,d,l,'case')
+    rod('Gas return',0,1.47,.089,.096,.203,'oxide',-132)
+    rod('Cleaning rod',0,1.57,-.071,.026,.601,'lip')
+    rod('Bore',0,2.166,.018,.08,.008,'shadow')
+    for i in range(3): box('Muzzle vent',0,2.022+i*.043,.028,.131,.023,.033,'shadow')
+    box('Sight block',0,.441,.131,.159,.247,.166,'case')
+    box('Leaf',0,.334,.226,.124,.413,.026,'alloy',-3)
+    for s in [-1,1]:
+        box('Rear notch',s*.051,.139,.259,.046,.041,.049,'oxide')
+        for i in range(6): box('Mark',s*.041,.189+.041*i,.248-.002*i,.026,.009,.004,'mark')
+    box('Front post',0,1.886,.154,.074,.081,.22,'oxide')
+    box('Blade',0,1.886,.281,.015,.035,.067,'lip')
+    for i in range(-5,6):
+        a=i*pi/7
+        box('Hood',.078*sin(a),1.884,.311-.078*cos(a),.04,.054,.016,'case',(0,-i*180/7,0))
+elif weapon=='AWP':
+    box('Chassis',0,.419,-.124,.236,2.023,.222,'sage')
+    box('Forend',0,1.001,-.014,.245,.953,.078,'field')
+    box('Heel',0,-1.225,-.201,.234,.927,.376,'sage')
+    box('Spine',0,-.817,-.082,.224,.648,.155,'field')
+    box('Comb',0,-1.224,.045,.24,.678,.152,'field')
+    box('Thumb bridge',0,-.653,-.341,.219,.569,.112,'sage',5)
+    box('Grip',0,-.405,-.31,.207,.166,.362,'sage',-12)
+    box('Guard',0,-.167,-.359,.086,.289,.031,'oxide')
+    box('Post',0,-.03,-.288,.081,.042,.151,'oxide')
+    box('Trigger',0,-.208,-.275,.041,.039,.102,'case',-16)
+    for i in range(4): box('Spacer',0,-1.692-i*.036,-.201,.248,.029,.415,'poly' if i%2==0 else 'rib')
+    for s in [-1,1]:
+        for y in [-1.546,-1.032,-.456,.072,.408,.73,1.062,1.321]:
+            pin(s*.12,y,-.124,.054,'oxide',.017)
+            pin(s*.131,y,-.124,.023,'lip',.008)
+        box('Seam',s*.119,.833,-.071,.007,1.096,.013,'web')
+        for i in range(6): box('Grip recess',s*.12,.756+i*.079,-.176,.011,.025,.051,'field',-22)
+    group='Mag'
+    box('Box magazine',0,.229,-.372,.189,.398,.357,'oxide')
+    for i in range(3): box('Mag channel',0,.114+i*.119,-.382,.202,.026,.271,'case')
+    box('Floorplate',0,.229,-.554,.221,.414,.032,'rubber')
+    group='Body'
+    rod('Barrel',0,1.614,.047,.108,2.431,'oxide')
+    for y,d,l in [(1.514,.159,.139),(2.514,.152,.058),(2.69,.168,.284)]:
+        rod('Band',0,y,.047,d,l,'case')
+    for i in range(3): box('Brake vent',0,2.598+i*.077,.045,.173,.043,.072,'shadow',-9)
+    rod('Bore',0,2.834,.047,.103,.013,'shadow')
+    rod('Action',0,-.049,.046,.188,1.126,'case')
+    box('Eject',.096,.077,.061,.022,.389,.094,'shadow')
+    group='Bolt'
+    rod('Bolt',.065,-.052,.062,.105,.686,'silver')
+    rod('Handle',.184,-.383,-.027,.052,.29,'case',(0,128,0))
+    rod('Knob',.297,-.384,-.117,.118,.137,'poly',(0,128,0))
+    group='Body'
+    box('Rail',0,.028,.171,.122,1.081,.067,'oxide')
+    for i in range(17): box('Tooth',0,-.462+i*.061,.207,.147,.036,.026,'case')
+    for y in [-.336,.38]:
+        box('Scope foot',0,y,.254,.157,.173,.098,'alloy')
+        rod('Scope clamp',0,y,.387,.238,.142,'grip')
+        for s in [-1,1]:
+            box('Ring lug',s*.117,y,.389,.063,.159,.049,'lip')
+            for j in [-1,1]: pin(s*.15,y+j*.044,.388,.031,'oxide',.01)
+    rod('Scope',0,.027,.387,.178,1.654,'oxide')
+    for y,d,l,m in [(-.695,.264,.368,'poly'),(-.879,.284,.066,'case'),(-.918,.242,.021,'shadow'),(-.933,.212,.012,'glass'),(-.61,.287,.067,'case'),(-.5,.225,.078,'alloy'),(.633,.242,.09,'case'),(.732,.294,.134,'oxide'),(.893,.353,.253,'poly'),(1.022,.375,.042,'case'),(1.049,.326,.025,'glass')]:
+        rod('Optic',0,y,.387,d,l,m)
+    for i in range(24):
+        a=i*pi/12
+        box('Knurl',.145*sin(a),-.61,.387+.145*cos(a),.015,.071,.014,'lip',(0,i*15,0))
+    box('Turret block',0,.055,.387,.207,.248,.186,'case')
+    for a in [0,90,-90]:
+        for r,d,l,m in [(.121,.137,.069,'oxide'),(.172,.18,.061,'grip'),(.207,.157,.016,'alloy')]:
+            rod('Dial',sin(rad(a))*r,.053,.387+cos(rad(a))*r,d,l,m,(0,a,0))
+    for i in range(14):
+        a=i*pi/7
+        box('Scale',.09*sin(a),.053+.09*cos(a),.56,.008,.007,.024,'mark')
+    for s in [-1,1]:
+        rod('Folded leg',s*.134,1.705,-.151,.055,.768,'case')
+        rod('Rubber boot',s*.134,2.075,-.151,.092,.14,'poly')
+        pin(s*.132,1.34,-.151,.127,'oxide',.105)
+elif weapon=='Karambit':
+    # The center of this ring is also the animation pivot.
+    for i in range(24):
+        a=i*pi/12
+        for radius,width,mat,thick in [(.151,.047,'alloy',.098),(.128,.01,'edge',.089),(.175,.009,'lip',.084)]:
+            box('Ring',0,-.449+radius*cos(a),radius*sin(a),thick,.269*radius,width,mat,i*15+90)
+    box('Tang',0,-.024,-.009,.103,.614,.169,'case',-3)
+    for j in range(6):
+        t=j/5
+        y=-.252+t*.481
+        z=-.049*sin(t*pi)
+        box('Scales',0,y,z,.148,.108,.189,'poly',-14*cos(t*pi))
+        for s in [-1,1]:
+            box('Fluting',s*.077,y,z,.012,.062,.13,'carbon',-25)
+            box('Inlay',s*.084,y,z+.043,.006,.019,.04,'teal',-25)
+    for y in [-.217,.163]:
+        pin(0,y,-.021,.056,'lip',.189)
+        pin(0,y,-.021,.029,'shadow',.199)
+    box('Guard',0,.279,.026,.149,.101,.281,'oxide',17)
+    # Radial sections of a hawkbill blade, tapering to the inside of the hook.
+    for i in range(31):
+        t=(i+.5)/31
+        a=1.76*t
+        radius=.5
+        half=.138*(1-t**1.56)
+        for fraction,band,mat,w in [(0,1,'flat',.043),(-.24,.63,'case',.049),(.68,.32,'edge',.048),(-.83,.15,'teal',.046)]:
+            r=radius+half*fraction
+            box('Hawkbill',0,.297+r*sin(a),-.46+r*cos(a),w*(1-.56*t),r*.061,max(.002,half*band*2),mat,-math.degrees(a),edge=.0004)
+    for i in range(5):
+        box('Jimping',0,.319+.033*i,.182-.008*i,.055,.021,.037,'oxide',-14)
 else:
     # Original dual-finish spear point and olive checkered grip
     rod('Tang',0,-.36,0,.146,.806,'web')
@@ -285,6 +445,7 @@ with (root/'src/client'/(module+'.luau')).open('w') as f:
             r=r @ Matrix.Rotation(-pi/2,3,'Y')
             size=Vector((size.z,size.y,size.x))
         finish='Metal' if m in ('alloy','lip','mag','silver','rib','case','oxide','brass','edge','steel','flat') else ('Fabric' if m in ('cloth','seam','stitch') else ('Leather' if m=='hide' else 'SmoothPlastic'))
+        if m in ('wood','grain','walnut'): finish='Wood'
         values=[*size,*p,*r[0],*r[1],*r[2]]
         f.write('{"%s","%s","%s",0x%s,%s},\n'%(g,k,finish,colors[m],','.join(map(fmt,values))))
     f.write('}\n')
@@ -313,6 +474,9 @@ if 'preview' in sys.argv:
     poses=[('ready',(.7,1.62,-.65),(.10,0,.156)),('inspect',(.095,2.25,-.255),(.17,-.19,1.16))]
     if weapon=='USP': poses=[('ready',(.56,1.57,-.54),(.085,0,.145)),('inspect',(.39,1.77,-.12),(.115,-.18,1.27))]
     if weapon=='Knife': poses=[('ready',(.79,1.49,-.54),(.35,-.28,.96)),('inspect',(.15,1.49,-.25),(.32,-.22,1.39))]
+    if weapon=='AK47': poses=[('ready',(.71,1.67,-.61),(.11,0,.155)),('inspect',(.12,2.32,-.22),(.14,-.16,1.22))]
+    if weapon=='AWP': poses=[('ready',(.85,1.98,-.78),(.09,0,.132)),('inspect',(.37,2.65,-.12),(.13,-.17,1.28))]
+    if weapon=='Karambit': poses=[('ready',(.65,1.36,-.414),(.48,-.22,1.16)),('inspect',(.075,1.18,-.08),(.23,-.05,1.35))]
     for name,t,angles in poses:
         rot=Euler(angles,'XYZ').to_matrix().transposed()
         cam.location=rot @ -Vector(t)

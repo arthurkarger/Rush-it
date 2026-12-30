@@ -67,3 +67,45 @@ math.randomseed(1977)
 local stand,duck,run,jump=rms(0,false,false),rms(0,false,true),rms(17.5,false,false),rms(0,true,false)
 assert(duck<stand and stand*12<jump and jump<run)
 print("Dispersion OK: 8000 shots")
+for _,hz in {24,60,120} do
+    local ak=Rifle.new(4)
+    local count=0
+    ak:trigger(0,true)
+    for frame=0,hz*3-1 do
+        ak:update(frame/hz,0,false,false,0,zero,function(t,x,y)
+            count+=1
+            assert(math.abs(t-(count-1)*.1)<.00001)
+            if count==8 then assert(x<-.02) end
+            if count==15 then assert(x>.08) end
+            if count==20 then assert(x<-.05) end
+        end)
+    end
+    assert(count==30 and ak.ammo==0)
+end
+local awp=Rifle.new(5)
+local base=awp:accuracy(0,0,false,false,0)
+awp:alt(.1,true)
+local focus=awp:accuracy(.35,0,false,false,0)
+assert(awp.zoom==1 and focus<base/30)
+assert(awp:accuracy(.35,15,false,false,0)>focus*30)
+awp:alt(.4,true)
+assert(awp.zoom==2)
+awp:trigger(.65,true)
+awp:update(.65,0,false,false,0,zero,ignore)
+assert(awp.ammo==4 and awp.zoom==0)
+awp:trigger(.71,false)
+awp:trigger(.92,true)
+awp:update(2.13,0,false,false,0,zero,ignore)
+assert(awp.zoom==2 and awp.ammo==4)
+awp:cancel()
+assert(awp.zoom==0)
+local kar=Rifle.new(6)
+kar:equip(1)
+kar:begin("inspect",1.6)
+assert(kar.action=="inspect")
+kar:trigger(1.74,true)
+kar:update(1.75,0,false,false,0,zero,ignore)
+assert(kar.action=="slash")
+kar:cancel()
+assert(kar.contact==nil)
+print("AK pattern and cadence, AWP accuracy and bolt, karambit interruption OK")

@@ -125,8 +125,17 @@ local function bladeHit(t,cf,gun)
     if stab then play("palm",t,.18,.91,.72) end
 end
 function fx.shot(t,cf,dx,dy,gun)
-    if gun.slot==3 then bladeHit(t,cf,gun) return end
-    if gun.slot==2 then
+    if gun.melee then bladeHit(t,cf,gun) return end
+    if gun.slot==5 then
+        play("body",t,.88,1.42,.61)
+        play("bottom",t,.45,.98,.81)
+        play("snap",t,.16,.92,.92)
+        play("dust",t,.51,.75,.62)
+    elseif gun.slot==4 then
+        play("body",t,.35,.93,.83)
+        play("bottom",t,.2,.9,1.34)
+        play("snap",t,.14,.93,.85)
+    elseif gun.slot==2 then
         if gun.suppressed then
             play("bottom",t,.12,.63,1.58)
             play("brush",t,.082,.51,1.97)
@@ -155,7 +164,22 @@ function fx.shot(t,cf,dx,dy,gun)
         play("dust",t,.16,math.clamp(17/hit.Distance,.18,.86),.7)
     end
 end
+local awpCycle={{.36,"slide",.17},{.52,"snap",.08},{.82,"slide",.18},{1.05,"palm",.16}}
+local cycleIndex,lastBolt,lastZoom=1,-100,0
+local spinSounds={{.14,"brush",.22},{.48,"brush",.29},{1.43,"snap",.057},{1.96,"brush",.2},{2.29,"brush",.21},{2.8,"palm",.09}}
 function fx.update(t,gun)
+    if gun.zoom~=lastZoom then
+        lastZoom=gun.zoom
+        play("snap",t,.094,.55,.78)
+    end
+    if gun.slot==5 and t-gun.last<1.455 then
+        if lastBolt~=gun.last then lastBolt,cycleIndex=gun.last,1 end
+        while awpCycle[cycleIndex] and awpCycle[cycleIndex][1]<=t-gun.last do
+            local a=awpCycle[cycleIndex]
+            play(a[2],t,a[3])
+            cycleIndex+=1
+        end
+    end
     if lastSlot~=gun.slot then
         if lastSlot~=0 then play("brush",t,.22,.9,.93) end
         lastSlot,lastStart=gun.slot,-100
@@ -168,7 +192,10 @@ function fx.update(t,gun)
         end
     end
     local list=if gun.slot==2 and gun.action=="reload" then pistolLoad else cues[gun.action]
-    while list and list[nextCue] and list[nextCue][1]<=t-gun.start do
+    if gun.slot==6 and gun.action=="inspect" then list=spinSounds end
+    local cueTime=t-gun.start
+    if gun.action=="reload" and gun.slot~=2 then cueTime*=3.1/gun.reload end
+    while list and list[nextCue] and list[nextCue][1]<=cueTime do
         local c=list[nextCue]
         play(c[2],t,c[3])
         nextCue+=1

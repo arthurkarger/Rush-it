@@ -5,7 +5,8 @@ if not run:IsStudio() and (game.PlaceId~=77891325947092 or game.GameId~=10795145
 while not player:GetAttribute("RangeReady") do player:GetAttributeChangedSignal("RangeReady"):Wait() end
 local function module(name) return require(script.Parent:WaitForChild(name)) end
 local Weapon=module("Rifle")
-local slots={Weapon.new(1),Weapon.new(2),Weapon.new(3)}
+local slots={}
+for i=1,6 do slots[i]=Weapon.new(i) end
 local gun=slots[1]
 local fx=module("Effects")
 local screen=Instance.new("ScreenGui")
@@ -32,7 +33,7 @@ local random=Random.new()
 local function sample() return random:NextNumber() end
 local function advance(dt,dir)
     local pace=if controls.crouch then .34 elseif controls.walk then .48 else 1
-    local wish=dir*gun.speed*pace
+    local wish=dir*gun.speed*pace*(if gun.zoom>0 then .5 else 1)
     if lift==0 then
         local speed=vel.Magnitude
         if speed>0 then vel*=math.max(0,1-5.4*dt*math.max(6,speed)/speed) end
@@ -67,7 +68,7 @@ run:BindToRenderStep("WeaponTest",Enum.RenderPriority.Camera.Value+2,function(dt
     local t=os.clock()
     dt=math.min(.1,dt)
     controls:read()
-    local delta=controls.delta
+    local delta=controls.delta*({1,.364,.0875})[gun.zoom+1]
     controls.delta=Vector2.zero
     yaw=(yaw-delta.X)%(2*math.pi)
     pitch=math.clamp(pitch-delta.Y,-1.51,1.36)
@@ -79,7 +80,9 @@ run:BindToRenderStep("WeaponTest",Enum.RenderPriority.Camera.Value+2,function(dt
     local speed=vel.Magnitude
     gun:update(t,speed,controls.crouch,lift>0,land,sample,shoot)
     cam.CameraType=Enum.CameraType.Scriptable
-    cam.FieldOfView=73.74
+    -- Convert the 4:3 horizontal zoom angles into Roblox vertical FOV.
+    local vertical=({73.74,30.54,7.51})[gun.zoom+1]
+    cam.FieldOfView+=(vertical-cam.FieldOfView)*(1-math.exp(-dt*48))
     cam.CFrame=aim(gun:camera(t))
     cam.Focus=cam.CFrame*CF(0,0,-32)
     draw(t,gun,if lift==0 then speed/gun.speed else 0,phase,sway,vy*.002+land)
