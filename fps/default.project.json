@@ -1,0 +1,64 @@
+{
+  "name": "TacticalFPS",
+  "servePlaceIds": [
+    77891325947092
+  ],
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "FPSShared": {
+        "$className": "Folder"
+      }
+    },
+    "ServerScriptService": {
+      "FPSBootstrap": {
+        "$path": "src/Bootstrap.server.luau"
+      }
+    },
+    "StarterPlayer": {
+      "$properties": {
+        "CameraMode": "LockFirstPerson"
+      }
+    },
+    "Workspace": {
+      "Baseplate": {
+        "$className": "Part",
+        "$properties": {
+          "Anchored": true,
+          "Size": [
+            128,
+            1,
+            128
+          ],
+          "Position": [
+            0,
+            -0.5,
+            0
+          ],
+          "Color": [
+            0.42,
+            0.44,
+            0.47
+          ]
+        }
+      },
+      "SpawnLocation": {
+        "$className": "SpawnLocation",
+        "$properties": {
+          "Anchored": true,
+          "Size": [
+            6,
+            1,
+            6
+          ],
+          "Position": [
+            0,
+            0.5,
+            0
+          ],
+          "Neutral": true
+        }
+      }
+    }
+  }
+}
