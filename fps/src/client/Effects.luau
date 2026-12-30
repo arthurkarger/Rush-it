@@ -1,4 +1,4 @@
--- Short, layered one-shots. No audio is taken from the reference games.
+-- Short one-shots. M4A4 fire uses the audio asset supplied by the creator; synthesized fallback remains.
 local soundService=game:GetService("SoundService")
 local preload=game:GetService("ContentProvider")
 local rng=Random.new()
@@ -29,6 +29,13 @@ voice("dust",grit,3.76,.16,-15,2,3)
 voice("slide",metal,1.43,.24,-5,-1,3)
 voice("palm",thud,1.62,.30,2,0,-7)
 voice("brush","rbxasset://sounds/action_footsteps_plastic.mp3",1.48,.16,-3,-2,1)
+-- Keep the supplied sample intact: no random pitch or synthetic firing layers.
+local fire=Instance.new("Sound")
+fire.Name="M4A4Fire"
+fire.SoundId="rbxassetid://128377509563291"
+fire.Volume=.85
+fire.PlaybackSpeed=1
+templates.fire=fire
 local sounds={}
 for _,s in templates do table.insert(sounds,s) end
 task.spawn(function() pcall(function() preload:PreloadAsync(sounds) end) end)
@@ -90,10 +97,18 @@ local query=RaycastParams.new()
 query.FilterType=Enum.RaycastFilterType.Include
 query.FilterDescendantsInstances={workspace:WaitForChild("TestWall"),workspace:WaitForChild("Baseplate")}
 function fx.shot(t,cf,dx,dy)
-    play("body",t,.30)
-    play("bottom",t,.15)
-    play("snap",t,.085)
-    play("dust",t,.075,.86,1.12)
+    if fire.IsLoaded then
+        local sound=fire:Clone()
+        sound.Parent=soundService
+        sound:Play()
+        table.insert(live,{sound=sound,start=t,duration=math.clamp(fire.TimeLength+.04,.12,1.5),raw=true})
+    else
+        -- Temporary fallback while private audio loads or lacks permission.
+        play("body",t,.30)
+        play("bottom",t,.15)
+        play("snap",t,.085)
+        play("dust",t,.075,.86,1.12)
+    end
     local direction=cf:VectorToWorldSpace(Vector3.new(dx,dy,-1)).Unit
     local hit=workspace:Raycast(cf.Position,direction*220,query)
     if hit then
@@ -113,7 +128,7 @@ function fx.update(t,gun)
         local v=live[i]
         local u=math.clamp((t-v.start)/v.duration,0,1)
         if u>=1 then v.sound:Destroy() table.remove(live,i)
-        else
+        elseif not v.raw then
             v.sound.Volume=v.volume*(1-u)^1.8
             v.sound.PlaybackSpeed=v.rate*(1-.24*u)
         end
