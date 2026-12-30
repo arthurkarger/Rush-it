@@ -41,7 +41,7 @@ world.TestWall=model.Workspace.TestWall
 world.Baseplate=model.Workspace.Baseplate
 world.CurrentCamera=node("Camera")
 function world:Raycast(p,d)
-    if d.Z>=0 then return end
+    if d.Z>=0 or p.Z+d.Z> -26 then return end
     local q=p+d*((-26-p.Z)/d.Z)
     if q.Y<0 or q.Y>32 or math.abs(q.X)>50 then return end
     hits+=1
@@ -123,3 +123,57 @@ press(E.KeyCode.R)
 step(90)
 assert(named("Mag").WorldPivot.Position.Magnitude>.25)
 print("Place OK: boot, single admission, 30 impacts, reload, inspect, three touches, focus loss")
+-- Switch away from a partial reload, fire one pistol shot while held,
+-- remove and reinstall the suppressor, then draw the knife by touch.
+local function active(name)
+    local f=named(name)
+    assert(f.Visible,name)
+end
+local function click(button,frames)
+    us.InputBegan:emit(button,false)
+    step(frames)
+    us.InputEnded:emit(button)
+end
+local alt={UserInputType=E.UserInputType.MouseButton2,KeyCode="Unknown"}
+press(E.KeyCode.Two)
+step(40)
+active("USP-S")
+local before=hits
+click(fire,33)
+assert(hits==before+1,"semi-auto")
+click(alt,105)
+assert(named("Can").Parent==nil)
+click(fire,16)
+assert(hits==before+2)
+click(alt,105)
+assert(named("Can").Parent~=nil)
+press(E.KeyCode.R)
+step(136)
+press(E.KeyCode.F)
+step(211)
+local knife=touch(845,52)
+us.InputEnded:emit(knife)
+step(30)
+active("Faca")
+press(E.KeyCode.F)
+step(207)
+click(fire,29)
+click(alt,61)
+assert(hits==before+2,"short reach")
+local forward={UserInputType=E.UserInputType.Keyboard,KeyCode=E.KeyCode.W}
+us.InputBegan:emit(forward,false)
+step(190)
+us.InputEnded:emit(forward)
+click(fire,14)
+step(23)
+click(alt,16)
+step(46)
+assert(named("Cut").Size.X>.1)
+press(E.KeyCode.Q)
+step(34)
+active("USP-S")
+press(E.KeyCode.One)
+step(38)
+active("M4A4")
+assert(named("Left Arm").Size==W(.64,1.28,.64))
+print("R6 arms, sidearm, suppressor, magazine, knife reach, switching OK")

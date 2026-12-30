@@ -1,13 +1,21 @@
-# Weapon Test 0.1.0
+# Weapon Test 0.2.0
 
-Estande individual com M4A4, carregadores de 30 e reserva ilimitada. A câmera e a movimentação são locais. O servidor admite só um jogador. Ajustar também Max Players para 1 no painel evita que o matchmaking encaminhe outra pessoa para uma sessão ocupada.
+Estande individual com braços R6 em primeira pessoa. A M4A4 e a USP-S têm carregadores independentes e reserva ilimitada. Trocar de arma interrompe a recarga. O servidor admite uma pessoa por vez.
 
-![Inspeção no Blender](art/inspect.jpg)
+| M4A4 | USP-S | Faca |
+|---|---|---|
+| ![M4A4](art/ready.jpg) | ![USP-S](art/USPready.jpg) | ![Faca](art/Knifeready.jpg) |
+| ![Modelo M4A4](art/inspect.jpg) | ![Modelo USP-S](art/USPinspect.jpg) | ![Modelo Faca](art/Knifeinspect.jpg) |
+
+Prévia dos modelos no Blender. A cor dos braços em jogo acompanha o avatar quando disponível.
 
 | Ação | PC | Celular |
 |---|---|---|
 | Movimento e mira | WASD e mouse | Analógico esquerdo e arrasto à direita |
-| Tiro automático | Segure o botão esquerdo | Segure TIRO e arraste para mirar, ou use outro dedo |
+| Selecionar | 1, 2, 3, roda do mouse ou Q para alternar | Toque no nome da arma |
+| M4A4 | Segure o botão esquerdo | Segure TIRO e arraste para mirar, ou use outro dedo |
+| USP-S | Clique esquerdo para disparar, direito para trocar o silenciador | TIRO, TIRAR ou ABAFAR |
+| Faca | Esquerdo para corte, direito para estocada | CORTE e ESTOC. |
 | Recarga e inspeção | R e F | RECAR. e VER |
 | Andar e agachar | Shift e Ctrl ou C | ANDAR e ABAIXAR |
 | Pular | Espaço | PULAR |
@@ -19,7 +27,9 @@ Os centros do [spray publicado pela DMarket](https://dmarket.com/blog/csgo-spray
 
 A câmera acompanha 45% do recuo e acrescenta um impulso visual, conforme [Durst](https://davidbdurst.com/blog/csknow_recoil.html). A recuperação diferencia sequências curtas e longas conforme a [Valve](https://blog.counter-strike.net/second-shot/). Os [valores da M4A4](https://counterstrikego.com/guides/cs2-m4a4/) usados como aproximação incluem parâmetros de CS2. Movimento, retorno da câmera e recuperação entre rajadas são adaptações.
 
-O Blender gera a geometria e materiais procedurais. O jogo usa as transformações exportadas, materiais nativos e animação local. As imagens são renders do Blender. O áudio combina amostras nativas e efeitos do Creator Store (55224766 e 9116669896) com envelopes, filtros e variação de tom. Não há arquivos de áudio da Valve.
+O Blender gera a geometria e materiais procedurais. O jogo usa as transformações exportadas, materiais nativos e animação local. As imagens são renders do Blender. O disparo da M4A4 mantém o áudio 128377509563291 fornecido pelo criador. Os demais efeitos e a alternativa para áudio indisponível usam amostras nativas e efeitos do Creator Store.
+
+A [USP-S](https://www.cs2weaponcompare.com/weapons/usp-s) usa 12 tiros, ciclo mínimo de 170 ms e recarga de 2,17 s. O perfil vertical e a transição do silenciador são aproximações. A faca aplica marcas curtas por contato na parede ou no piso, com alcance limitado e animações próprias.
 
 ## Build e testes
 
@@ -31,4 +41,4 @@ luau fps/tests/spray.luau
 lune run fps/tests/place
 ```
 
-O teste de integração simula serviços e controles sobre o arquivo Rojo. O desempenho e a reprodução de áudio dependem do cliente Roblox. Para regenerar a geometria com o Blender 4.3, execute `blender -b -P fps/art/rifle.py`. A opção `-- preview` também grava a cena e os dois renders no diretório atual.
+O teste de integração simula serviços e controles sobre o arquivo Rojo. O desempenho e a reprodução de áudio dependem do cliente Roblox. Para regenerar a geometria com o Blender 4.3, execute `blender -b -P fps/art/rifle.py`. Use `-- USP` ou `-- Knife` para os outros modelos. Acrescente `preview` após o separador para salvar a cena em fps/art e renders da arma no diretório atual. Os braços são criados pelo script Viewmodel durante o jogo.

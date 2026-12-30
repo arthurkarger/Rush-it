@@ -54,7 +54,10 @@ local cues={
         {2.27,"slide",.21},{2.50,"snap",.15},{2.54,"palm",.12},{2.8,"brush",.27}},
     inspect={{.09,"brush",.29},{1.42,"brush",.22},{2.71,"brush",.27}},
 }
-local lastStart,nextCue=-100,1
+local pistolLoad={{.19,"snap",.075},{.33,"slide",.17},{.6,"brush",.19},{.94,"palm",.12},
+    {.99,"snap",.07},{1.39,"slide",.18},{1.6,"snap",.11},{1.73,"brush",.23}}
+cues.silencer={{.22,"brush",.16},{.41,"slide",.13},{.61,"brush",.12},{.78,"slide",.1},{1.01,"snap",.058},{1.33,"brush",.22}}
+local lastStart,nextCue,lastSlot=-100,1,0
 local fx={}
 local marks,chips={},{}
 local slot=0
@@ -96,8 +99,44 @@ end
 local query=RaycastParams.new()
 query.FilterType=Enum.RaycastFilterType.Include
 query.FilterDescendantsInstances={workspace:WaitForChild("TestWall"),workspace:WaitForChild("Baseplate")}
-function fx.shot(t,cf,dx,dy)
-    if fire.IsLoaded then
+local scratches={}
+local scratchIndex=0
+local function bladeHit(t,cf,gun)
+    local stab=gun.action=="stab"
+    local hit=workspace:Raycast(cf.Position,cf.LookVector*(stab and 3.3 or 4.05),query)
+    if not hit then return end
+    local n=hit.Normal
+    local up=if math.abs(n.Y)>.95 then Vector3.xAxis else Vector3.yAxis
+    local front=CFrame.lookAt(hit.Position,hit.Position+n,up)
+    local tilt=if stab then .1 else (if gun.index%2==1 then -.63 else .64)
+    scratchIndex=scratchIndex%64+1
+    local pair=scratches[scratchIndex]
+    if not pair then
+        pair={part("Cut",Vector3.one,Color3.fromRGB(66,63,61)),part("Chip edge",Vector3.one,Color3.fromRGB(205,201,187))}
+        scratches[scratchIndex]=pair
+    end
+    local size=if stab then .17 else .86
+    pair[1].Size=Vector3.new(size,.042,.012)
+    pair[2].Size=Vector3.new(size*.9,.013,.011)
+    pair[1].CFrame=front*CFrame.Angles(0,0,tilt)*CFrame.new(0,0,-.009)
+    pair[2].CFrame=pair[1].CFrame*CFrame.new(0,-.024,-.002)
+    play("slide",t,.125,.82,1.17)
+    play("dust",t,.18,.88,.65)
+    if stab then play("palm",t,.18,.91,.72) end
+end
+function fx.shot(t,cf,dx,dy,gun)
+    if gun.slot==3 then bladeHit(t,cf,gun) return end
+    if gun.slot==2 then
+        if gun.suppressed then
+            play("bottom",t,.12,.63,1.58)
+            play("brush",t,.082,.51,1.97)
+            play("snap",t,.066,.37,1.11)
+        else
+            play("body",t,.214,.78,1.24)
+            play("bottom",t,.13,.56,1.3)
+            play("snap",t,.085,.73,1.03)
+        end
+    elseif fire.IsLoaded then
         local sound=fire:Clone()
         sound.Parent=soundService
         sound:Play()
@@ -117,8 +156,18 @@ function fx.shot(t,cf,dx,dy)
     end
 end
 function fx.update(t,gun)
-    if gun.start~=lastStart then nextCue,lastStart=1,gun.start end
-    local list=cues[gun.action]
+    if lastSlot~=gun.slot then
+        if lastSlot~=0 then play("brush",t,.22,.9,.93) end
+        lastSlot,lastStart=gun.slot,-100
+    end
+    if gun.start~=lastStart then
+        nextCue,lastStart=1,gun.start
+        if gun.action=="slash" or gun.action=="stab" then
+            play("brush",t,.24,1.25,gun.action=="stab" and .86 or 1.5)
+            play("dust",t,.13,.32,.7)
+        end
+    end
+    local list=if gun.slot==2 and gun.action=="reload" then pistolLoad else cues[gun.action]
     while list and list[nextCue] and list[nextCue][1]<=t-gun.start do
         local c=list[nextCue]
         play(c[2],t,c[3])

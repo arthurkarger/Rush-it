@@ -1,4 +1,5 @@
-local geometry = require(script.Parent:WaitForChild("Geometry"))
+local models = {"Geometry","PistolGeometry","KnifeGeometry"}
+local V=Vector3.new
 local CF, angles = CFrame.new,CFrame.Angles
 local function pose(x,y,z,pitch,yaw,roll)
     return CF(x,y,z)*angles(0,yaw,0)*angles(0,0,roll)*angles(pitch,0,0)
@@ -47,9 +48,51 @@ local hand = {
     {2.79,CF(-.45,.13,.60)},{3.03,CF()},
 }
 local latch = {{0,CF()},{2.27,CF()},{2.48,CF(0,0,.25)},{2.56,CF()}}
-local function make(parent)
+local pistol=pose(.565,-.51,-1.59,.085,.145,0)
+local blade=pose(.745,-.47,-1.54,.35,.96,.28)
+local sideInspect={
+    {0,pistol},{.23,pose(.61,-.59,-1.53,.07,.37,.21)},
+    {.65,pose(.39,-.12,-1.77,.115,1.27,.18)},
+    {1.41,pose(.39,-.10,-1.71,.175,1.33,.02)},
+    {2.08,pose(.32,-.28,-1.72,.15,1.16,-.87)},
+    {2.8,pose(.31,-.33,-1.75,.18,1.07,-.68)},{3.4,pistol},
+}
+local bladeInspect={
+    {0,blade},{.35,pose(.58,-.54,-1.55,.06,1.06,.6)},
+    {.76,pose(.15,-.25,-1.49,.32,1.39,.22)},
+    {1.47,pose(.19,-.20,-1.44,.30,1.38,-.29)},
+    {2.14,pose(.29,-.14,-1.46,.06,1.43,-1.87)},
+    {2.56,pose(.34,-.11,-1.48,.15,1.39,-2.66)},
+    {2.97,pose(.5,-.41,-1.52,.35,1.03,-1.22)},{3.4,blade},
+}
+local pistolLoad={
+    {0,pistol},{.28,pose(.48,-.12,-1.72,.34,.78,.36)},
+    {.71,pose(.49,-.08,-1.73,.39,.80,.38)},
+    {.99,pose(.46,-.01,-1.75,.4,.76,.43)},
+    {1.38,pose(.43,-.18,-1.67,.29,.61,-.29)},
+    {1.64,pose(.47,-.19,-1.71,.23,.58,-.34)},{2.17,pistol},
+}
+local pistolMag={
+    {0,CF()},{.22,CF()},{.6,CF(-.22,-1.34,.32)},{.69,CF(-.31,-1.29,.3)},
+    {.88,CF(0,-.22,.045)},{.98,CF()},
+}
+local canPose=pose(.58,-.37,-1.72,.21,.88,.42)
+local attach={{0,pistol},{.37,canPose},{1.29,canPose},{1.65,pistol}}
+local canMotion={{0,CF()},{.4,CF()},{.85,CF(0,0,-.06)*angles(0,0,2.75)},
+    {1.03,CF(0,0,-.46)*angles(0,0,3.05)},{1.35,CF(-.95,-1.72,-.55)},{1.65,CF(-.95,-1.72,-.55)}}
+local thrust={{0,blade},{.105,pose(.72,-.35,-1.18,.17,.36,.31)},
+    {.19,pose(.165,-.19,-2.49,.16,.13,.06)},{.29,pose(.14,-.21,-2.44,.13,.17,.1)},
+    {.55,pose(.61,-.57,-1.53,.22,.75,.24)},{.96,blade}}
+local slash={{0,blade},{.065,pose(1,-.23,-1.31,.48,.37,.56)},
+    {.125,pose(.245,-.22,-1.83,.23,.52,.88)},{.22,pose(-.57,-.63,-1.48,.025,1.18,1.38)},
+    {.43,blade}}
+local backslash={{0,blade},{.075,pose(.07,-.55,-1.67,.21,1.34,-.63)},
+    {.135,pose(.24,-.19,-1.92,.27,.71,-.85)},{.21,pose(1.06,-.12,-1.39,.32,-.11,-1.32)},
+    {.43,blade}}
+local function make(parent,slot)
+    local geometry=require(script.Parent:WaitForChild(models[slot]))
     local frame = Instance.new("ViewportFrame")
-    frame.Name = "M4A4"
+    frame.Name = ({"M4A4","USP-S","Faca"})[slot]
     frame.BackgroundTransparency = 1
     frame.Size = UDim2.fromScale(1,1)
     frame.Ambient = Color3.fromRGB(155,164,181)
@@ -70,7 +113,7 @@ local function make(parent)
             model.Parent=world
             groups[d[1]]=model
         end
-        local p=Instance.new("Part")
+        local p=Instance.new(if d[2]=="W" then "WedgePart" else "Part")
         p.Anchored=true
         p.CanQuery=false
         p.CanTouch=false
@@ -78,11 +121,6 @@ local function make(parent)
         p.Material=Enum.Material[d[3]]
         p.Color=Color3.fromHex(string.format("%06x",d[4]))
         if d[2]=="C" then p.Shape=Enum.PartType.Cylinder end
-        if d[2]=="S" then
-            local mesh=Instance.new("SpecialMesh")
-            mesh.MeshType=Enum.MeshType.Sphere
-            mesh.Parent=p
-        end
         p.Size=Vector3.new(d[5],d[6],d[7])
         p.CFrame=CF(table.unpack(d,8,19))
         p.Parent=groups[d[1]]
@@ -100,35 +138,105 @@ local function make(parent)
         p.Parent=flash
     end
     world.Parent=frame
-    local lastAction, lastShot, bolt, lastPose, transition = "idle",-100,0,ready,nil
-    return function(t,gun,move,phase,sway,fall)
+    -- Classic R6 block proportions, anchored directly to the grip. Arms
+    -- point back to the shoulders even while the weapon rolls for inspection.
+    local player=game:GetService("Players").LocalPlayer
+    local function arm(side)
+        local part=Instance.new("Part")
+        part.Name=side.." Arm"
+        part.Anchored=true
+        part.CanCollide=false
+        part.CanTouch=false
+        part.CanQuery=false
+        part.Size=V(.64,1.28,.64)
+        part.Material=Enum.Material.SmoothPlastic
+        part.Parent=world
+        return part
+    end
+    local left,right=arm("Left"),arm("Right")
+    local function reachArm(part,view,grip,sign)
+        local endPoint=view:PointToWorldSpace(grip)
+        local shoulder=if slot==1 and sign==-1 then V(-1.05,-2.54,.14) else V(sign*.74,-1.56,.34)
+        local direction=shoulder-endPoint
+        local from=direction.Unit
+        part.CFrame=view:Inverse()*CFrame.lookAt(endPoint+from*.56,endPoint)*angles(-math.pi/2,0,0)
+        part.Color=player:GetAttribute(sign==1 and "RightArmColor" or "LeftArmColor") or Color3.fromRGB(236,188,136)
+    end
+    local rest=({ready,pistol,blade})[slot]
+    local lastAction,lastShot,bolt,lastPose,transition,wasEquipped="idle",-100,0,rest,nil,-100
+    local function update(t,gun,move,phase,sway,fall)
         local since=t-gun.last
         local age=t-gun.start
-        local base=ready
-        if gun.action=="reload" then
+        local base=rest
+        local hold=V(.04,-.41,.356)
+        local support=V(-.105,-.363,-.95)
+        local back=.15*math.max(0,1-since/.082)
+        if wasEquipped~=gun.equipped then
+            wasEquipped=gun.equipped
+            transition,lastShot,lastAction=nil,gun.last,"idle"
+            if groups.Mag then groups.Mag:PivotTo(CF()) end
+            if groups.Latch then groups.Latch:PivotTo(CF()) end
+        end
+        if slot==2 then
+            hold=V(.055,-.41,.40)
+            support=V(-.258,-.48,.27)
+            back=.176*math.max(0,1-since/.126)
+            if gun.ammo==0 then back=.176 end
+            local can=groups.Can
+            if gun.action=="reload" then
+                base=curve(age,pistolLoad)
+                local slide=curve(age,pistolMag)
+                groups.Mag:PivotTo(slide)
+                local weight=math.clamp(math.min(age/.23,(1.29-age)/.23),0,1)
+                support=support:Lerp(slide:PointToWorldSpace(V(-.113,-.851,.46)),weight)
+                local pull=math.clamp(math.min((age-1.16)/.19,(1.82-age)/.2),0,1)
+                back=if age<1.58 and gun.ammo==0 then .176 else .176*math.clamp(math.min((age-1.36)/.21,(1.643-age)/.065),0,1)
+                support=support:Lerp(V(-.21,.13,.42+back),pull)
+            elseif gun.action=="silencer" then
+                base=curve(age,attach)
+                local motion=curve(if gun.suppressed then age else 1.65-age,canMotion)
+                can.Parent=world
+                can:PivotTo(motion)
+                local reachWeight=math.clamp(math.min(age,1.65-age)/.32,0,1)
+                support=support:Lerp(motion:PointToWorldSpace(V(-.1,-.08,-1.01)),reachWeight)
+            end
+            if gun.action~="silencer" then
+                can.Parent=if gun.suppressed then world else nil
+                if lastAction=="silencer" or t-gun.equipped<.1 then can:PivotTo(CF()) end
+            end
+        elseif slot==3 then
+            hold=V(.02,-.095,.39)
+            if gun.action=="slash" then base=curve(age,if gun.index%2==1 then slash else backslash)
+            elseif gun.action=="stab" then base=curve(age,thrust) end
+        elseif gun.action=="reload" then
             base=curve(age,reload)
             groups.Mag:PivotTo(curve(age,mag))
-            groups.Support:PivotTo(curve(age,hand))
+            support=curve(age,hand):PointToWorldSpace(support:Lerp(V(-.065,-.185,-1.04),math.clamp(math.min(age,3.1-age)/.30,0,1)))
             groups.Latch:PivotTo(curve(age,latch))
-        elseif gun.action=="inspect" then
-            base=curve(age,inspect)
+            back=curve(age,latch).Z
+        end
+        if gun.action=="inspect" then
+            base=curve(age,if slot==1 then inspect elseif slot==2 then sideInspect else bladeInspect)
+            if slot~=3 then
+                local f=math.clamp(math.min(age,3.4-age)/.4,0,1)
+                support=support:Lerp(base:PointToObjectSpace(V(-.63,-1.46,-1.19)),f)
+            end
         end
         if lastAction=="reload" and gun.action~="reload" then
-            for _,name in {"Mag","Support","Latch"} do groups[name]:PivotTo(CF()) end
+            groups.Mag:PivotTo(CF())
+            if groups.Latch then groups.Latch:PivotTo(CF()) end
         end
         if lastAction=="inspect" and gun.action~="inspect" then transition={t,lastPose} end
         if transition then
-            local u=math.clamp((t-transition[1])/.13,0,1)
+            local u=math.clamp((t-transition[1])/.115,0,1)
             base=transition[2]:Lerp(base,1-(1-u)^2)
             if u>=1 then transition=nil end
         end
         lastPose,lastAction=base,gun.action
-        local kick=math.exp(-since*24)
-        local back=.15*math.max(0,1-since/.082)
-        if gun.action=="reload" then back=curve(age,latch).Z end
-        if back~=bolt then groups.Bolt:PivotTo(CF(0,0,back)) bolt=back end
-        if lastShot~=gun.last or since<.028 then
-            flash:PivotTo(CF(0,.021,-2.13)*angles(0,0,gun.index*2.47))
+        local kick=if slot==3 then 0 else math.exp(-since*(slot==2 and 16 or 24))
+        if groups.Bolt and back~=bolt then groups.Bolt:PivotTo(CF(0,0,back)) bolt=back end
+        if slot~=3 and (lastShot~=gun.last or since<.028) and not gun.suppressed then
+            flash:PivotTo((if slot==1 then CF(0,.021,-2.13) else CF(0,.054,-.61))*angles(0,0,gun.index*2.47))
             flash.Parent=world
             frame.Ambient=Color3.fromRGB(228,186,144)
         elseif flash.Parent then
@@ -136,11 +244,29 @@ local function make(parent)
             frame.Ambient=Color3.fromRGB(155,164,181)
         end
         lastShot=gun.last
+        local lift=1-math.clamp((t-gun.equipped)/(slot==3 and .32 or .55),0,1)
+        local drawIn=pose(.16*lift,-1.38*lift^2,0,-.61*lift,.12*lift,-.38*lift)
         local bob=pose(.032*move*math.sin(phase)-sway.X,-.027*move*math.cos(2*phase)+sway.Y+.009*math.sin(t*2.9)-fall,
-            .092*kick,.044*kick,.004*math.sin(phase)*move,-.015*move*math.sin(phase)-.011*kick)
+            .092*kick,(slot==2 and .147 or .044)*kick,.004*math.sin(phase)*move,-.015*move*math.sin(phase)-.011*kick)
         local aspect=frame.AbsoluteSize.X/math.max(frame.AbsoluteSize.Y,1)
         local offset=math.max(0,1.46-aspect)
-        camera.CFrame=(CF(-.25*offset,0,-offset)*bob*base):Inverse()
+        local view=CF(-.25*offset,0,-offset)*drawIn*bob*base
+        camera.CFrame=view:Inverse()
+        if slot==3 then support=view:PointToObjectSpace(V(-.77,-.846+.014*math.sin(phase),-1.52)) end
+        reachArm(left,view,support,-1)
+        reachArm(right,view,hold,1)
+    end
+    return {frame=frame,update=update}
+end
+return function(parent)
+    local rigs,active={},nil
+    return function(t,gun,...)
+        if active~=gun.slot then
+            if active then rigs[active].frame.Visible=false end
+            active=gun.slot
+            rigs[active]=rigs[active] or make(parent,active)
+            rigs[active].frame.Visible=true
+        end
+        rigs[active].update(t,gun,...)
     end
 end
-return make

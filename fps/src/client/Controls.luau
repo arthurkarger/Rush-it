@@ -24,13 +24,13 @@ local function circle(parent,pos,diameter,transparency)
     new("UIStroke",f,{Thickness=1.4,Color=white,Transparency=.47})
     return f
 end
-return function(root,gun)
+return function(root,gun,selectWeapon)
     gui.TouchControlsEnabled=false
     local hud=new("Frame",root,{Size=UDim2.fromScale(1,1),BackgroundTransparency=1,ZIndex=3})
     local input={axis=zero,delta=zero,jump=false,crouch=false,walk=false}
     local touch=UIS.TouchEnabled
-    local buttons,keys,roles={},{},{}
-    local joy,start,look,trigger
+    local buttons,keys,roles,captions={},{},{},{}
+    local joy,start,look,trigger,alternate
     local axis=zero
     local sensitivity=1
     local showUntil=0
@@ -45,6 +45,15 @@ return function(root,gun)
     local ammo=label(hud,"30",U(.5,0,1,-35),80,36,29)
     local reload=label(hud,"",U(.5,0,1,-62),120,16,11)
     local sens=label(hud,"",U(.5,0,0,56),152,30,14)
+    local weapon=label(hud,"M4A4",U(.5,0,1,-12),115,14,11)
+    weapon.TextColor3=mint
+    local previous=1
+    local function equip(slot)
+        if gun.slot==slot then return end
+        previous=gun.slot
+        trigger,alternate=nil,nil
+        gun=selectWeapon(slot)
+    end
     local function adjust(step)
         sensitivity=math.clamp(math.round((sensitivity+step)*10)/10,.2,3)
         sens.Text=string.format("SENS    %.1f×",sensitivity)
@@ -57,9 +66,15 @@ return function(root,gun)
         local b=circle(hud,pos,size,.57)
         local l=label(b,text,U(.5,0,.5,0),size,size,#text>3 and 10 or 15)
         buttons[id]=b
+        captions[id]=l
         if id=="fire" then l.TextColor3=mint end
     end
     if touch then
+        for i,title in {"M4A4","USP-S","FACA"} do
+            button(i,title,U(1,-165+55*(i-1),0,52),48)
+        end
+        button("alt","ESTOC.",U(1,-185,1,-144),54)
+        buttons.alt.Visible=false
         button("fire","TIRO",U(1,-109,1,-119),80)
         button("jump","PULAR",U(1,-45,1,-184),55)
         button("duck","ABAIXAR",U(1,-49,1,-54),61)
@@ -78,20 +93,22 @@ return function(root,gun)
         table.clear(keys)
         table.clear(roles)
         placeStick()
-        trigger,look=nil,nil
+        trigger,look,alternate=nil,nil,nil
         input.delta,input.jump=zero,false
         gun:trigger(os.clock(),false)
-        gun.queued=false
+        gun.queued,gun.secondary,gun.heavy=false,false,false
     end
     local function beginTouch(o)
         local p=V(o.Position.X,o.Position.Y)
         local id
         for name,b in buttons do
-            if (p-b.AbsolutePosition-b.AbsoluteSize*.5).Magnitude<=b.AbsoluteSize.X*.53 then id=name break end
+            if b.Visible~=false and (p-b.AbsolutePosition-b.AbsoluteSize*.5).Magnitude<=b.AbsoluteSize.X*.53 then id=name break end
         end
         if id then
             roles[o]=id
-            if id=="fire" and not trigger then trigger=o gun:trigger(os.clock(),true)
+            if type(id)=="number" then equip(id)
+            elseif id=="alt" and not alternate then alternate=o gun:alt(os.clock(),true)
+            elseif id=="fire" and not trigger then trigger=o gun:trigger(os.clock(),true)
             elseif id=="reload" or id=="inspect" then gun:begin(id,os.clock())
             elseif id=="jump" then input.jump=true
             elseif id=="duck" then crouched=not crouched
@@ -107,10 +124,15 @@ return function(root,gun)
         if processed or gui.MenuIsOpen then return end
         if o.UserInputType==I.Touch then beginTouch(o)
         elseif o.UserInputType==I.MouseButton1 then gun:trigger(os.clock(),true)
+        elseif o.UserInputType==I.MouseButton2 then gun:alt(os.clock(),true)
         elseif o.UserInputType==I.Keyboard then
             local k=o.KeyCode
             keys[k]=true
-            if k==K.Space then input.jump=true
+            if k==K.One then equip(1)
+            elseif k==K.Two then equip(2)
+            elseif k==K.Three then equip(3)
+            elseif k==K.Q then equip(previous)
+            elseif k==K.Space then input.jump=true
             elseif k==K.R then gun:begin("reload",os.clock())
             elseif k==K.F then gun:begin("inspect",os.clock())
             elseif k==K.Minus or k==K.LeftBracket then adjust(-.1)
@@ -119,6 +141,10 @@ return function(root,gun)
     end)
     UIS.InputChanged:Connect(function(o)
         if gui.MenuIsOpen then return end
+        if o.UserInputType==I.MouseWheel then
+            equip((gun.slot-1-math.sign(o.Position.Z))%3+1)
+            return
+        end
         local dx=V(o.Delta.X,o.Delta.Y)
         if o==joy then
             local d=V(o.Position.X,o.Position.Y)-start
@@ -136,6 +162,10 @@ return function(root,gun)
         if o==trigger or o.UserInputType==I.MouseButton1 then
             gun:trigger(os.clock(),false)
             trigger=nil
+        end
+        if o==alternate or o.UserInputType==I.MouseButton2 then
+            gun:alt(os.clock(),false)
+            alternate=nil
         end
         if o==joy then placeStick() end
         if o==look then look=nil end
@@ -159,11 +189,21 @@ return function(root,gun)
         reticle[2].Position=U(.5,-gap,.5,0)
         reticle[3].Position=U(.5,0,.5,gap)
         reticle[4].Position=U(.5,0,.5,-gap)
-        ammo.Text=string.format("%02d",gun.ammo)
-        ammo.TextColor3=if gun.ammo<=6 then Color3.fromRGB(255,168,103) else white
+        ammo.Text=if gun.slot==3 then "" else string.format("%02d",gun.ammo)
+        weapon.Text=if gun.slot==2 and not gun.suppressed then "USP" else gun.name
+        if gun.slot==3 then weapon.Position=U(.5,0,1,-28) else weapon.Position=U(.5,0,1,-12) end
+        ammo.TextColor3=if gun.ammo<=gun.capacity*.2 then Color3.fromRGB(255,168,103) else white
         reload.Text=if gun.action=="reload" then string.format("RECARGA   %.1f",math.max(0,gun.reload-t+gun.start)) else ""
         sens.Visible=t<showUntil
         if touch then
+            for i=1,3 do
+                captions[i].TextColor3=if gun.slot==i then mint else white
+                buttons[i].BackgroundTransparency=if gun.slot==i then .18 else .58
+            end
+            buttons.reload.Visible=gun.slot~=3
+            buttons.alt.Visible=gun.slot~=1
+            captions.fire.Text=if gun.slot==3 then "CORTE" else "TIRO"
+            captions.alt.Text=if gun.slot==3 then "ESTOC." else (if gun.suppressed then "TIRAR" else "ABAFAR")
             buttons.duck.BackgroundTransparency=if crouched then .12 else .57
             buttons.walk.BackgroundTransparency=if walking then .12 else .57
             buttons.fire.BackgroundTransparency=if trigger then .12 else .57

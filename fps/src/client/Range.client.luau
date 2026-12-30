@@ -4,7 +4,9 @@ local gui=player:WaitForChild("PlayerGui")
 if not run:IsStudio() and (game.PlaceId~=77891325947092 or game.GameId~=10795145990) then return end
 while not player:GetAttribute("RangeReady") do player:GetAttributeChangedSignal("RangeReady"):Wait() end
 local function module(name) return require(script.Parent:WaitForChild(name)) end
-local gun=module("Rifle").new()
+local Weapon=module("Rifle")
+local slots={Weapon.new(1),Weapon.new(2),Weapon.new(3)}
+local gun=slots[1]
 local fx=module("Effects")
 local screen=Instance.new("ScreenGui")
 screen.Name="WeaponTest"
@@ -15,7 +17,12 @@ screen.DisplayOrder=5
 screen.Parent=gui
 pcall(function() game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.All,false) end)
 local draw=module("Viewmodel")(screen)
-local controls=module("Controls")(screen,gun)
+local controls=module("Controls")(screen,gun,function(slot)
+    gun:cancel()
+    gun=slots[slot]
+    gun:equip(os.clock())
+    return gun
+end)
 local V=Vector3.new
 local CF,A=CFrame.new,CFrame.Angles
 local pos,vel=V(0,0,19),Vector3.zero
@@ -53,7 +60,7 @@ end
 local function aim(x,y)
     return CF(pos+V(0,height+lift,0))*A(0,yaw-x,0)*A(pitch+y,0,0)
 end
-local function shoot(_,x,y,dx,dy) fx.shot(os.clock(),aim(x,y),dx,dy) end
+local function shoot(_,x,y,dx,dy) fx.shot(os.clock(),aim(x,y),dx,dy,gun) end
 run:BindToRenderStep("WeaponTest",Enum.RenderPriority.Camera.Value+2,function(dt)
     local cam=workspace.CurrentCamera
     if not cam then return end
