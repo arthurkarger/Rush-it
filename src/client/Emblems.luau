@@ -130,6 +130,59 @@ local function symbol(id, accent)
     if id == "Guard" then
         add(accent, 51, 11, 82, 25, 78, 63, 51, 91, 24, 63, 20, 25)
         add(paper, 51, 18, 73, 31, 70, 58, 51, 79)
+    elseif id == "Dora" or id == "Breaker" or id == "Restore" then
+        if id == "Dora" then
+            fist(33, 35, metal)
+            fist(61, 58, accent)
+        elseif id == "Breaker" then
+            flash(53, 56, 46, paper)
+            fist(51, 47, accent)
+            add(light, 8, 82, 25, 59, 30, 73, 46, 70, 35, 84)
+        else
+            add(accent, 12, 40, 24, 23, 41, 23, 51, 32, 65, 22, 80, 25, 91, 41, 87, 56, 51, 89, 16, 57)
+            add(
+                paper,
+                45,
+                34,
+                57,
+                34,
+                57,
+                47,
+                71,
+                47,
+                71,
+                58,
+                57,
+                58,
+                57,
+                71,
+                45,
+                71,
+                45,
+                58,
+                31,
+                58,
+                31,
+                47,
+                45,
+                47
+            )
+            flash(23, 26, 13, light)
+        end
+    elseif id == "Recall" then
+        add(light, 8, 65, 27, 41, 27, 55, 54, 55, 74, 41, 65, 22, 88, 38, 85, 57, 62, 70, 26, 70, 26, 82)
+        add(accent, 27, 34, 46, 10, 65, 34, 46, 54)
+        add(paper, 27, 34, 46, 10, 43, 34)
+        flash(76, 71, 16, paper)
+    elseif id == "Prison" then
+        for i = 0, 3 do
+            local x = 13 + i * 19
+            local y = 21 + math.abs(1.5 - i) * 13
+            add(metal, x, 81, x - 3, y + 8, x + 7, y, x + 15, y + 6, x + 17, 81)
+            add(light, x - 3, y + 8, x + 7, y, x + 9, 58)
+        end
+        add(accent, 6, 69, 94, 45, 74, 59, 51, 62, 39, 77)
+        flash(54, 53, 20, paper)
     elseif id == "StarStop" or id == "WorldStop" then
         orb(accent, 53, 51, 37)
         orb(dark, 53, 51, 31)

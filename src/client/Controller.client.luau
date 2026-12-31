@@ -13,8 +13,44 @@ local UIS = game:GetService("UserInputService")
 local me = Players.LocalPlayer
 local live = {}
 local magnitude = 0
+-- On a phone, the centre ray often hits the floor just behind the avatar.
+-- Prefer a visible torso near the reticle. The server rechecks the choice.
+local function touchTarget(cam, id)
+    local char = me.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then
+        return
+    end
+    local center = cam.ViewportSize * 0.5
+    local limit = math.min(center.X, center.Y) * 0.42
+    local best
+    for _, model in workspace:GetChildren() do
+        if
+            model == char
+            or not model:IsA("Model")
+            or not (Players:GetPlayerFromCharacter(model) or model.Name:sub(1, 6) == "Treino")
+        then
+            continue
+        end
+        local r = model:FindFirstChild("HumanoidRootPart")
+        local h = model:FindFirstChildOfClass("Humanoid")
+        if not r or not h or h.Health <= 0 or (id == "Restore" and h.Health >= h.MaxHealth) then
+            continue
+        end
+        local d = r.Position - root.Position
+        if d.Magnitude < 0.1 or d.Unit:Dot(root.CFrame.LookVector) < 0.31 then
+            continue
+        end
+        local screen, visible = cam:WorldToViewportPoint(r.Position)
+        local distance = (Vector2.new(screen.X, screen.Y) - center).Magnitude
+        if visible and distance < limit and d.Magnitude <= Moves.range[id] then
+            limit, best = distance, r.Position
+        end
+    end
+    return best
+end
 local mode = "empty"
-local hud, updateBar, cooldowns = Hotbar.new(function(command)
+local hud, updateBar, cooldowns, hint = Hotbar.new(function(command)
     if mode == "carry" then
         if command == "toggle" or command == "punch" then
             remote:FireServer("use")
@@ -28,18 +64,22 @@ local hud, updateBar, cooldowns = Hotbar.new(function(command)
         return
     end
     local point
-    if command == "R" or command == "Y" or command == "T" then
+    if command == "R" or command == "Y" or command == "T" or command == "G" then
         local cam = workspace.CurrentCamera
         if cam then
-            local cursor = if UIS.TouchEnabled and UIS:GetLastInputType() == Enum.UserInputType.Touch
-                then cam.ViewportSize * 0.5
-                else UIS:GetMouseLocation()
+            local touch = UIS.TouchEnabled and UIS:GetLastInputType() == Enum.UserInputType.Touch
+            local cursor = if touch then cam.ViewportSize * 0.5 else UIS:GetMouseLocation()
             local ray = cam:ViewportPointToRay(cursor.X, cursor.Y)
             local params = RaycastParams.new()
             params.FilterType = Enum.RaycastFilterType.Exclude
             params.FilterDescendantsInstances = { me.Character }
             local result = workspace:Raycast(ray.Origin, ray.Direction * 180, params)
             point = result and result.Position or ray.Origin + ray.Direction * 95
+            local stand = live[me.Character]
+            local m = stand and Moves.sets[stand.kind][command]
+            if touch and m and Moves.range[m.id] then
+                point = touchTarget(cam, m.id) or point
+            end
         end
     end
     remote:FireServer(command, point)
@@ -69,6 +109,10 @@ remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind, cast)
         Battle.event(char, a, b, c, d, kind)
         return
     end
+    if action == "hint" and char == me.Character then
+        hint(a)
+        return
+    end
     if action == "cd" then
         if char == me.Character then
             cooldowns[a] = b
@@ -80,7 +124,7 @@ remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind, cast)
     end
     if action == "hit" then
         if workspace.CurrentCamera and (a - workspace.CurrentCamera.CFrame.Position).Magnitude < 150 then
-            FX.hit(a, b, c)
+            Battle.confirm(char, a, b, c, d, kind)
         end
         return
     end

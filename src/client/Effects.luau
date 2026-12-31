@@ -10,7 +10,9 @@ local rgb = Color3.fromRGB
 local violet, lavender, gold, white =
     rgb(125, 54, 255), rgb(203, 160, 255), rgb(255, 194, 63), rgb(255, 250, 234)
 local function palette(kind)
-    if kind == "King Crimson" then
+    if kind == "Crazy Diamond" then
+        return rgb(246, 65, 127), rgb(126, 229, 255), rgb(255, 231, 246)
+    elseif kind == "King Crimson" then
         return rgb(225, 7, 61), rgb(255, 63, 111), rgb(255, 205, 216)
     elseif kind == "Hierophant Green" then
         return rgb(6, 192, 126), rgb(103, 255, 150), rgb(209, 255, 233)
@@ -108,8 +110,7 @@ local function shards(root, count, size, color, duration)
 end
 -- Sixteen-frame, nearest-grid glitter atlas. Retain the built-in glint when
 -- editable images are unavailable or the device is out of texture memory.
-local glitter
-local function paint()
+local function paint(pattern)
     local size = Vector2.new(128, 128)
     local texture = assert(game:GetService("AssetService"):CreateEditableImage({ Size = size }))
     local rgba = buffer.create(128 * 128 * 4)
@@ -119,11 +120,20 @@ local function paint()
         for i = 0, 15 do
             for j = 0, 15 do
                 local x, y = math.abs(i - 7), math.abs(j - 7)
-                if
-                    x + y <= r * 0.72
-                    or (x * y == 0 and x + y <= r)
-                    or (x == y and x == r - 1 and frame >= 9)
-                then
+                local lit
+                if pattern == "heart" then
+                    local h = (j - 7) / r
+                    lit = x <= r and h >= math.abs(x / r - 0.5) * 0.66 - 0.85 and h <= 1 - x / r * 1.27
+                elseif pattern == "cut" then
+                    lit = x * 0.8 + math.abs(j + i - 14) * 2.7 <= r
+                elseif pattern == "gem" then
+                    lit = x * 1.38 + y <= r and (x * 1.38 + y >= r - 2 or i == 6)
+                else
+                    lit = x + y <= r * 0.72
+                        or (x * y == 0 and x + y <= r)
+                        or (x == y and x == r - 1 and frame >= 9)
+                end
+                if lit then
                     local offset = frame % 4 * 32 + i * 2 + (math.floor(frame / 4) * 32 + j * 2) * 128
                     for _, delta in { 0, 1, 128, 129 } do
                         buffer.writeu32(rgba, 4 * (offset + delta), 0xffffffff)
@@ -133,10 +143,18 @@ local function paint()
         end
     end
     texture:WritePixelsBuffer(Vector2.zero, size, rgba)
-    glitter = Content.fromObject(texture)
+    return Content.fromObject(texture)
 end
-pcall(paint)
-local function sparks(root, color, count, size, life, speed)
+local stamps = {}
+for _, name in { "spark", "heart", "gem", "cut" } do
+    local ok, stamp = pcall(paint, name)
+    if not ok then
+        break
+    end
+    stamps[name] = stamp
+end
+local function sparks(root, color, count, size, life, speed, pattern)
+    local glitter = stamps[pattern] or stamps.spark
     local e = Instance.new("ParticleEmitter")
     e.Enabled = false
     e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
@@ -158,7 +176,7 @@ local function sparks(root, color, count, size, life, speed)
     e.Speed = NumberRange.new(speed * 0.45, speed)
     e.Acceleration = V(0, 4, 0)
     e.Drag = 2
-    e.Rotation = NumberRange.new(0, 180)
+    e.Rotation = pattern == "heart" and NumberRange.new(-18, 18) or NumberRange.new(0, 180)
     e.RotSpeed = NumberRange.new(-95, 95)
     e.Size = NumberSequence.new({
         NumberSequenceKeypoint.new(0, 0.08),
@@ -298,7 +316,25 @@ function FX.contact(cf, heavy, rapid, kind)
         ring(p, size, 0.19, color, heavy and 0.23 or 0.15, A(0, 0.15, 0))
     end
     shards(p, heavy and 13 or (rapid and 4 or 7), size * 1.22, color, heavy and 0.22 or 0.108)
-    sparks(p, color, heavy and 17 or 6, 0.58, 0.39, heavy and 23 or 12)
+    local mark = kind == "Crazy Diamond" and "heart"
+        or kind == "Hierophant Green" and "gem"
+        or kind == "Silver Chariot" and "cut"
+        or "spark"
+    sparks(p, color, heavy and 17 or 6, 0.68, 0.39, heavy and 23 or 12, mark)
+    if kind == "Crazy Diamond" then
+        diamond(p, size * 1.19, accent, 0.19, 0)
+    elseif kind == "The World" and not rapid then
+        ring(p, size * 0.75, 0.14, primary, 0.18, A(0.1, 0.2, 0))
+    elseif kind == "Silver Chariot" then
+        local a = point(p, V(0, 0, 0))
+        for _, side in { -1, 1 } do
+            local tip = point(p, V(side * size * 1.65, side * size, 0))
+            local edge = line(p, a, tip, 0.23, hot)
+            tween(edge, 0.13, { Width0 = 0 })
+        end
+    elseif kind == "Hierophant Green" and not rapid then
+        diamond(p, size * 0.78, primary, 0.24, 0.13)
+    end
     if heavy then
         if kind == "King Crimson" then
             diamond(p, size, primary, 0.24, 0.15)
@@ -338,7 +374,7 @@ local function echoes(s, t)
             copy.pass = nil
             continue
         end
-        local a = (t - 0.135) * 4.85 + (i - 1) / #s.copies
+        local a = (t - 0.135) * (s.kind == "Crazy Diamond" and 6.02 or 4.85) + (i - 1) / #s.copies
         local u = a % 1
         local pass = math.floor(a)
         local side = i % 2 == 1 and 1 or -1
@@ -351,7 +387,14 @@ local function echoes(s, t)
             goal = V(sin(theta) * 1.32, 0.36 + 1.04 * cos(theta), -2.56 - 0.34 * sin(theta * 3))
         end
         local bend = V(side * (0.76 + 0.4 * cos(theta)), 0.74 * sin(theta), 0)
-        if s.glints then
+        if s.kind == "Crazy Diamond" then
+            bend = V(side * 1.16, 0.67 * cos(theta), 0)
+            goal = V(0.62 * side, 0.68 + 0.77 * sin(theta), -3.46)
+        elseif s.epitaph then
+            bend = V(0.33 * side, -0.65, 0)
+        elseif s.filaments then
+            bend = V(1.45 * side, 0.9 * sin(theta), 0)
+        elseif s.glints then
             bend = V(0, 0, 0)
         end
         local v = 1 - (1 - u) ^ 2

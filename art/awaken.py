@@ -25,7 +25,9 @@ for group,ramp in dict(
     c='31051d 660929 ae0b38 db1245 fa315b ff7e93',
     i='171324 322d41 625c70 9e99ad d9d6e3 fff9f7',
     f='40152a 8d395a be5a80 e781a6 f5a3be ffd6da',
-    a='0b2b1d 395426 77ac36 88e34a bfff78 e3ffbb'
+    a='0b2b1d 395426 77ac36 88e34a bfff78 e3ffbb',
+    q='501431 8c2e54 d66181 f58e9e ffabb7 ffe4da',
+    d='10192e 243858 477ba0 86c3dd c3eff5 f9ffff'
 ).items():
     for i,c in enumerate(ramp.split()):col[group+str(i)]=c
 pal=list(col)
@@ -751,6 +753,128 @@ def kingCrimson():
         crimsonLeg(s)
 kingCrimson()
 
+# Candy enamel over a rose undersuit. Hearts and the corrugated hoses are
+# attached to individual R6 bones, including the insides of the gauntlets.
+def jewel(x,y,z,k,steel=False):
+    ramp='i' if steel else 'd'
+    for s in sides:
+        box('d0',x+s*2.1*k,y,z,6.5*k,9*k,2*k,-39*s)
+        box(ramp+'2',x+s*2.1*k,y,z+k,5.7*k,8*k,1.6*k,-39*s)
+        box(ramp+'4',x+s*2.1*k,y+.55*k,z+k*1.65,5*k,7.35*k,1.4*k,-39*s)
+    box(ramp+'3',x,y-2.1*k,z+k*2.14,4.23*k,4.23*k,k,45)
+    dash('d5',x-2.65*k,y+2*k,z+2.65*k,2.25*k,1.38*k,24)
+def spike(x,y,z,k,ang):
+    for i in range(4):
+        w=(7.4-1.83*i)*k
+        box(['d0','i2','i3','i4'][i],x-2.38*i*k*sin(radians(ang)),y+2.38*i*k*cos(radians(ang)),z,w,3*k,w,ang)
+def crazy():
+    start('Crazy Diamond')
+    bases[model]={key:'q2' for key in ('Head','Torso','Left Arm','Right Arm','Left Leg','Right Leg')}
+    bases[model]['Head']='d1'
+    group('Head',0,36)
+    bevel('d1',0,7,0,32,19,32,5)
+    bevel('d3',0,10,0,33,16,33,5)
+    bevel('d4',0,16,0,29,7,30,5)
+    bevel('d5',0,19,0,22,3,22,4)
+    panel('k0',0,-.4,15.1,28,12,3,e=3)
+    panel('q1',0,-9,14.1,17,12,4.5,e=2)
+    panel('q4',0,-8,16.5,13,10,1.4,e=2)
+    dash('q1',0,-9,17.42,7,1.3)
+    dash('q2',0,-10,17.6,4,1.1)
+    for s in sides:
+        box('d2',s*12.5,-6,12,5,18,5,-10*s)
+        box('d4',s*11.6,-6,14.8,3.1,17,2,-10*s)
+        panel('d2',s*9,5,16.9,10,11,1.8,21*s,2)
+        box('d4',s*10,6.2,17.77,8.6,10,1.1,21*s)
+        box('d0',s*5.4,.32,17,9.5,5,1.24,18*s)
+        dash('d5',s*5.4,-.1,17.9,7,2.45,23*s)
+        dash('c3',s*4.75,-.23,18.4,2.72,2.57)
+        dash('k0',s*4.75,-.14,18.84,1.21,2.2)
+        dash('w5',s*4.18,.45,19.22,.83,.95)
+        box('d0',s*5,-4.35,17,10.82,2.6,1.7,16*s)
+        for i in range(3):dash('i3',s*5,-3.33-i*.92,18.2,9.2,.46,16*s)
+        box('d2',s*15,-1,0,5,9,10)
+        box('d4',s*17.6,-1,0,1,6,6)
+        box('d4',s*14.3,3,-7,4,15,6,10*s)
+        box('d2',s*6,1,-14,9,19,4,-13*s)
+        box('d4',s*6,4,-16.1,7,14,1.2,-13*s)
+    jewel(0,12,18,1.71)
+    box('d3',0,2.5,18.2,2.44,8,2.5)
+    jewel(0,-13.5,17,.61)
+    group('Torso')
+    bevel('d1',0,22,0,40,6,31,4)
+    bevel('d4',0,23.5,0,40,4,32,4)
+    for s in sides:
+        # Two ribbed hoses rise behind the helmet and turn into the shoulder blades.
+        for j in (0,1):
+            for i in range(9):
+                a=pi*i/8
+                x=s*(18+4*j+(6+j)*cos(a))
+                y=19+(13-4*j)*sin(a)
+                box('h1' if i%2 else 'i2',x,y,-14-j*2,5.4,5.8,5,math.degrees(a)*s)
+                if i%2==0:box('i3',x,y+.4,-11.6-j*2,2.5,2.5,.6)
+        for f in sides:
+            z=13*f
+            panel('q3',s*11,6,z,22,29,1.6,8*s,4)
+            panel('d0',s*11.5,12,14*f,23,20,4,9*s,4)
+            panel('d2',s*11.5,12.4,16*f,22,18.5,3,9*s,4)
+            panel('d4',s*11.5,14,17.5*f,20,14.3,1.4,9*s,3)
+            dash('d5',s*11-2,17,18.55*f,10,2,9*s)
+            panel('d2',s*19,-2,14.42*f,11,13,3,29*s,2)
+            box('d4',s*19,-.79,16.25*f,9,9,1.5,29*s)
+            for i in range(2):
+                panel('q3',s*6.4,-6-i*8,13.48*f,11,8,1.8,-8*s,1.3)
+                dash('q4',s*6.5,-4.2-i*8,14.6*f,6,1.2,-8*s)
+            box('d3',s*12,-18.45,13.9*f,24,5.2,3,12*s)
+            dash('d5',s*12,-17,15.8*f,23,1.3,12*s)
+    jewel(0,-2,16.8,1.31)
+    jewel(0,-19.8,16.8,.91,True)
+    jewel(0,-3,-18,1)
+    for s in sides:
+        group('Left Arm' if s>0 else 'Right Arm',s*36,0)
+        bevel('d0',s*1.6,15,0,29,9,30,4,-14*s)
+        bevel('d2',s*1,18,0,29.35,9,31,4,-14*s)
+        bevel('d4',s,21,0,28,8,29.6,4,-14*s)
+        bevel('d5',s,24.6,0,25,5.5,28,4,-14*s)
+        spike(4*s,24,4,1.1,-17*s)
+        spike(14*s,17,-6,.89,-60*s)
+        bevel('h1',0,0,0,26,5,26,3)
+        box('i3',s*13,0,0,3.5,7,8)
+        for f in sides:
+            panel('d2',1*s,7,12.44*f,15,14,2,-12*s,3)
+            panel('d4',1*s,8,13.7*f,12.2,12,1.2,-12*s,3)
+            panel('d1',s*6,-8,12.4*f,12,14,2,14*s,2)
+            panel('d3',s*6,-7.7,13.57*f,10,13,1.58,14*s,2)
+            dash('d5',s*6,-7,14.65*f,2,9,14*s)
+        box('d3',s*12.6,-8,0,2,14,21)
+        bevel('d1',0,-14.4,0,26,5,26,3,echo=1)
+        for i in range(-2,3):
+            box('d4',i*4.7,-14.6,12.57,3.74,5.2,3)
+            box('d3',s*12.6,-14.6,i*4.7,3,5.2,3.75)
+        box('q3',0,-20,0,24.3,8.45,24.3,echo=1)
+        for i in range(4):
+            x=(i-1.5)*5.6
+            box('d0',x,-22.21,11,5.5,7.27,5)
+            box('d4',x,-23.3,11.8,4.6,5.35,4.36,echo=1)
+            box('d2',x,-25,3,4.6,3,14)
+        group('Left Leg' if s>0 else 'Right Leg',s*12,-48)
+        box('d2',s*12.4,16,0,3,15,18)
+        box('d4',s*14,17,0,1.9,11,13)
+        for f in sides:
+            panel('q3',s*3,13,12.4*f,16,20,1.2,12*s,4)
+            panel('d2',-s*6,14,13*f,10,21,2,-14*s,2)
+            dash('d4',-s*6,16,14.4*f,7.7,16,-14*s)
+            panel('d2',s*6,-9,12.4*f,11,18,2,-9*s,2)
+            dash('d4',s*6,-8,13.7*f,8,14,-9*s)
+        bevel('i1',0,1.55,0,24.45,6,25,2)
+        jewel(0,1.5,14,1.23,True)
+        bevel('d3',0,-16,0,24.4,6,26,3)
+        spike(s*12,-16,0,.71,-90*s)
+        bevel('d1',0,-23,4,24,5.4,34,3)
+        bevel('d4',0,-20.8,4,24.26,5.6,35,3)
+        dash('d5',-2,-19,21.8,14,1.3)
+crazy()
+
 def equipment():
     # Dark articulated undersuit. Keep the stock blade with the same local tip pivot.
     start('Chariot Core')
@@ -817,6 +941,18 @@ def equipment():
         box('n3' if j<0 else 'n4',0,0,j*3.4,d,d,3.9,45)
         box('n2',d*.26,-d*.26,j*3.4,d*.56,d*.35,4,45)
         box('n5',-d*.25,d*.27,j*3.4,d*.61,d*.35,4.1,45)
+    group('Recall')
+    for i in range(-2,3):
+        k=10-abs(i)*3
+        box('d1',0,0,i*4,k,k,4.2,45)
+        box('d4',-k*.21,k*.2,i*4,k*.52,k*.46,4.6,45)
+        box('q4',k*.2,-k*.22,i*4,k*.56,k*.5,4.5,45)
+    group('Hook')
+    box('n1',0,0,0,9,9,11,45)
+    box('n4',0,0,3,8,8,8,45)
+    for s in sides:
+        box('e4',s*5,0,4,4,6,10,yaw=22*s)
+        box('n5',s*6,0,10,2,3.3,7,yaw=-28*s)
     group('Roller')
     # Construction yellow crawler. Stepped rotating surfaces, recessed hubs,
     # articulated yokes, cabin frame, exhaust and chevron paint.
@@ -941,6 +1077,7 @@ if '--render' in sys.argv:
     camera.data.type='ORTHO';camera.data.ortho_scale=161
     for i,name in enumerate([*bases, 'Props']):
         if '--equipment' in sys.argv and name not in ('Chariot Core','Props'):continue
+        if '--diamond' in sys.argv and name!='Crazy Diamond':continue
         if '--king' in sys.argv and name!='King Crimson':continue
         for obj in sc.objects:
             if obj!=camera:obj.hide_render=obj.get('character')!=name or (name=='Props' and obj.name!='Props Roller')

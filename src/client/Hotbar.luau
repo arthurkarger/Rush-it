@@ -113,6 +113,13 @@ function Hotbar.new(send)
         Position = rel(0.5, 0.957),
         BackgroundTransparency = 1,
     })
+    local message = label(row, "", px(106, -86), px(306, 43))
+    message.Visible = false
+    local untilTime = 0
+    local function hint(text)
+        message.Text, message.Visible = text, true
+        untilTime = workspace:GetServerTimeNow() + 1.65
+    end
     local scale = ui("UIScale", row, {})
     local q, caption, litQ, pressQ = slot(row, 1, "Stand", "Q", rgb(202, 149, 255), rgb(69, 32, 119))
     local shield, _, litF, pressF = slot(row, 2, "Defesa", "F", rgb(140, 230, 255), rgb(18, 76, 113), "Guard")
@@ -322,6 +329,9 @@ function Hotbar.new(send)
         end
     end
     local function update(t)
+        if t > untilTime then
+            message.Visible = false
+        end
         litF(blocking ~= nil)
         for key, v in abilities do
             local left = math.max(0, (ends[key] or 0) - t)
@@ -335,6 +345,6 @@ function Hotbar.new(send)
             end
         end
     end
-    return status, update, ends
+    return status, update, ends, hint
 end
 return Hotbar

@@ -137,7 +137,7 @@ env.Random = {
     new = function()
         return {
             NextInteger = function(_, a, b)
-                assert(a == 1 and b == 5)
+                assert(a == 1 and b == 6)
                 draws += 1
                 return 5
             end,

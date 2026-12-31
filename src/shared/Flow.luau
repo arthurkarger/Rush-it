@@ -6,6 +6,7 @@ local Flow = {
         "Hierophant Green",
         "Silver Chariot",
         "King Crimson",
+        "Crazy Diamond",
     }),
     duration = 4.65,
     reveal = 2.33,

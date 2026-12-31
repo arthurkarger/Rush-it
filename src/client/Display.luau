@@ -45,6 +45,7 @@ function Display.draw(s, root, now, dt)
     if s.erased then
         visibility *= 0.27
     end
+    s.poses = poses
     Sculpt.paint(s, poses, visibility, now)
     if not s.model.Parent then
         s.model.Parent = workspace
@@ -71,8 +72,10 @@ function Display.draw(s, root, now, dt)
         local blade = s.kind == "Silver Chariot"
         local arm = poses[(blade or step % 2 == 1) and "Right Arm" or "Left Arm"]
         local tip = arm * Vector3.new(0, blade and -3.25 or -1.1, 0)
-        FX.contact(CF(tip) * root.CFrame.Rotation, heavy, rapid, s.kind)
-        return heavy and 0.18 or (rapid and 0.048 or 0.081)
+        -- Wind at the wrist is predictive. Only a server hit creates impact and shake.
+        if not rapid or not s.distant and step % 3 == 1 then
+            FX.sparks(FX.anchor(CF(tip), 0.24), FX.palette(s.kind), heavy and 6 or 3, 0.31, 0.17, 6)
+        end
     end
     return 0
 end

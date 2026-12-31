@@ -49,7 +49,7 @@ function Arena:motion(a)
         or a.caught
         or a.mode == "awakening"
         or id == "Roller"
-        or id == "Beatdown" and a.victim
+        or (id == "Beatdown" or id == "Prison") and a.victim
     if fixed and a.anchor == nil then
         a.anchor = r.Anchored
         a.velocity = r.AssemblyLinearVelocity
@@ -222,7 +222,7 @@ function Arena:interrupt(a, t)
         self.io.send(a)
     end
 end
-function Arena:hurt(a, b, dmg, t, push, stun, fall, unblockable)
+function Arena:hurt(a, b, dmg, t, push, stun, fall, unblockable, source)
     if not canHit(a, b) then
         return false
     end
@@ -257,7 +257,7 @@ function Arena:hurt(a, b, dmg, t, push, stun, fall, unblockable)
     if b.h.Health >= old then
         return false
     end
-    self.io.hit(a, b, push >= 30)
+    self.io.hit(a, b, push >= 30, source or (a.cast and a.cast.id) or a.mode)
     if not alive(b) then
         return true
     end
@@ -338,6 +338,7 @@ function Arena:launch(a, id, pos, vel, t, damage, life)
         left = life,
         dmg = damage,
         stamp = t,
+        crossed = id == "Recall" and {} or nil,
     }
     table.insert(self.shots, p)
     self.io.fx("shot", p.serial, id, pos, vel, life)
@@ -365,7 +366,14 @@ function Arena:projectiles(t)
             local along = math.clamp(d:Dot(step.Unit), 0, step.Magnitude)
             local offset = d - step.Unit * along
             if along <= dist and V(offset.X, offset.Y * 0.68, offset.Z).Magnitude < 1.85 then
-                target, dist = b, along
+                if p.crossed then
+                    if not p.crossed[b] then
+                        p.crossed[b] = true
+                        self:hurt(p.owner, b, p.dmg, t, p.returning and 26 or 0, 0.18, false, false, p.id)
+                    end
+                else
+                    target, dist = b, along
+                end
             end
         end
         p.pos += step.Unit * dist
@@ -373,10 +381,35 @@ function Arena:projectiles(t)
         if target or wall or p.left <= 0 or p.owner.erased then
             if target then
                 local blade = p.id == "Blade"
-                self:hurt(p.owner, target, p.dmg, t, blade and 36 or 0, blade and 0.48 or 0.12, blade)
+                self:hurt(
+                    p.owner,
+                    target,
+                    p.dmg,
+                    t,
+                    blade and 36 or 0,
+                    blade and 0.48 or 0.12,
+                    blade,
+                    false,
+                    p.id
+                )
             end
             self.io.fx("endShot", p.serial, p.pos, p.id)
             table.remove(self.shots, i)
+            if p.crossed and not p.returning and alive(p.owner) and not p.owner.erased then
+                local back = p.owner.root.Position + V(0, 0.45, 0) - p.pos
+                if back.Magnitude > 0.1 then
+                    self:launch(
+                        p.owner,
+                        p.id,
+                        p.pos + back.Unit * 0.05,
+                        back.Unit * 96,
+                        t,
+                        13,
+                        math.min(back.Magnitude / 96, 0.84)
+                    )
+                    self.shots[#self.shots].returning = true
+                end
+            end
         end
     end
 end
@@ -405,6 +438,41 @@ function Arena:field(a, t)
         end
     end
 end
+-- Aim assistance for the centre-screen mobile ray. Acquire once at cast start.
+-- The server checks the same victim again at contact, never redirecting a miss.
+local function validTarget(a, b, id, reach)
+    if not canHit(a, b) or b.frozen or b.caught or b.bound or b.down then
+        return false
+    end
+    local d = b.root.Position - a.root.Position
+    if d.Magnitude < 0.1 or d.Magnitude > reach or d.Unit:Dot(a.root.CFrame.LookVector) < 0.28 then
+        return false
+    end
+    return id ~= "Restore" or b.h.Health < b.h.MaxHealth
+end
+local ranges = Moves.range
+function Arena:acquire(a, c, point)
+    local best, score = nil, math.huge
+    for _, b in self.people do
+        if not validTarget(a, b, c.id, ranges[c.id]) then
+            continue
+        end
+        local d = b.root.Position - a.root.Position
+        local side = d - c.dir * math.max(0, d:Dot(c.dir))
+        local miss = V(side.X, side.Y * 0.5, side.Z).Magnitude
+        local limit = 2.9 + d.Magnitude * 0.065
+        local rank = miss + d.Magnitude * 0.044
+        if c.id == "Grapple" then
+            if typeof(point) ~= "Vector3" or not ((b.root.Position - point).Magnitude < 2.9) then
+                continue
+            end
+        end
+        if miss < limit and rank < score and not self.io.wall(a.root.Position, d) then
+            best, score = b, rank
+        end
+    end
+    return best and best.char
+end
 local temporal = { StarStop = 4, WorldStop = 6, Erase = 5 }
 function Arena:begin(a, key, t, point)
     local m = Moves.sets[a.kind][key]
@@ -420,7 +488,18 @@ function Arena:begin(a, key, t, point)
     end
     local dir = aimPoint(a, point)
     local c = { id = id, dir = dir, origin = a.root.CFrame }
-    if id == "Grapple" then
+    if ranges[id] then
+        c.target = self:acquire(a, c, point)
+    end
+    if id == "Restore" and not c.target then
+        self.io.hint(a, "Mire em outro personagem ferido")
+        return
+    elseif id == "Grapple" and c.target then
+        if (self.people[c.target].root.Position - a.root.Position).Magnitude < 4.5 then
+            self.io.hint(a, "Alvo próximo demais para o gancho")
+            return
+        end
+    elseif id == "Grapple" then
         c.dest = self:ground(a, dir, 58)
         if not c.dest or (c.dest - a.root.Position).Magnitude < 6 then
             return
@@ -461,33 +540,53 @@ function Arena:connect(a, c, t)
             end
         end
         self.io.fx("time", a.char, id, t, temporal[id])
-    elseif id == "Beatdown" or id == "Bind" then
-        local best, near = nil, id == "Bind" and 36 or 8
+    elseif id == "Restore" or id == "Prison" or id == "Bind" then
+        local b = self.people[c.target]
+        if not validTarget(a, b, id, ranges[id]) or self.io.wall(pos, b.root.Position - pos) then
+            c.miss = true
+        elseif id == "Restore" then
+            local hp = b.h.Health
+            b.h.Health = math.min(b.h.MaxHealth, hp + 35)
+            self.io.fx("heal", b.char, b.h.Health - hp)
+        elseif self:hurt(a, b, id == "Bind" and 7 or 10, t, 0, 0.3, false) and alive(b) then
+            if id == "Bind" then
+                b.bound = t + 2.4
+            else
+                a.victim, b.caught = b, a
+                b.velocity = zero
+                self:motion(a)
+            end
+            self:motion(b)
+            c.connected = true
+        else
+            c.miss = true
+        end
+        a.seq += 1
+    elseif id == "Beatdown" then
+        local best, near = nil, 8
         for _, b in self.people do
             local d = b.root.Position - pos
-            local valid = if id == "Bind"
-                then d.Magnitude > 0.05 and d.Unit:Dot(c.dir) > 0.955
-                else ahead(a, b, 8, 3.2)
+            local valid = ahead(a, b, 8, 3.2)
             if valid and canHit(a, b) and d.Magnitude <= near and not b.frozen and not b.down then
                 best, near = b, d.Magnitude
             end
         end
-        if best and self:hurt(a, best, id == "Bind" and 7 or 4, t, 0, 0.3, false) and alive(best) then
+        if best and self:hurt(a, best, 4, t, 0, 0.3, false) and alive(best) then
             c.target = best.char
-            if id == "Bind" then
-                best.bound = t + 2.4
-            else
-                a.victim, best.caught = best, a
-                best.root.CFrame = cf * CF(0, 0, -5.45) * CFrame.Angles(0, math.pi, 0)
-                best.velocity = zero
-                self:motion(a)
-            end
+            a.victim, best.caught = best, a
+            best.root.CFrame = cf * CF(0, 0, -5.45) * CFrame.Angles(0, math.pi, 0)
+            best.velocity = zero
+            self:motion(a)
             self:motion(best)
             a.seq += 1
         elseif id == "Beatdown" and a.cast == c then
             c.miss = true
             a.seq += 1
         end
+    elseif id == "Breaker" then
+        self:melee(a, t, 22, 8.2, 3.2, 53, 0.54, true)
+    elseif id == "Recall" then
+        self:launch(a, id, pos + c.dir * 2 + V(0, 0.45, 0), c.dir * 78, t, 9, 0.46)
     elseif id == "Knives" or id == "Splash" or id == "Blade" then
         local start = pos + c.dir * 3 + V(0, 0.5, 0)
         local n = if id == "Blade" then 0 elseif id == "Knives" then 2 else 4
@@ -519,6 +618,16 @@ function Arena:connect(a, c, t)
         a.web = { center = pos, at = t, last = -1 }
         self.io.fx("web", a.char, pos)
     elseif id == "Grapple" then
+        if c.target then
+            local b = self.people[c.target]
+            if not validTarget(a, b, id, ranges[id]) or self.io.wall(pos, b.root.Position - pos) then
+                self:release(a, t)
+                return
+            end
+            local delta = b.root.Position - pos
+            c.dest = pos + delta.Unit * math.max(0, delta.Magnitude - 3.5) - V(0, 3, 0)
+            a.seq += 1
+        end
         a.pulling = pos
         self.io.server(a, true)
     elseif id == "Pierce" then
@@ -563,6 +672,14 @@ function Arena:skill(a, t)
         a.root.CFrame = CF(
             a.pulling:Lerp(c.dest + V(0, 3, 0), k * k * (3 - 2 * k)) + V(0, 4 * math.sin(math.pi * k), 0)
         ) * c.origin.Rotation
+    elseif id == "Prison" and a.victim then
+        if u >= 2.12 then
+            local b = a.victim
+            self:releaseVictim(a)
+            c.finished = true
+            a.seq += 1
+            self:hurt(a, b, 30, t, 66, 0.85, true, true)
+        end
     elseif id == "Beatdown" and a.victim then
         local b = a.victim
         if not alive(b) then
@@ -610,7 +727,7 @@ function Arena:skill(a, t)
             )
         end
     end
-    if a.cast == c and (u >= m.length or c.miss and u > 0.8) then
+    if a.cast == c and (u >= m.length or c.miss and id ~= "Bind" and u > 0.8) then
         self:release(a, t)
     end
 end

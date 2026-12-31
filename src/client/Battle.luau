@@ -1,4 +1,5 @@
 -- Local, disposable presentation. Only the server decides what was hit.
+local T = require(script.Parent.Techniques)
 local FX = require(script.Parent.Effects)
 local Sculpt = require(script.Parent.Sculpt)
 local Moves = require(game:GetService("ReplicatedStorage").Stands.Moves)
@@ -60,15 +61,11 @@ local function debris(cf, color, radius, n)
         p.Size = V(d, 1.7 * d, d)
         p.CFrame = cf * CF(v * 0.45) * A(theta, 0, theta)
         p.Transparency = 0.08
-        tween(
-            p,
-            0.24 + 0.068 * (j % 5),
-            {
-                CFrame = cf * CF(v * radius) * A(theta + 2, 1, theta + 1),
-                Size = V(0.025, 0.025, 0.025),
-                Transparency = 1,
-            }
-        )
+        tween(p, 0.24 + 0.068 * (j % 5), {
+            CFrame = cf * CF(v * radius) * A(theta + 2, 1, theta + 1),
+            Size = V(0.025, 0.025, 0.025),
+            Transparency = 1,
+        })
     end
 end
 -- Pixel-cut crescent with a narrow specular core, swept along the swing plane.
@@ -157,7 +154,10 @@ end
 local function createShot(serial, id, pos, vel, life)
     local piece = Sculpt.make("Props", id == "Web" and "Splash" or id, workspace)
     local first = piece.blocks[1]
-    local kind = id == "Blade" and "Silver Chariot" or id == "Knives" and "The World" or "Hierophant Green"
+    local kind = id == "Recall" and "Crazy Diamond"
+        or id == "Blade" and "Silver Chariot"
+        or id == "Knives" and "The World"
+        or "Hierophant Green"
     local trail = FX.trail(first, true, kind)
     trail.Attachment0.Position = V(-0.11, 0, 0)
     trail.Attachment1.Position = V(0.11, 0, 0)
@@ -177,14 +177,15 @@ local function web(char, center)
     local folder = Instance.new("Folder")
     folder.Name = "Emerald lattice"
     folder.Parent = workspace
-    local links = {}
+    local links, gems = {}, {}
     for i = 0, 7 do
         local a = Moves.node(center, i)
+        gems[i] = Sculpt.make("Props", "Splash", folder)
         for _, b in { Moves.node(center, i + 1), Moves.node(center, i + 3), center + V(0, 11, 0) } do
             table.insert(links, { line = tendril(folder, true), a = a, b = b })
         end
     end
-    webs[char] = { folder = folder, center = center, links = links, age = 0 }
+    webs[char] = { folder = folder, center = center, gems = gems, links = links, age = 0 }
 end
 local function track(char)
     if not actors[char] then
@@ -204,6 +205,7 @@ local function touchTime(char, id, t, duration)
         then rgb(244, 23, 75)
         elseif id == "StarStop" then rgb(151, 102, 255)
         else rgb(255, 198, 50)
+    T.dial(p, col, erase)
     FX.ring(p, 54, 1.21, col, 0.83, A(pi / 2, 0, 0))
     FX.ring(p, 34, 0.67, white, 0.66, A(0.21, 0.13, 0.3))
     sound(p, erase and "shatter" or "pulse", erase and 0.56 or 0.38, 0.88)
@@ -247,7 +249,10 @@ function Battle.event(event, a, b, c, d, e)
         if not root then
             return
         end
-        if event == "evade" then
+        if event == "heal" then
+            T.rebuild(root.CFrame, b)
+            sound(root, "pulse", 1.56, 0.52)
+        elseif event == "evade" then
             ghost(a, rgb(245, 31, 84), 0.32)
             slash(CF(b) * root.CFrame.Rotation, rgb(255, 42, 71), 3, 0.2)
             sound(root, "swipe", 1.28, 0.48)
@@ -326,25 +331,14 @@ local function status(char, r, dt, t)
     end
     if b then
         if not info.snare then
-            info.snare = Instance.new("Folder")
-            info.snare.Parent = workspace
-            info.wrap = {}
-            for i = 1, 12 do
-                info.wrap[i] = tendril(info.snare, false)
-            end
+            info.snare = T.snare(char)
         end
-        local function knot(i)
-            local angle = i * pi * 0.5 + (f or t) * 1.38
-            return r.Position + V(cos(angle) * 1.63, -2 + i * 0.32, sin(angle) * 1.63)
-        end
-        for i, curve in info.wrap do
-            curve(knot(i - 1), knot(i), i, 0.85, 0.51)
-        end
+        info.snare.draw(r, f and 0 or dt)
     elseif info.snare then
-        info.snare:Destroy()
+        info.snare.release()
         info.snare = nil
     end
-    if not (f or erased or b) then
+    if not (f or erased or b) and os.clock() >= (info.nextHit or 0) then
         actors[char] = nil
     end
 end
@@ -376,6 +370,11 @@ local function project(dt, now)
             w.age += dt
         end
         local progress = ease(w.age / 0.4)
+        for i, gem in w.gems do
+            local pos = w.center:Lerp(Moves.node(w.center, i), progress)
+            local turn = A(pi / 2, w.age * 2, w.age * 2.5)
+            Sculpt.place(gem, CF(pos) * turn, progress * (1 - ease((w.age - 4.77) / 0.44)))
+        end
         for i, link in w.links do
             link.line(
                 w.center:Lerp(link.a, progress),
@@ -389,7 +388,7 @@ local function project(dt, now)
     for char, info in actors do
         if not char.Parent then
             if info.snare then
-                info.snare:Destroy()
+                info.snare.release()
             end
             actors[char] = nil
         end
@@ -427,6 +426,57 @@ local function impact(s, cf, heavy, rapid)
         kick(heavy and 0.23 or (rapid and 0.042 or 0.095))
     end
 end
+-- A hit packet is the only source of melee hit sounds, camera kicks and flashes.
+-- Even if a cast has ended, use the attack id that actually caused the damage.
+function Battle.confirm(char, position, heavy, kind, id, victim)
+    local root = char:FindFirstChild("HumanoidRootPart")
+    local cf = CF(position) * (root and root.CFrame.Rotation or CF())
+    local rapid = id == "rush"
+        or id == "Kick"
+        or id == "Slash"
+        or id == "Beatdown"
+        or id == "Splash"
+        or id == "Web"
+        or id == "Knives"
+        or id == "Roller"
+    if rapid and not heavy then
+        -- Multiple gems in a salvo share a single sound and particle budget.
+        local info = track(victim or char)
+        local now = os.clock()
+        if now < (info.nextHit or 0) then
+            return
+        end
+        info.nextHit = now + 0.052
+    end
+    impact({ kind = kind, char = char }, cf, heavy, rapid)
+    if not rapid or heavy then
+        FX.hit(position, heavy, kind)
+    end
+    if victim == me.Character then
+        kick(heavy and 0.19 or 0.049)
+    end
+    local col, accent = FX.palette(kind)
+    if id == "Breaker" or id == "Prison" and heavy then
+        local node = FX.anchor(cf, 0.68)
+        FX.ring(node, 5.7, 0.47, accent, 0.36, A(0.29, 0.1, 0))
+        debris(cf, accent, 6, 17)
+        sound(node, "shatter", 0.84, 0.45)
+    elseif id == "Crusher" then
+        local node = FX.anchor(cf * CF(0, -2.7, 0), 0.69)
+        FX.ring(node, 5.2, 0.36, col, 0.42, A(pi / 2, 0, 0))
+        debris(node.CFrame, accent, 3, 10)
+    elseif id == "Chop" or id == "Slash" then
+        slash(cf * CF(0, 0, 0.54), accent, 2.4, id == "Chop" and -1.02 or 0.71)
+    elseif id == "Impale" or id == "Pierce" or id == "Finger" then
+        local node = FX.anchor(cf, 0.5)
+        for j = 1, 2 do
+            FX.ring(node, 1.3 * j, 0.21, j == 1 and col or accent, 0.18 + 0.05 * j, A(0, 0, 0))
+        end
+        FX.shards(node, 11, 3.1, col, 0.18)
+    elseif id == "Bind" then
+        FX.sparks(FX.anchor(cf, 0.75), green, 20, 0.69, 0.47, 6)
+    end
+end
 function Battle.clear(s)
     if s.action then
         s.action.folder:Destroy()
@@ -449,10 +499,24 @@ local function init(s, id, root)
             finger.Material = Enum.Material.SmoothPlastic
             local edge = cube(folder, "Glint", rgb(207, 212, 255))
             local nail = cube(folder, "Tip", rgb(255, 217, 102))
-            table.insert(state.fingers, { finger, edge, nail })
+            local joints = {}
+            for j = 1, 2 do
+                local cuff = cube(folder, "Knuckle", rgb(61, 42, 114))
+                cuff.Material = Enum.Material.SmoothPlastic
+                cuff.Size = V(0.32, 0.33, 0.2)
+                joints[j] = cuff
+            end
+            table.insert(state.fingers, { finger, edge, nail, joints[1], joints[2] })
         end
     elseif id == "Grapple" or id == "Bind" then
-        state.vine = tendril(folder, false)
+        state.vine = T.vines(folder, id == "Bind")
+    elseif id == "Prison" then
+        state.shell = T.prison(folder)
+    elseif id == "Knives" or id == "Splash" then
+        state.volley = {}
+        for i = 1, (id == "Knives" and 5 or 7) do
+            state.volley[i] = Sculpt.make("Props", id, folder)
+        end
     elseif id == "Kick" then
         state.legs = {}
         for j = 1, (mobile and 3 or 5) do
@@ -486,6 +550,8 @@ local function finger(x, arm, cf, t)
         p[2].CFrame = axis * CF(offset, 0.14, -dist * 0.5)
         p[3].Size = V(0.25, 0.26, 0.32)
         p[3].CFrame = axis * CF(offset, 0, -dist)
+        p[4].CFrame = axis * CF(offset, 0, -dist * 0.38)
+        p[5].CFrame = axis * CF(offset, 0, -dist * 0.74)
         for _, piece in p do
             piece.Transparency = 1 - k
         end
@@ -501,7 +567,7 @@ local function roller(s, x, t, cf)
     if t > 3.06 and not x.explode then
         x.explode = true
         local place = CF(endAt)
-        impact(s, place, true, false)
+        FX.shards(FX.anchor(place, 0.65), 14, 6, white, 0.27)
         local node = FX.anchor(place, 1.14)
         FX.ring(node, 12, 0.84, rgb(255, 158, 36), 0.55, A(pi / 2, 0, 0))
         FX.sparks(node, rgb(255, 144, 20), 32, 1.35, 0.85, 16)
@@ -527,16 +593,8 @@ function Battle.actor(s, root, now)
             else -1
         if i >= 0 and (s.note ~= s.start or s.soundBeat ~= i) then
             s.note, s.soundBeat = s.start, i
-            local blade = s.kind == "Silver Chariot"
-            local final = s.mode == "finish" or s.mode == "jab" and s.combo == 4
-            sound(
-                arm,
-                blade and "clash" or "thud",
-                final and 0.75 or 1.1 + (i % 4) * 0.15,
-                s.mode == "rush" and 0.16 or 0.39
-            )
-            if final then
-                sound(arm, "boom", 0.86, 0.41)
+            if not s.distant then
+                sound(arm, "swipe", 1.2 + (i % 4) * 0.13, s.mode == "rush" and 0.065 or 0.17)
             end
         end
         return
@@ -545,7 +603,8 @@ function Battle.actor(s, root, now)
     local x = s.action or init(s, id, root)
     local col, accent = FX.palette(s.kind)
     local frame = cf * CF(0, 0.6, -5.9)
-    local right = arm.CFrame
+    local right = s.poses and s.poses["Right Arm"] or arm.CFrame
+    local hand = right * CF(0, -0.98, 0)
     if x.fingers then
         finger(x, right, cf, t)
     elseif x.roller then
@@ -559,12 +618,32 @@ function Battle.actor(s, root, now)
             leg.CFrame = cf * CFrame.lookAt(tip, goal + V(0, 0, -0.08)) * A(pi / 2, 0, 0)
             leg.Transparency = 1 - 0.64 * sin(u * pi) * ease(t / 0.27) * (1 - ease((t - 1.41) / 0.24))
         end
+    elseif x.volley then
+        local k = ease(t / m.hit)
+        local origin = id == "Knives" and s.parts["Left Arm"].CFrame * V(0, -1, 0) or (cf * V(1, 0.84, -2.6))
+        for j, prop in x.volley do
+            local l = j - (#x.volley + 1) * 0.5
+            local a = l * 0.91 + t * 6
+            local off = id == "Splash" and V(cos(a), sin(a), 0) * (1.29 - 0.84 * k)
+                or V(l * 0.44, 0.75 - math.abs(l) * 0.23, 0)
+            local pos = origin + cf:VectorToWorldSpace(off)
+            local aim = CFrame.lookAt(pos, pos + cast.dir) * A(0, -l * 0.14, t * 3)
+            Sculpt.place(prop, aim, ease(k * 3) * (1 - ease((k - 0.92) / 0.08)))
+        end
+        if t >= m.hit then
+            for _, prop in x.volley do
+                prop.model:Destroy()
+            end
+            x.volley = nil
+        end
     elseif x.vine then
-        local hand = s.parts[id == "Bind" and "Left Arm" or "Right Arm"].CFrame * V(0, -0.98, 0)
+        x.vine(s, t, cf)
+    elseif x.shell and cast.connected then
         local target = cast.target and cast.target:FindFirstChild("HumanoidRootPart")
-        local endAt = cast.dest or (target and target.Position) or cf.Position + cast.dir * 32
-        local k = ease(t / m.hit) * (1 - ease((t - m.length + 0.29) / 0.29))
-        x.vine(hand, hand:Lerp(endAt, k), t * 8, k, 4.6)
+        if target and not cast.finished then
+            x.center = target.Position
+        end
+        x.shell(x.center, t, cast.finished)
     end
     if t >= m.hit and not x.active then
         x.active = true
@@ -572,15 +651,20 @@ function Battle.actor(s, root, now)
             if id == "Chop" then
                 slash(cf * CF(0, 1, -3), col, 5, -1.08)
             elseif id == "Impale" then
-                FX.shards(FX.anchor(frame, 0.51), 13, 4.6, accent, 0.18)
+                FX.shards(FX.anchor(hand, 0.38), 7, 2.1, accent, 0.16)
             elseif id == "Pierce" then
                 slash(frame, white, 2.83, 0.15)
             else
-                FX.ring(FX.anchor(frame, 0.6), 5, 0.49, col, 0.39, A(pi / 2, 0, 0))
+                slash(hand, col, 2.5, pi * 0.47)
             end
-            impact(s, frame, id ~= "Chop", false)
+        elseif id == "Breaker" or id == "Prison" then
+            slash(hand * CF(0, 0, 1.2), accent, 2.7, id == "Prison" and -1.48 or 1.31)
+        elseif id == "Restore" or id == "Recall" then
+            local node = FX.anchor(hand, 0.56)
+            FX.ring(node, 1.7, 0.17, accent, 0.31, A(0, 0, 0))
+            FX.sparks(node, col, 9, 0.61, 0.38, 4)
+            sound(node, id == "Recall" and "shatter" or "pulse", 1.39, 0.35)
         elseif id == "Finger" then
-            impact(s, cf * CF(0, 0.64, -22), false, false)
             FX.ring(FX.anchor(frame, 0.54), 1.5, 0.14, accent, 0.26, A(0, 0, 0))
         elseif id == "Armor" then
             debris(s.parts.Torso.CFrame, accent, 5, 24)
@@ -590,10 +674,18 @@ function Battle.actor(s, root, now)
             sound(root, "pulse", 0.61, 0.58)
         elseif id == "Knives" or id == "Blade" or id == "Splash" then
             sound(arm, id == "Splash" and "shatter" or "clash", 1.42, 0.49)
-            FX.shards(FX.anchor(frame, 0.42), 9, 2.3, accent, 0.19)
+            FX.shards(FX.anchor(hand, 0.42), 9, 2.3, accent, 0.19)
         elseif id == "Web" or id == "Bind" or id == "Grapple" then
             sound(arm, "swipe", 0.72, 0.47)
-            FX.ring(FX.anchor(cf, 0.69), id == "Web" and 20 or 2.6, 0.22, green, 0.52, A(pi / 2, 0, 0))
+            if id == "Web" then
+                FX.ring(FX.anchor(cf, 0.69), 20, 0.22, green, 0.52, A(pi / 2, 0, 0))
+            elseif id == "Grapple" then
+                local r = cast.target and cast.target:FindFirstChild("HumanoidRootPart")
+                local node = FX.anchor(CF(r and r.Position or cast.dest or cf.Position), 0.69)
+                FX.ring(node, 2.6, 0.23, green, 0.36, A(pi / 2, 0, 0))
+                FX.sparks(node, accent, 16, 0.76, 0.49, 8)
+                sound(node, "clash", 1.39, 0.36)
+            end
         end
     end
     local pattern = repeaters[id]
@@ -607,11 +699,16 @@ function Battle.actor(s, root, now)
             if id == "Slash" then
                 slash(cf * CF(0, 1, -3), col, 5.3, index % 2 == 0 and 0.82 or -0.92)
             end
-            impact(s, point, (id == "Kick" or id == "Slash") and index == pattern[2] - 1, true)
+            if id == "Roller" then
+                FX.shards(FX.anchor(point, 0.39), 6, 2.1, col, 0.15)
+            elseif id == "Kick" then
+                local foot = s.parts[index % 2 == 0 and "Right Leg" or "Left Leg"]
+                FX.ring(FX.anchor(foot.CFrame * CF(0, -1, 0), 0.3), 1.4, 0.12, accent, 0.17, A(pi / 2, 0, 0))
+            end
         end
         if id == "Beatdown" and t >= 4.59 and not x.finish then
             x.finish = true
-            impact(s, frame, true, false)
+            slash(hand, accent, 3.2, 1.32)
         end
     end
 end

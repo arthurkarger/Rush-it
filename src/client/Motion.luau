@@ -9,8 +9,10 @@ local prefix = {
     ["Hierophant Green"] = "Green",
     ["Silver Chariot"] = "Silver",
     ["King Crimson"] = "Crimson",
+    ["Crazy Diamond"] = "Diamond",
 }
-local rushClips = { Star = "Ora", World = "Muda", Green = "Vine", Silver = "Sword", Crimson = "Crimson" }
+local rushClips =
+    { Star = "Ora", World = "Muda", Green = "Vine", Silver = "Sword", Crimson = "Crimson", Diamond = "Dora" }
 local function smooth(x)
     x = math.clamp(x, 0, 1)
     return x * x * (3 - 2 * x)
@@ -92,17 +94,25 @@ function Motion.solve(s, t, now, root, dt)
         local m = s.move
         local id = m.id
         local beat = id == "Beatdown" and s.cast.target
-        local duration = if s.cast.miss then 0.8 else m.length
+        local duration = if s.cast.miss and id ~= "Bind" then 0.8 else m.length
         local u = if t < m.hit then 0.5 * t / m.hit else 0.5 + 0.5 * (t - m.hit) / (duration - m.hit)
         local close = id == "Chop"
             or id == "Impale"
             or id == "Crusher"
+            or id == "Breaker"
+            or id == "Prison"
             or id == "Beatdown"
             or id == "Kick"
             or id == "Slash"
             or id == "Pierce"
         travel = close and smooth(t / m.hit * 1.2) * (1 - smooth((t - duration + 0.27) / 0.27)) or 0
-        if id == "Slash" or id == "Kick" then
+        if id == "Prison" and t > m.hit then
+            -- The last fist makes contact at 2.12 seconds.
+            local endU = if t < 2.12
+                then 0.5 + 0.45 * (t - m.hit) / (2.12 - m.hit)
+                else 0.95 + 0.05 * (t - 2.12) / 0.36
+            pose = sample(id, endU)
+        elseif id == "Slash" or id == "Kick" then
             local interval = if id == "Slash" then 0.16 else 0.128
             pose = sample(id, ((t - m.hit) / (2 * interval)) % 1)
         elseif beat and t > 0.6 then
@@ -185,6 +195,18 @@ function Motion.solve(s, t, now, root, dt)
         local aim = CFrame.lookAt(shoulder.Position, target) * A(pi / 2, 0, 0)
         pose[3] = pose[3]:Lerp(body.Rotation:ToObjectSpace(aim.Rotation), thrust)
         pose[7] = CF(0, 0, -(line == 4 and 0.46 or 0.18) * thrust)
+    end
+    if s.cast and (s.cast.id == "Bind" or s.cast.id == "Grapple" or s.cast.id == "Restore") then
+        local bind = s.cast.id == "Bind"
+        local target = s.cast.target and s.cast.target:FindFirstChild("HumanoidRootPart")
+        local goal = (target and target.Position) or s.cast.dest or root.Position + s.cast.dir * 32
+        local k = smooth(t / s.move.hit) * (1 - smooth((t - s.move.hit - 0.09) / 0.33))
+        local shoulder = body * V(bind and -1 or 1, 0.5, 0)
+        if (shoulder - goal).Magnitude > 0.1 then
+            local axis = CFrame.lookAt(shoulder, goal) * A(pi / 2, 0, 0)
+            local j = bind and 4 or 3
+            pose[j] = pose[j]:Lerp(body.Rotation:ToObjectSpace(axis.Rotation), k)
+        end
     end
     s.pose = pose
     return {

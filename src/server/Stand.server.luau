@@ -41,8 +41,11 @@ end
 function io.cool(a, key, stamp)
     remote:FireClient(a.user, "cd", a.char, key, stamp)
 end
-function io.hit(a, b, heavy)
-    remote:FireAllClients("hit", a.char, b.root.Position, heavy, a.kind)
+function io.hint(a, message)
+    remote:FireClient(a.user, "hint", a.char, message)
+end
+function io.hit(a, b, heavy, source)
+    remote:FireAllClients("hit", a.char, b.root.Position, heavy, a.kind, source, b.char)
 end
 local surface = RaycastParams.new()
 surface.FilterType = Enum.RaycastFilterType.Include

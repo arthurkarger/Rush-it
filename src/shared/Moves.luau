@@ -1,5 +1,6 @@
 -- One authoritative order for input, emblems, server clocks and animation cues.
 local Moves = { keys = { "E", "R", "T", "Y", "G" }, byId = {}, sets = {} }
+Moves.range = { Bind = 36, Grapple = 58, Restore = 13, Prison = 8 }
 local function moves(kind, color, list)
     local set = { color = color }
     Moves.sets[kind] = set
@@ -36,7 +37,7 @@ moves("Hierophant Green", 0x57F8AA, {
     { "Vine", "Stand Barrage", 8, 0.22, 2.5 },
     { "Splash", "Emerald Splash", 10, 0.38, 0.99 },
     { "Bind", "Tentacle Bind", 15, 0.45, 0.94 },
-    { "Grapple", "Tentacle Grapple", 12, 0.24, 0.98 },
+    { "Grapple", "Tentacle Grapple", 12, 0.32, 1.16 },
     { "Web", "20 Meter Emerald Splash", 45, 0.72, 1.23 },
 })
 moves("Silver Chariot", 0x99DDFF, {
@@ -52,6 +53,13 @@ moves("King Crimson", 0xFF547D, {
     { "Epitaph", "Epitaph", 25, 0.19, 0.5 },
     { "Chop", "Chop", 10, 0.21, 0.62 },
     { "Erase", "Time Erasure", 60, 0.52, 0.86 },
+})
+moves("Crazy Diamond", 0xFF89B6, {
+    { "Dora", "Dora Barrage", 8, 0.22, 2.5 },
+    { "Breaker", "Diamond Breaker", 11, 0.41, 0.92 },
+    { "Restore", "Restoration", 16, 0.46, 1.08 },
+    { "Recall", "Shard Recall", 12, 0.33, 0.89 },
+    { "Prison", "Rock Prison", 42, 0.43, 2.48 },
 })
 -- The visible nodes and the shot origins of the web share this geometry.
 function Moves.node(center, i)

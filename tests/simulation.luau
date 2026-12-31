@@ -110,12 +110,14 @@ for combo = 1, 4 do
 end
 local idle = Motion.solve({ mode = "idle" }, 2, 2, CF(), 1 / 60)
 assert(idle.Torso.Position.X > 1.5 and idle.Torso.Position.Z > 1)
-for index, kind in { "Star Platinum", "The World", "Hierophant Green", "Silver Chariot", "King Crimson" } do
+for index, kind in
+    { "Star Platinum", "The World", "Hierophant Green", "Silver Chariot", "King Crimson", "Crazy Diamond" }
+do
     local state = Flow.new()
     assert(Flow.take(state, 0))
     assert(Flow.use(state, 0.5, {
         NextInteger = function(_, a, b)
-            assert(a == 1 and b == 5)
+            assert(a == 1 and b == 6)
             return index
         end,
     }))
@@ -250,7 +252,9 @@ do
         bind = pass,
         animate = pass,
         summon = pass,
-        contact = function(cf)
+        sparks = pass,
+        palette = pass,
+        anchor = function(cf)
             last = cf.Position
         end,
     }
@@ -451,6 +455,7 @@ do
     for _, lite in { true, false } do
         service.TouchEnabled = lite
         env.script.Parent.Effects = loadMod("Effects", env)
+        env.script.Parent.Techniques = loadMod("Techniques", env)
         local battle = loadMod("Battle", env)
         local cam = {
             CFrame = CF(0, 4, 15),
@@ -473,8 +478,14 @@ do
             item.mode = m.key == "E" and "rush" or "skill"
             item.kind = m.kind
             item.move = m
-            item.cast =
-                { id = id, dir = V(0, 0, -1), origin = root.CFrame, dest = V(0, 0, -9), target = char }
+            item.cast = {
+                id = id,
+                dir = V(0, 0, -1),
+                origin = root.CFrame,
+                dest = V(0, 0, -9),
+                target = char,
+                connected = true,
+            }
             if m.key == "E" then
                 item.cast = nil
             end
@@ -483,6 +494,9 @@ do
                 local poses = Motion.solve(item, t, t, root.CFrame, 0.05)
                 for part, cf in poses do
                     item.parts[part] = { CFrame = cf }
+                end
+                if id == "Prison" and t >= 2.12 then
+                    item.cast.finished = true
                 end
                 battle.actor(item, root, t)
                 tick(t)
@@ -495,9 +509,33 @@ do
             end
             assert(cam.FieldOfView == 70, id)
         end
-        for i, id in { "Knives", "Splash", "Blade", "Web" } do
+        for id, m in moves.byId do
+            battle.confirm(char, V(0, 3, -6), true, m.kind, id, char)
+        end
+        battle.event("heal", char, 35)
+        for i, id in { "Knives", "Splash", "Blade", "Web", "Recall" } do
             battle.event("shot", i, id, V(0, 3, 0), V(0, 0, -90), 1)
         end
+        local motor = { Parent = true, C0 = CF(0, 1, 0) }
+        local old = char.FindFirstChild
+        char.FindFirstChild = function(self, name)
+            if name == "Neck" then
+                return motor
+            end
+            return old(self, name)
+        end
+        attr.Bound = true
+        tick(0.1)
+        local created = counts.Part
+        for k = 2, 30 do
+            tick(0.1 * k)
+        end
+        assert(counts.Part - created < 12, "coil parts rebuilt per frame")
+        assert(motor.C0 ~= CF(0, 1, 0))
+        attr.Bound = nil
+        tick(3.1)
+        assert(motor.C0 == CF(0, 1, 0))
+        char.FindFirstChild = old
         battle.event("web", char, root.Position)
         for _, id in { "StarStop", "WorldStop", "Erase" } do
             battle.event("time", char, id, 0, 5)
@@ -509,7 +547,7 @@ do
             battle.event("resume", char, id, 1)
             tick(1)
         end
-        for i = 1, 4 do
+        for i = 1, 5 do
             battle.event("endShot", i, V(1, 2, 3))
         end
         battle.event("clearWeb", char)
@@ -520,7 +558,7 @@ do
             tick(1 + i * 0.05)
         end
         assert(cam.FieldOfView == 70)
-        print("25 skill effects, emblems, camera release and projectiles verified", lite)
+        print("30 skill effects, emblems, camera release and projectiles verified", lite)
     end
 end
 

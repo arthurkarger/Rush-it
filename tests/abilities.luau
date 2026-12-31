@@ -25,7 +25,8 @@ local motion = load("client/Motion")
 local a, b, sim, clock, signals
 local function character(kind, z)
     local char = {}
-    local h = { WalkSpeed = 16, AutoRotate = true, JumpPower = 50, JumpHeight = 7.2, Health = 500 }
+    local h =
+        { WalkSpeed = 16, AutoRotate = true, JumpPower = 50, JumpHeight = 7.2, Health = 500, MaxHealth = 500 }
     function h:TakeDamage(v)
         self.Health -= v
     end
@@ -69,6 +70,9 @@ local function setup(kind, z)
             log("hit")
         end,
         fx = log,
+        hint = function()
+            log("hint")
+        end,
         server = function(p, on)
             p.owned = on
         end,
@@ -118,6 +122,9 @@ for _, kind in flow.roster do
         local m = moves.sets[kind][key]
         local id = m.id
         setup(kind)
+        if id == "Restore" then
+            b.h.Health = 477
+        end
         local cmd = if key == "E" then "press" else key
         input(a, cmd)
         assert(signals.cool == m.cd, id)
@@ -129,6 +136,8 @@ for _, kind in flow.roster do
             assert(b.caught and a.victim and a.root.Anchored)
         elseif id == "Bind" then
             assert(b.root.Anchored and b.char.Bound)
+        elseif id == "Restore" then
+            assert(b.h.Health == 500 and signals.heal == 1)
         elseif id == "Armor" then
             assert(a.h.WalkSpeed > 16 and a.char.LightArmor)
             sim:hurt(b, a, 10, clock, 0, 0, false)
@@ -153,6 +162,8 @@ for _, kind in flow.roster do
         assert(a.mode == "idle" and signals.cool == m.cd, id .. " bypassed cooldown")
         if id == "Grapple" then
             assert(a.root.Position.Z < -40 and not a.owned)
+        elseif id == "Restore" then
+            assert(b.h.Health == 500 and signals.heal == 1)
         elseif id == "Armor" then
             run(15.6)
             assert(a.h.WalkSpeed == 16 and not a.char.LightArmor)
@@ -167,7 +178,7 @@ for _, kind in flow.roster do
         print("ok", m.title, math.round(500 - b.h.Health))
     end
 end
-assert(count == 25)
+assert(count == 30)
 setup("Star Platinum", -13)
 input(a, "Y")
 run(0.4)
@@ -243,4 +254,71 @@ run(2)
 assert(a.frozen)
 sim:remove(b, clock)
 assert(not a.frozen and not a.root.Anchored)
-print("25 skills, interruption, temporal exclusion, projectiles and guard verified")
+print("30 skills, interruption, temporal exclusion, projectiles and guard verified")
+-- A target is chosen before the vine leaves the hand. Do not swap victims
+-- during anticipation, spend restoration on ourselves or heal beyond MaxHealth.
+setup("Hierophant Green", -21)
+input(a, "T", b.root.Position)
+assert(a.cast.target == b.char and not b.bound)
+local alternate = character("King Crimson", -8)
+b.root.CFrame = CF(0, 3, -42)
+run(0.5)
+assert(a.cast.miss and not alternate.bound and not b.bound and not signals.hit)
+setup("Hierophant Green", -9)
+input(a, "T", b.root.Position)
+run(0.34)
+input(b, "block")
+run(0.48)
+assert(signals.block and a.stun and not b.bound and not b.root.Anchored)
+setup("Hierophant Green", -30)
+input(a, "Y", b.root.Position)
+assert(a.cast.target == b.char)
+run(0.62)
+assert(a.owned and a.root.Position.Y > 5)
+run(1.25)
+assert(math.abs((b.root.Position - a.root.Position).Magnitude - 3.5) < 0.02 and not a.owned)
+setup("Hierophant Green", -24)
+input(a, "Y", b.root.Position)
+b.h.Health = 0
+run(0.55)
+assert(not a.owned and a.mode == "idle" and a.root.Position.Z == 0)
+setup("Crazy Diamond")
+a.h.Health = 220
+input(a, "T")
+assert(not a.cd.T and signals.hint and a.h.Health == 220)
+b.h.Health = 312
+input(a, "T", b.root.Position)
+run(0.51)
+assert(b.h.Health == 347 and a.h.Health == 220 and signals.heal == 1)
+setup("Crazy Diamond", -9)
+b.h.Health = 200
+input(a, "T", b.root.Position)
+b.root.CFrame = CF(0, 3, -20)
+run(0.58)
+assert(not signals.heal and b.h.Health == 200)
+setup("Crazy Diamond", -15)
+input(a, "Y", b.root.Position)
+run(0.7)
+assert(b.h.Health == 491 and signals.hit == 1)
+run(1.45)
+assert(b.h.Health == 478 and signals.hit == 2 and #sim.shots == 0)
+for _, who in { "owner", "target", "finish" } do
+    setup("Crazy Diamond")
+    input(a, "G", b.root.Position)
+    run(0.6)
+    assert(a.root.Anchored and b.root.Anchored and a.victim == b and b.caught == a and b.h.Health == 490)
+    if who == "owner" then
+        a.h.Health = 0
+    elseif who == "target" then
+        b.h.Health = 0
+    end
+    run(2.18)
+    assert(not a.victim and not b.caught and not a.root.Anchored and not b.root.Anchored)
+    if who == "finish" then
+        assert(b.h.Health == 460 and b.ragdoll and signals.hit == 2)
+    end
+end
+setup("Hierophant Green", -3)
+input(a, "Y", b.root.Position)
+assert(signals.hint and not a.cd.Y and not a.pulling)
+print("Target lock, parry, grapple endpoint, healing, two-way shard and prison cleanup verified")

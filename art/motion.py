@@ -116,6 +116,23 @@ for name,blow,retract in [
     clips[name]=[(0,blow),(2,retract),(5,mirror(blow)),(7,mirror(retract)),(10,blow)]
 clips['Sword']=clips['Flurry']
 clips['Block']=[(0,prayer),(5,crimsonCross),(10,prayer)]
+# Shoulder-led follow-through. The vine wrist is constrained to the chosen
+# target at runtime while the torso and hips counter-rotate.
+castOut=strike((-13,-29,8),(59,-14,33),(103,7,11),(-.21,.54),.14,(-32,6,15),(23,-16,-19))
+yank=strike((9,33,-11),(42,-22,12),(79,12,21),(-.1,.13),.12,(22,1,9),(-32,-5,-14))
+sail=strike((-38,18,11),(131,-13,4),(-37,11,-39),(.3,0),.29,(-53,4,12),(-21,-10,-8))
+clips['Bind']=[(0,prayer),(4,mirror(wind)),(8,castOut),(10,castOut),(13,yank),(16,meditate),(20,prayer)]
+clips['Grapple']=[(0,prayer),(4,wind),(10,drive),(12,yank),(15,sail),(18,guard),(20,prayer)]
+diamond=strike((-6,-19,-5),(33,7,14),(61,-8,-7),(-.06,.19),.02,(16,-3,8),(-26,7,-11))
+flex=strike((-3,19,8),(142,-19,38),(72,6,23),(.14,.24),.24,(-27,-6,13),(23,4,-9))
+clips['DiamondRest']=[(0,diamond),(32,strike((-4,-24,-7),(42,7,18),(67,-8,-5),(-.02,.27),.09,(20,2,7),(-20,3,-8))),(64,diamond)]
+clips['DiamondReveal']=[(0,seated),(12,coil),(21,flex),(39,flex),(56,diamond)]
+dora=strike((-19,32,14),(111,-7,-12),(4,4,-31),(.56,-.11),.08,(-36,3,12),(14,-4,-9))
+clips['Dora']=[(0,dora),(2,guard),(5,mirror(dora)),(7,mirror(guard)),(10,dora)]
+action('Breaker',diamond,coil,strike((-6,33,13),(117,4,-9),(-11,-8,-29),(.67,0),.23,(-37,5,14),(6,-3,-12)),high)
+action('Restore',diamond,prayer,strike((-11,0,0),(96,2,-17),(96,-2,17),(.36,.36),.13),meditate)
+action('Recall',diamond,mirror(hook),strike((-14,25,7),(101,2,-12),(13,7,-44),(.31,0),-.05),guard)
+clips['Prison']=[(0,diamond),(6,lift),(10,diving),(13,prayer),(17,flex),(19,drive),(20,diamond)]
 out=['-- Baked from Blender R6 controls by art/motion.py. Angles in degrees.','return {']
 for name,keys in clips.items():
     for b in bones:b.animation_data_clear()
