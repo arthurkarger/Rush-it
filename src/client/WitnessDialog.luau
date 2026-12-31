@@ -86,7 +86,22 @@ return function(lock, suspend)
     local first = text(panel, "Reply1", px(14, 144), UDim2.new(0.5, -19, 0, 46), "", 16, rgb(102, 66, 166))
     local second =
         text(panel, "Reply2", UDim2.new(0.5, 5, 0, 144), UDim2.new(0.5, -19, 0, 46), "", 16, rgb(62, 49, 94))
-    local current, watch
+    local current, talk
+    if UIS.TouchEnabled then
+        -- Screen-space interaction stays reachable even when the cliff occludes the camera.
+        local overlay = Instance.new("ScreenGui")
+        overlay.Name, overlay.DisplayOrder, overlay.ResetOnSpawn = "WitnessTouch", 11, false
+        overlay.Parent = gui.Parent
+        talk = text(overlay, "Talk", UDim2.fromScale(0.5, 0.21), px(190, 50), "Conversar", 19, ink)
+        talk.AnchorPoint = Vector2.new(0.5, 0.5)
+        talk.Visible = false
+        talk.Active = true
+        talk.TextColor3 = gold
+        local edge = Instance.new("UIStroke")
+        edge.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+        edge.Color, edge.Thickness, edge.Parent = gold, 2, talk
+        prompt.Style = Enum.ProximityPromptStyle.Custom
+    end
     local function close()
         if not current then
             return
@@ -95,7 +110,6 @@ return function(lock, suspend)
         gui.Enabled = false
         lock.talking = false
         suspend(false)
-        watch:Disconnect()
         prompt.Enabled = true
     end
     local function show(id)
@@ -152,19 +166,29 @@ return function(lock, suspend)
             and workspace.CurrentCamera.CameraType ~= Enum.CameraType.Scriptable
             and (root.Position - anchor.Position).Magnitude <= prompt.MaxActivationDistance + 1
     end
-    prompt.Triggered:Connect(function(player)
-        if player ~= me or current or not nearby() then
-            return
-        end
+    local function open()
+        if current or not nearby() then return end
+        if talk then talk.Visible = false end
         prompt.Enabled = false
         lock.talking = true
         suspend(true)
         show("start")
         gui.Enabled = true
-        watch = Run.Heartbeat:Connect(function()
-            if not nearby() then
-                close()
+    end
+    if talk then talk.Activated:Connect(open) end
+    prompt.Triggered:Connect(function(player)
+        if player == me then open() end
+    end)
+    local elapsed = 0
+    Run.Heartbeat:Connect(function(dt)
+        if current then
+            if not nearby() then close() end
+        elseif talk then
+            elapsed += dt
+            if elapsed >= 0.1 then
+                elapsed = 0
+                talk.Visible = nearby() == true
             end
-        end)
+        end
     end)
 end

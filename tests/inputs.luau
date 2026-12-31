@@ -363,7 +363,14 @@ for _, n in uiNodes do
     end
 end
 local function talk()
-    prompt.Triggered.fire(svc.Players.LocalPlayer)
+    if input.TouchEnabled then
+        svc.RunService.Heartbeat.fire(0.12)
+        assert(nodes.Talk.Visible)
+        nodes.Talk.Activated.fire()
+        assert(not nodes.Talk.Visible)
+    else
+        prompt.Triggered.fire(svc.Players.LocalPlayer)
+    end
     assert(paused and nodes.CliffConversation.Enabled and lock.talking and not prompt.Enabled)
     assert(nodes.Line.Text:find("pastor") and nodes.Line.Text:find("CDs"))
     assert(frame() == 0 and not lock.active)
@@ -394,6 +401,8 @@ talk()
 root.Position += V(0, 0, 18)
 svc.RunService.Heartbeat.fire()
 closed()
+svc.RunService.Heartbeat.fire(0.12)
+assert(not nodes.Talk.Visible)
 root.Position = anchor.Position
 talk()
 character.Staggered = true
