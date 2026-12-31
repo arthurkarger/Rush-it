@@ -6,6 +6,11 @@ local function event()
     local e = {}
     function e:Connect(fn)
         self.fire = fn
+        return {
+            Disconnect = function()
+                self.fire = nil
+            end,
+        }
     end
     return e
 end
@@ -88,7 +93,7 @@ env.require = function(m)
     return function() end
 end
 local hotbar = lua.load(fs.readFile("src/client/Hotbar.luau"), { environment = env })()
-local status, update, ends, hint, confirm = hotbar.new(function(x)
+local status, update, ends, hint, confirm, suspend = hotbar.new(function(x)
     table.insert(controls, x)
 end)
 assert(#made == 4 and made[1].Name == "Stand" and made[2].Name == "Defesa" and made[3].Name == "M1")
@@ -319,3 +324,94 @@ assert(frame() > 0 and lock.active and input.MouseIconEnabled)
 svc.Players.LocalPlayer.CharacterRemoving.fire()
 assert(not lock.active and human.AutoRotate)
 print("Shift Lock, shoulder obstruction, focus, mobile, cinematics and respawn verified")
+
+-- The real dialogue on a simulated phone. Walk away mid-line, try each
+-- branch, close by button, take damage, and reopen using the keyboard.
+local uiNodes = {}
+env.Instance.new = function(class)
+    local obj = new(class)
+    table.insert(uiNodes, obj)
+    return obj
+end
+for _, name in { "One", "Two", "Return", "Backspace", "ButtonX", "ButtonY" } do
+    keys[name] = name
+end
+local prompt = { Enabled = true, Triggered = event(), ObjectText = "Hindraa3", MaxActivationDistance = 11 }
+local anchor = {
+    Position = root.Position,
+    WaitForChild = function()
+        return prompt
+    end,
+}
+function env.workspace:WaitForChild()
+    return {
+        WaitForChild = function()
+            return anchor
+        end,
+    }
+end
+local setup = lua.load(fs.readFile("src/client/WitnessDialog.luau"), { environment = env })()
+local paused
+setup(lock, function(active)
+    suspend(active)
+    paused = active
+end)
+local nodes = {}
+for _, n in uiNodes do
+    if n.Name then
+        nodes[n.Name] = n
+    end
+end
+local function talk()
+    prompt.Triggered.fire(svc.Players.LocalPlayer)
+    assert(paused and nodes.CliffConversation.Enabled and lock.talking and not prompt.Enabled)
+    assert(nodes.Line.Text:find("pastor") and nodes.Line.Text:find("CDs"))
+    assert(frame() == 0 and not lock.active)
+end
+local function closed()
+    assert(not paused and not nodes.CliffConversation.Enabled and prompt.Enabled and not lock.talking)
+end
+prompt.Triggered.fire({})
+assert(not nodes.CliffConversation.Enabled)
+talk()
+local before = #controls
+tap(550, 240, false)
+assert(#controls == before)
+local reply, alternate = nodes.Reply1.Activated.fire, nodes.Reply2.Activated.fire
+reply()
+assert(nodes.Line.Text:find("parede") and not nodes.Reply2.Visible)
+reply()
+alternate()
+assert(nodes.Line.Text:find("pinheiros"))
+reply()
+assert(nodes.Line.Text:find("jantar"))
+reply()
+assert(nodes.Line.Text:find("torneira"))
+reply()
+closed()
+assert(frame() > 0)
+talk()
+root.Position += V(0, 0, 18)
+svc.RunService.Heartbeat.fire()
+closed()
+root.Position = anchor.Position
+talk()
+character.Staggered = true
+svc.RunService.Heartbeat.fire()
+closed()
+character.Staggered = nil
+talk()
+nodes.Close.Activated.fire()
+closed()
+input.TouchEnabled = false
+talk()
+input.InputBegan.fire({ KeyCode = keys.Two }, false)
+assert(nodes.Line.Text:find("prateados"))
+input.InputBegan.fire({ KeyCode = keys.One }, false)
+assert(nodes.Line.Text:find("jantar"))
+input.InputBegan.fire({ KeyCode = keys.Backspace }, false)
+closed()
+talk()
+svc.Players.LocalPlayer.CharacterRemoving.fire()
+closed()
+print("Witness replies, keyboard, distance, combat interruption, Shift Lock and respawn verified")

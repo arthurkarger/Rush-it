@@ -65,7 +65,7 @@ local function button()
     layout()
     return tap, icon, timer
 end
-return function(remote)
+return function(remote, lock)
     local held, touchTime, running, refresh = {}, 0, false, 0
     local tap, icon, timer
     local function sprint(on)
@@ -81,6 +81,9 @@ return function(remote)
         sprint(false)
     end
     local function dash()
+        if lock and lock.talking then
+            return
+        end
         local char = player.Character
         local h = char and char:FindFirstChildOfClass("Humanoid")
         if h and h.Health > 0 and (char:GetAttribute("DashReadyAt") or 0) <= workspace:GetServerTimeNow() then
@@ -111,7 +114,7 @@ return function(remote)
     Run.Heartbeat:Connect(function(dt)
         local char = player.Character
         local h = char and char:FindFirstChildOfClass("Humanoid")
-        local active = h and h.Health > 0 and not UIS:GetFocusedTextBox()
+        local active = not (lock and lock.talking) and h and h.Health > 0 and not UIS:GetFocusedTextBox()
         refresh -= dt
         local touch = UIS.TouchEnabled and UIS:GetLastInputType() == Enum.UserInputType.Touch
         if active and touch and h.MoveDirection.Magnitude > (running and 0.78 or 0.93) then

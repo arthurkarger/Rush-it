@@ -8,8 +8,8 @@ local Moves = require(Storage.Stands:WaitForChild("Moves"))
 local Ritual = require(script.Parent.Awakening)
 local Locomotion = require(script.Parent.Locomotion)
 Locomotion.start()
-require(script.Parent.TravelInput)(remote)
 local Lock = require(script.Parent.ShoulderLock)
+require(script.Parent.TravelInput)(remote, Lock)
 local Display = require(script.Parent.Display)
 local FX = require(script.Parent.Effects)
 local Hotbar = require(script.Parent.Hotbar)
@@ -59,7 +59,7 @@ local function touchTarget(cam, id)
     return best
 end
 local mode = "empty"
-local hud, updateBar, cooldowns, hint, confirm = Hotbar.new(function(command)
+local hud, updateBar, cooldowns, hint, confirm, suspend = Hotbar.new(function(command)
     if mode == "carry" then
         if command == "toggle" or command == "punch" then
             remote:FireServer("use")
@@ -98,6 +98,7 @@ local hud, updateBar, cooldowns, hint, confirm = Hotbar.new(function(command)
     end
     remote:FireServer(command, point)
 end)
+task.spawn(require(script.Parent:WaitForChild("WitnessDialog")), Lock, suspend)
 local function clear(char)
     local s = live[char]
     if s then

@@ -38,6 +38,7 @@ for _, name in
         "StrideClips",
         "TravelInput",
         "ShoulderLock",
+        "WitnessDialog",
     }
 do
     assert(app:FindFirstChild(name).ClassName == "ModuleScript")
@@ -179,3 +180,81 @@ route(
     1.8
 )
 print("Baía do Sol verified", #blocks - 1, "solids", details, "local details", samples, "route samples")
+
+-- Verify placement on the *side* shelf, the avatar fallback, and a later
+-- successful appearance lookup without calling Roblox from CI.
+local witness = place:GetService("ServerScriptService").Stands.Witness
+assert(not witness.Disabled)
+-- Lune does not simulate PVInstance pivots. The fixture is a one-part rig.
+r.implementMethod("Model", "GetPivot", function(self)
+    return self.PrimaryPart.CFrame
+end)
+r.implementMethod("Model", "PivotTo", function(self, cf)
+    self.PrimaryPart.CFrame = cf
+end)
+local function checkWitness(available)
+    local scene = r.Instance.new("Folder")
+    local players = {}
+    local calls = 0
+    function players:GetUserIdFromNameAsync(name)
+        assert(name == "Hindraa3")
+        calls += 1
+        if not available or calls == 1 then
+            error("offline")
+        end
+        return 123
+    end
+    function players:CreateHumanoidModelFromUserIdAsync(id)
+        assert(id == 123)
+        local m = r.Instance.new("Model")
+        local body = r.Instance.new("Humanoid")
+        body.HipHeight = 2
+        body.Parent = m
+        local root = r.Instance.new("Part")
+        root.Name, root.Size, root.CFrame = "HumanoidRootPart", V(2, 2, 1), r.CFrame.new()
+        root.Parent = m
+        m.PrimaryPart = root
+        return m
+    end
+    local sandbox = table.clone(r)
+    sandbox.workspace = scene
+    sandbox.game = {
+        GetService = function()
+            return players
+        end,
+    }
+    sandbox.task = { wait = function() end }
+    sandbox.warn = function() end
+    luau.load(witness.Source, { environment = sandbox })()
+    local folder = scene.CliffWitness
+    local target = folder.TalkPoint
+    assert(#folder:GetChildren() == 2 and target.Speak.KeyboardKeyCode == r.Enum.KeyCode.V)
+    local avatar = folder.Hindraa3
+    for _, obj in avatar:GetDescendants() do
+        if obj:IsA("BasePart") then
+            assert(not obj.CanCollide and not obj.CanTouch and not obj.CanQuery)
+        end
+    end
+    if available then
+        assert(calls == 2 and avatar:GetAttribute("AvatarUserId") == 123)
+        assert(avatar.HumanoidRootPart.Anchored and math.abs(avatar.HumanoidRootPart.CFrame.Y - 36) < 0.001)
+    else
+        assert(calls == 3 and avatar.Head.Anchored)
+    end
+    local foot = target.CFrame.Position - V(0, 3.8, 0)
+    local onShelf, wall = false, false
+    for _, b in blocks do
+        if contains(b, foot - V(0, 0.2, 0)) and b.name:find("Serra.Cume", 1, true) then
+            onShelf = true
+        end
+        if contains(b, foot + V(-2, 3, 0)) and b.name:find("Serra.Escarpa", 1, true) then
+            wall = true
+        end
+        assert(not contains(b, foot + V(0, 3, 0)))
+    end
+    assert(onShelf and wall)
+    scene:Destroy()
+end
+checkWitness(false)
+checkWitness(true)
+print("Witness shelf, cliff clearance and avatar fallback verified")

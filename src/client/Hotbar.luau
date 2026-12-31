@@ -240,6 +240,7 @@ function Hotbar.new(send)
         pressQ(false)
         send("toggle")
     end
+    local suspended = false
     local function stop(which)
         if which == "E" and holding then
             holding = nil
@@ -394,7 +395,7 @@ function Hotbar.new(send)
         return false
     end
     UIS.InputBegan:Connect(function(input, processed)
-        if processed or UIS:GetFocusedTextBox() then
+        if suspended or processed or UIS:GetFocusedTextBox() then
             return
         end
         if input.KeyCode == Enum.KeyCode.Q then
@@ -415,7 +416,7 @@ function Hotbar.new(send)
         end
     end)
     UIS.TouchTapInWorld:Connect(function(p, processed)
-        if processed or holding or blocking or inside(p) or UIS:GetFocusedTextBox() then
+        if suspended or processed or holding or blocking or inside(p) or UIS:GetFocusedTextBox() then
             return
         end
         local v = workspace.CurrentCamera.ViewportSize
@@ -502,6 +503,15 @@ function Hotbar.new(send)
             end
         end
     end
-    return status, update, ends, hint, confirm
+    local function suspend(value)
+        suspended = value
+        gui.Enabled = not value
+        if value then
+            striking = nil
+            stop("E")
+            stop("F")
+        end
+    end
+    return status, update, ends, hint, confirm, suspend
 end
 return Hotbar

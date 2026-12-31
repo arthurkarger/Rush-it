@@ -71,6 +71,7 @@ end
 UIS.InputBegan:Connect(function(input, processed)
     if
         not processed
+        and not Lock.talking
         and not UIS:GetFocusedTextBox()
         and (input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.RightShift)
     then
@@ -100,6 +101,7 @@ function Lock.update(cam, dt, mode, actor)
         or cam.CameraType == Enum.CameraType.Scriptable
         or c and (c.id == "Roller" or c.id == "Beatdown" and c.target)
     local available = focused
+        and not Lock.talking
         and not Gui.MenuIsOpen
         and not UIS:GetFocusedTextBox()
         and not cut
