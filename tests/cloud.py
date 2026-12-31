@@ -8,18 +8,17 @@ def request(path,body=None,mime="application/json"):
     req=urllib.request.Request(url, data=body, headers={'x-api-key':os.environ['ROBLOX_API_KEY'],'Content-Type':mime})
     with urllib.request.urlopen(req, timeout=45) as r:
         return json.load(r)
-try:
-    request('cloud/v2/'+target+'/luau-execution-session-tasks?maxPageSize=1')
-except urllib.error.HTTPError as e:
-    if e.code in (400,401,403,404,405):
-        print("::warning::Optional Luau execution unavailable, HTTP",e.code)
-        raise SystemExit(0)
-    raise
-saved=request('universes/v1/10795145990/places/77891325947092/versions?versionType=Saved',Path('ForgottenLake.rbxlx').read_bytes(),'application/xml')
-version=int(saved['versionNumber'])
+# Only the POST endpoint starts a task. A list request cannot determine permissions.
+if os.environ.get("CHECK_CURRENT") == "true":
+    path="cloud/v2/"+target+"/luau-execution-session-tasks"
+    print("Verifying the current Place without uploading or publishing.")
+else:
+    saved=request('universes/v1/10795145990/places/77891325947092/versions?versionType=Saved',Path('ForgottenLake.rbxlx').read_bytes(),'application/xml')
+    version=int(saved['versionNumber'])
+    path='cloud/v2/'+target+f'/versions/{version}/luau-execution-session-tasks'
 payload=json.dumps({'script':Path('tests/cloud.luau').read_text()}).encode()
 try:
-    job=request('cloud/v2/'+target+f'/versions/{version}/luau-execution-session-tasks',payload)
+    job=request(path,payload)
 except urllib.error.HTTPError as e:
     if e.code in (401,403,404):
         print('::warning::Optional Luau task not authorized, HTTP',e.code)

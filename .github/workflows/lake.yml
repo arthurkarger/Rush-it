@@ -85,12 +85,13 @@ jobs:
           path: ForgottenLake.rbxlx
           if-no-files-found: error
       - name: Run in Roblox when Open Cloud task access is enabled
-        if: steps.target.outputs.publish == 'true'
+        if: steps.target.outputs.publish == 'true' && (vars.ROBLOX_LUAU_EXECUTION == 'true' || startsWith(github.event.head_commit.message, '[verify-place]'))
         env:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+          CHECK_CURRENT: ${{ startsWith(github.event.head_commit.message, '[verify-place]') }}
         run: python3 tests/cloud.py
       - name: Publish only to ForgottenLake Place
-        if: steps.target.outputs.publish == 'true'
+        if: steps.target.outputs.publish == 'true' && !startsWith(github.event.head_commit.message, '[verify-place]')
         env:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
         run: |

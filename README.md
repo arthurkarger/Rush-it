@@ -21,7 +21,7 @@ As três iscas são reutilizáveis. O cesto leva 80 peixes. A moeda fica guardad
 ## Projeto
 
 - Rojo 7.8.1. Execute `rojo build -o ForgottenLake.rbxlx` e abra a Place em modo Jogar. O servidor cria o terreno e os clientes montam o cenário em execução.
-- A única configuração de publicação é o universo 10795145990 e a Place 77891325947092. O fluxo passa por compilação, integridade das malhas e testes antes do envio. O ensaio em uma versão salva requer o escopo adicional de execução Luau. O fluxo informa quando o acesso está indisponível.
+- A única configuração de publicação é o universo 10795145990 e a Place 77891325947092. O fluxo passa por compilação, integridade das malhas e testes antes do envio. O ensaio em uma versão salva requer o escopo adicional de execução Luau. Com o escopo habilitado, defina a variável de repositório ROBLOX_LUAU_EXECUTION como true para testar em uma versão salva antes da publicação. O prefixo [verify-place] no commit executa os testes na versão atual sem publicar novamente.
 - A versão anterior está em `backup/fps-0.3.0-20d1b8f`. O repositório não armazena chaves de publicação.
 - O servidor valida distância, arremesso sobre água, posição do jogador, sessão, peixes, peso, valor e proximidade do comerciante. O diário usa UpdateAsync, trava de sessão com validade e gravação periódica. Sem acesso a DataStores, o Studio permite teste temporário. Em produção a abertura falha de forma segura.
 - [Direção da interface no Figma](https://www.figma.com/design/ch6sk1CSGIZHA6Akse9KOu). A página do diário usa ViewportFrame. Os perfis Baixo, Médio, Alto e Ultra alteram a densidade, distâncias, partículas e frequência das animações locais. Não alteram o limite de quadros do dispositivo.
