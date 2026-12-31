@@ -10,7 +10,9 @@ local rgb = Color3.fromRGB
 local violet, lavender, gold, white =
     rgb(125, 54, 255), rgb(203, 160, 255), rgb(255, 194, 63), rgb(255, 250, 234)
 local function palette(kind)
-    if kind == "Hierophant Green" then
+    if kind == "King Crimson" then
+        return rgb(225, 7, 61), rgb(255, 63, 111), rgb(255, 205, 216)
+    elseif kind == "Hierophant Green" then
         return rgb(6, 192, 126), rgb(103, 255, 150), rgb(209, 255, 233)
     elseif kind == "Silver Chariot" then
         return rgb(117, 161, 225), rgb(139, 244, 255), rgb(247, 252, 255)
@@ -53,6 +55,23 @@ local function line(parent, a, b, w, c)
     l.Segments = 1
     l.Parent = parent
     return l
+end
+-- An expanding four-sided flash repeats the pattern on the cowl. Its
+-- attachments share the burst's lifetime, including on an interrupted summon.
+local function diamond(root, radius, color, duration, tilt)
+    local corners = {}
+    for i = 1, 4 do
+        local theta = i * pi * 0.5 + tilt
+        local p = V(cos(theta), 1.25 * sin(theta), 0.12)
+        local a = point(root, p * 0.3)
+        corners[i] = a
+        tween(a, duration, { Position = p * radius })
+    end
+    for i = 1, 4 do
+        local ray = line(root, corners[i], corners[i % 4 + 1], 0.18, color)
+        ray.Width1 = 0.06
+        tween(ray, duration, { Width0 = 0, Width1 = 0 })
+    end
 end
 local function ring(root, r, w, color, duration, tilt)
     local curve = 0.552285
@@ -192,7 +211,21 @@ function FX.bind(s)
     s.aura = sparks(torso, accent, 0, 0.54, 0.86, 2.7)
     s.aura.Rate = 6
     s.trails = { trail(s.parts["Right Arm"], false, s.kind), trail(s.parts["Left Arm"], false, s.kind) }
-    if s.kind == "Hierophant Green" then
+    if s.kind == "King Crimson" then
+        -- Epitaph's two eyes are centred at (+/-3.67, 10.19, 20.05)
+        -- in the sculpt's front view. Attach the glints to the actual head.
+        s.epitaph = {}
+        for _, side in { -1, 1 } do
+            local head = s.parts.Head
+            local eye = V(side * 3.67, 10.19, -20.95) / 24
+            local a, b = point(head, eye), point(head, eye + V(side * 0.56, 0.066, 0))
+            local flash = line(head, a, b, 0.08, rgb(163, 255, 91))
+            flash.LightEmission = 1
+            flash.Width1 = 0
+            flash.Enabled = false
+            table.insert(s.epitaph, flash)
+        end
+    elseif s.kind == "Hierophant Green" then
         s.filaments = {}
         for j = 1, (mobile and 2 or 3) do
             local a, b = point(torso, V(0, 0, 0)), point(torso, V(0, 0, 0))
@@ -222,6 +255,7 @@ function FX.bind(s)
         p.Size = if s.filaments
             then V(k, 2.15 * k, k)
             elseif s.glints then V(0.4 * k, 2.74 * k, 0.4 * k)
+            elseif s.epitaph then V(1.33 * k, 1.33 * k, 0.3 * k)
             else V(k, k, k)
         table.insert(s.bits, p)
     end
@@ -240,7 +274,11 @@ function FX.summon(cf, recall, kind)
     local color = recall and accent or hot
     sparks(root, color, recall and 24 or 48, 1.18, 0.88, 13)
     if not recall then
-        ring(root, 4.1, 0.43, primary, 0.42, A(pi * 0.49, 0, 0))
+        if kind == "King Crimson" then
+            diamond(root, 3.7, accent, 0.36, 0)
+        else
+            ring(root, 4.1, 0.43, primary, 0.42, A(pi * 0.49, 0, 0))
+        end
         ring(root, 3.74, 0.15, accent, 0.38, A(pi * 0.34, 0.14, 0))
         shards(root, mobile and 9 or 16, 3.3, hot, 0.3)
     else
@@ -258,7 +296,11 @@ function FX.contact(cf, heavy, rapid, kind)
     shards(p, heavy and 13 or (rapid and 4 or 7), size * 1.22, color, heavy and 0.22 or 0.108)
     sparks(p, color, heavy and 17 or 6, 0.58, 0.39, heavy and 23 or 12)
     if heavy then
-        ring(p, size * 1.18, 0.11, primary, 0.3, A(0.34, -0.14, 0))
+        if kind == "King Crimson" then
+            diamond(p, size, primary, 0.24, 0.15)
+        else
+            ring(p, size * 1.18, 0.11, primary, 0.3, A(0.34, -0.14, 0))
+        end
     end
 end
 function FX.hit(p, heavy, kind)
@@ -329,12 +371,24 @@ function FX.animate(s, t, now, visible)
         local u = (now * 0.62 + i * 0.618) % 1
         local a = i * 2.4 + u * 2
         local r = 1.56 + 0.68 * sin(i * 3.6 + u)
-        b.CFrame = s.parts.Torso.CFrame * CF(cos(a) * r, -2.63 + u * 5.8, sin(a) * r * 0.63) * A(a, u * 6, a)
+        local rot = if s.epitaph then A(0, 0.42 * sin(a), pi * 0.25) else A(a, u * 6, a)
+        b.CFrame = s.parts.Torso.CFrame * CF(cos(a) * r, -2.63 + u * 5.8, sin(a) * r * 0.63) * rot
         b.Transparency = 1 - visible * 0.88 * sin(pi * u)
     end
     local casting = s.mode == "awakening" or s.mode == "show" or s.mode == "hide"
     local attacking = s.mode == "jab" or s.mode == "rush" or s.mode == "finish"
-    if s.filaments then
+    if s.epitaph then
+        local peak = if s.mode == "awakening"
+            then 3.28
+            elseif s.mode == "show" then 0.24
+            elseif s.mode == "finish" then 0.18
+            else nil
+        local light = if peak then math.max(0, 1 - math.abs(t - peak) / 0.21) else 0
+        for _, flash in s.epitaph do
+            flash.Enabled = light > 0 and visible > 0.35
+            flash.Width0 = 0.092 * light * visible
+        end
+    elseif s.filaments then
         for j, arc in s.filaments do
             local angle = now * 2.3 + j * 2.4
             local radius = attacking and 1.31 or 1.88
@@ -377,7 +431,14 @@ function FX.burst(cf, kind)
     local primary, accent, hot = palette(kind)
     local origin = anchor(cf, 1.5)
     ring(origin, 8, 0.61, primary, 0.57, A(pi * 0.48, 0, 0))
-    ring(origin, 7, 0.24, hot, 0.45, A(pi * 0.35, 0.12, 0.12))
+    if kind == "King Crimson" then
+        diamond(origin, 5.8, accent, 0.49, 0)
+        if not mobile then
+            diamond(origin, 4.5, hot, 0.35, -0.22)
+        end
+    else
+        ring(origin, 7, 0.24, hot, 0.45, A(pi * 0.35, 0.12, 0.12))
+    end
     ring(origin, 4.2, 0.19, accent, 0.36, A(0, 0.6, 0))
     shards(origin, 18, 5.6, hot, 0.26)
     sparks(origin, accent, 36, 0.74, 1.04, 18)
@@ -391,6 +452,8 @@ function FX.burst(cf, kind)
         cube.Size = Vector3.one * (0.11 + 0.13 * (j % 3))
         if kind == "Hierophant Green" then
             cube.Size *= V(0.67, 1.61, 0.67)
+        elseif kind == "King Crimson" then
+            cube.Size *= V(2.74, 0.35, 0.25)
         elseif kind == "Silver Chariot" then
             cube.Size *= V(0.22, 3.2, 0.22)
         end

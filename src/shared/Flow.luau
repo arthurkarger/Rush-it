@@ -1,6 +1,12 @@
 -- Deterministic timing. Only the server takes input and advances this clock.
 local Flow = {
-    roster = table.freeze({ "Star Platinum", "The World", "Hierophant Green", "Silver Chariot" }),
+    roster = table.freeze({
+        "Star Platinum",
+        "The World",
+        "Hierophant Green",
+        "Silver Chariot",
+        "King Crimson",
+    }),
     duration = 4.65,
     reveal = 2.33,
     show = 0.54,

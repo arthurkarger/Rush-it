@@ -110,12 +110,12 @@ for combo = 1, 4 do
 end
 local idle = Motion.solve({ mode = "idle" }, 2, 2, CF(), 1 / 60)
 assert(idle.Torso.Position.X > 1.5 and idle.Torso.Position.Z > 1)
-for index, kind in { "Star Platinum", "The World", "Hierophant Green", "Silver Chariot" } do
+for index, kind in { "Star Platinum", "The World", "Hierophant Green", "Silver Chariot", "King Crimson" } do
     local state = Flow.new()
     assert(Flow.take(state, 0))
     assert(Flow.use(state, 0.5, {
         NextInteger = function(_, a, b)
-            assert(a == 1 and b == 4)
+            assert(a == 1 and b == 5)
             return index
         end,
     }))
@@ -324,6 +324,17 @@ for _, lite in { false, true } do
         FX.gather(CF())
         FX.burst(CF(), item.kind)
         FX.bind(item)
+        if kind == "King Crimson" then
+            assert(#item.epitaph == 2 and not item.epitaph[1].Enabled)
+            for _, flash in item.epitaph do
+                assert(
+                    flash.Attachment0.Parent == item.parts.Head
+                        and flash.Attachment1.Parent == item.parts.Head
+                )
+            end
+        else
+            assert(item.epitaph == nil)
+        end
         FX.summon(CF(), false, item.kind)
         for _, phase in { "awakening", "show", "idle", "jab", "rush", "finish", "hide" } do
             item.mode = phase
@@ -359,6 +370,14 @@ for _, lite in { false, true } do
                     assert(a == 1)
                 end
                 FX.animate(item, t, 2 + t, a)
+                if kind == "King Crimson" then
+                    local flash = item.epitaph[1]
+                    if phase == "awakening" and j == 197 then
+                        assert(flash.Enabled and flash.Width0 > 0.08 and item.epitaph[2].Enabled)
+                    elseif phase == "idle" or phase == "hide" then
+                        assert(not flash.Enabled and not item.epitaph[2].Enabled)
+                    end
+                end
                 for _, ghost in item.copies do
                     if ghost.arm.CFrame then
                         assert(ghost.arm.CFrame.Position.Magnitude < 20)
@@ -366,10 +385,10 @@ for _, lite in { false, true } do
                 end
             end
         end
-        FX.contact(CF(), false, true)
-        FX.contact(CF(), true, false)
-        FX.hit(V(0, 1, 0), true)
-        FX.summon(CF(), true)
+        FX.contact(CF(), false, true, kind)
+        FX.contact(CF(), true, false, kind)
+        FX.hit(V(0, 1, 0), true, kind)
+        FX.summon(CF(), true, kind)
         assert(not item.echoing)
         print("Pose and draw loop", #item.copies, "arm echoes")
     end

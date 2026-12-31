@@ -52,7 +52,16 @@ local side = character(4, -2)
 local rear = character(0, 1)
 local far = character(0, -12)
 local function emit() end
-local remote = { OnServerEvent = event(), FireAllClients = emit, FireClient = emit }
+local announced
+local remote = { OnServerEvent = event(), FireClient = emit }
+function remote:FireAllClients(action, char, phase, b, c, d, kind)
+    if action == "state" and phase == "awakening" then
+        assert(char == caster and not announced)
+        announced = kind
+    elseif action == "hit" then
+        assert(char == caster and c == announced)
+    end
+end
 function scene:GetPartBoundsInBox(cf, size, params)
     assert(params.FilterDescendantsInstances[1] == caster and cf.Position.Z < 0 and size.Z > 6)
     return { target, target, target, side, rear, far }
@@ -87,9 +96,9 @@ env.Random = {
     new = function()
         return {
             NextInteger = function(_, a, b)
-                assert(a == 1 and b == 4)
+                assert(a == 1 and b == 5)
                 draws += 1
-                return 2
+                return 5
             end,
         }
     end,
@@ -148,7 +157,7 @@ prompt.fire(owner[caster])
 prompt.fire(owner[caster])
 input("use")
 input("use")
-assert(caster.root.Anchored and draws == 1)
+assert(caster.root.Anchored and draws == 1 and announced == "King Crimson")
 input("punch")
 tick(2.1)
 assert(target.hum.Health == 100)

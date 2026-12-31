@@ -21,7 +21,11 @@ for group,ramp in dict(
     l='16341d 326117 5d9f13 95d924 ccff52 f4ffc0',
     r='4f0d23 8e1721 cc2621 f6471e ff7d23 ffc865',
     w='283154 475980 738cb1 a3bada d4edff fffdf0',
-    h='080715 131021 201c34 35304a 4d4868 76738b'
+    h='080715 131021 201c34 35304a 4d4868 76738b',
+    c='31051d 660929 ae0b38 db1245 fa315b ff7e93',
+    i='171324 322d41 625c70 9e99ad d9d6e3 fff9f7',
+    f='40152a 8d395a be5a80 e781a6 f5a3be ffd6da',
+    a='0b2b1d 395426 77ac36 88e34a bfff78 e3ffbb'
 ).items():
     for i,c in enumerate(ramp.split()):col[group+str(i)]=c
 pal=list(col)
@@ -538,6 +542,215 @@ for i,name in enumerate(['Star Platinum','The World','Hierophant Green','Silver 
         bases[name][part]=['p2','g2','n2','w1'][i]
         leg(s,i)
 
+# King Crimson. Keep the silhouette on the R6 blocks. The lattice is cut at
+# each face boundary so neither the stripes nor their shadows bridge a joint.
+def lattice(width,lo,hi,phase,step=24,pitch=1.32,depth=13.1,stroke=1.63):
+    for sign in sides:
+        m=sign*pitch
+        for n in range(-4,5):
+            b=phase+n*step*pitch
+            x1,x2=sorted(((lo-b)/m,(hi-b)/m))
+            x1=max(-width/2,x1)
+            x2=min(width/2,x2)
+            if x2-x1<.7:continue
+            x=(x1+x2)/2
+            y=x*m+b
+            angle=math.degrees(math.atan(m))
+            length=(x2-x1)*math.hypot(1,m)
+            for f in sides:
+                box('i5',x,y,f*depth,length,stroke,.68,angle)
+    # The edge of the side panel continues the same diamond as the front.
+    for sign in sides:
+        m=sign*pitch
+        for n in range(-4,5):
+            b=phase+(n*step+width/2+12)*pitch
+            z1,z2=sorted(((lo-b)/m,(hi-b)/m))
+            z1=max(-12,z1);z2=min(12,z2)
+            if z2-z1<.7:continue
+            z=(z1+z2)/2
+            for f in sides:
+                box('i4',f*(width/2+.64),m*z+b,z,.73,(z2-z1)*math.hypot(1,m),stroke,pitch=90-math.degrees(math.atan(m)))
+
+def crimsonHead():
+    group('Head',0,36)
+    # Curved red cowl. The silver lattice wraps from the temples to the nape.
+    # Chords tangent to the native rounded head keep the pattern connected.
+    for j in range(12):
+        theta=45+(j+.5)*22.5
+        t=radians(theta)
+        start=11.9*(1-abs(j%4-2)/2)
+        end=11.9*(1-abs((j+1)%4-2)/2)
+        chord=2*15.55*math.tan(pi/16)
+        for sign in sides:
+            angle=math.degrees(math.atan2(sign*(end-start),chord))
+            box('i5',15.55*sin(t),sign*(start+end)*.5,15.55*cos(t),
+                math.hypot(end-start,chord)+.58,1.58,1.36,angle,yaw=theta)
+    for a in (-45,45):box('i4',0,14.84,0,20,1.2,1.6,yaw=a)
+    # Face, open jaw and under-eye ink
+    panel('k0',0,-4.1,12.5,24,21.8,5.8,e=4)
+    panel('i3',0,-4.5,13.3,22.9,20.9,5,e=4)
+    panel('i4',0,-4.8,14.6,18.9,19.2,3.8,e=3.1)
+    for s in sides:
+        box('i5',s*8.61,-5.6,16.28,2.3,12,1,-s*15)
+        dash('i2',s*5.3,-3.25,16.92,3.1,1.18,s*27)
+        dash('k1',s*3.69,-2.26,17,3.4,1.35,-s*48)
+        box('k0',s*6.45,.67,16,9.6,5.92,2.04,s*19)
+        panel('n0',s*6.93,.8,17.3,6.5,6.43,1.11,e=1.33)
+        panel('a3',s*6.94,.75,18.06,5.19,5.18,.79,e=1.02)
+        dash('a5',s*6.82,.28,18.62,3.9,2.66)
+        dash('k0',s*6.79,.7,19,2.05,2.94)
+        dash('w5',s*6.73-.83,1.69,19.34,1.25,1.24)
+        dash('k0',s*4.78,2.1,19.41,9.6,1.86,34*s)
+        box('c3',s*10.86,5.6,11.62,5.1,9,4,s*15,yaw=s*26)
+        dash('i5',s*10.95,6.28,14.49,5.9,1.5,s*48)
+    box('i3',0,-3.31,16.97,2.46,3.28,1.9)
+    dash('i5',-.5,-3.52,18,1.26,2.21)
+    panel('k0',0,-7.61,16.67,9.4,4.41,1.6,e=1.52)
+    for s in sides:
+        dash('i5',s*1.94,-6.93,17.65,3.91,1.21,-s*11)
+    dash('i5',0,-8.46,17.73,6.8,.84)
+    box('k1',0,-11.2,16.68,2.6,2.6,.7,45)
+    # Epitaph has its own raised bezel, inset gem, pupils and grimace.
+    panel('k0',0,9.6,12.14,18.8,15.2,8,e=3)
+    panel('i1',0,10.4,14.7,16.6,14.4,5.6,e=3)
+    box('k0',0,5.7,16.56,10.8,10.8,2.15,45)
+    panel('f2',0,10.87,17.42,13.9,13.83,2.48,e=2.74)
+    panel('f4',0,11.18,18.13,12.29,12.5,2.06,e=2.63)
+    panel('f3',0,6.2,18.12,8.9,6.76,2.55,e=2.18)
+    dash('f5',-1.7,15.01,19.34,4.51,1.4,9)
+    dash('k1',0,12.82,19.5,2.2,2.2,45)
+    for s in sides:
+        dash('k0',s*3.43,10.42,19.63,4.71,2.94,s*20)
+        dash('a4',s*3.67,10.19,20.05,2.51,2.17)
+        dash('k0',s*3.61,10.26,20.43,.86,1.46)
+        dash('f1',s*3.02,8.03,19.75,1.06,2.04,-s*24)
+    dash('k0',0,6.9,19.71,4.56,1.94)
+    dash('i5',0,7.17,20.04,3.2,.83)
+    dash('f0',0,4.49,19.7,1.21,1.21,45)
+
+def crimsonChest():
+    group('Torso')
+    for f in sides:
+        for s in sides:
+            panel('c1',s*11.9,10,12.14*f,22.6,16,1.03,6*s,3)
+            panel('c3',s*11.87,11,12.41*f,21.6,14,.97,6*s,3)
+            dash('c4',s*12.2,14,13.02*f,15,3.72,7*s)
+            dash('c5',s*11.1,15.05,13.36*f,7.48,1.42,7*s)
+            dash('c1',s*14.73,-.55,12.42*f,15.9,4.3,20*s)
+            dash('c3',s*14.1,-1.04,12.78*f,10.6,3.52,20*s)
+            box('i2',s*20,-11.63,11.45*f,7,14.9,4,5*s)
+            box('i4',s*19.56,-10.8,13.5*f,5.13,11.81,1,5*s)
+        for j in range(3):
+            w=35-3*j
+            y=-5.6-j*6.32
+            for s in sides:
+                box('i1',s*(w/4),y,13*f,w*.52,7.36,3.26,10*s)
+                box('i3',s*(w/4),y+.71,14.42*f,w*.51,6,2.37,10*s)
+                box('i4',s*(w/4-.48),y+1.39,15.61*f,w*.47,3.93,1.07,10*s)
+            dash('i5',-4.1,y+.88,16.33*f,6.45,2.56,10)
+    lattice(48,-4,22,21.3,24,1.055,13.84,1.79)
+    # Raised graphite gorget and shell-shaped hip armour.
+    box('i0',0,21.93,0,35.6,6.75,26.6)
+    box('i2',0,22.88,0,35.92,4.36,27.5)
+    box('i3',0,24.34,0,36.41,1.61,28.64)
+    box('i1',0,-21.45,0,48.8,6.17,25.8)
+    for s in sides:
+        box('i3',s*24.1,-10.93,0,1.79,15.16,24.52)
+        box('i4',s*24.87,-9.95,0,.91,12.16,13.5)
+        for f in sides:
+            box('i0',s*11.84,-21.62,14.6*f,24.8,6.16,4.31,12*s)
+            box('i2',s*11.84,-20.4,15.4*f,24.67,5.78,4.12,12*s)
+            dash('i3',s*11.96,-19.43,17.59*f,23.67,2,12*s)
+            box('i4',s*15.35,21,12.9*f,7.4,10.94,3.6,21*s)
+            dash('i5',s*16,22,14.96*f,3.8,8.8,21*s)
+
+def crimsonArm(s):
+    group('Left Arm' if s>0 else 'Right Arm',s*36,0)
+    for f in sides:
+        for y in (7,-9):
+            panel('c3',0,y,f*12.28,19,11,.86,9*s,2)
+            dash('c4',-3,y+1,f*12.91,8.4,3.4,13*s)
+        box('c4',s*12.31,6,f*3.5,.64,8,6)
+    lattice(24,-16.9,17,-1.6,24,1.19,13.23)
+    # Domed pearl shoulder shells over dark armholes.
+    for j,c in enumerate(('i0','i2','i4')):
+        bevel(c,.62*s,17.76+j*2,0,28.8-j,12.38,29.4-j*.51,2.6,r=-s*13)
+    bevel('i5',-.7*s,25.91,0,20.4,5.14,23.22,3.5,r=-s*13)
+    for f in sides:
+        panel('i2',s*.3,18.83,13.78*f,25,11.4,1.62,-s*13,2.42)
+        panel('i4',s*.1,20.8,14.57*f,24.2,10.85,1.38,-s*13,2.28)
+        dash('i5',-s*3.9,23.24,15.44*f,13.7,2.23,-13*s)
+        dash('i3',3*s,18.6,15.44*f,12.43,2.21,-s*12)
+    box('i4',s*13.7,17.6,0,3.42,11.8,22.2,-s*9)
+    box('i5',s*15.3,18.71,-2,.83,7.46,12,-s*9)
+    for f in sides:
+        box('i3',s*12.75,14.87,9*f,2.57,7.3,3.7,12*s)
+        box('i4',s*11.67,16.5,12*f,4.3,8,2.4,-14*s)
+    box('i5',s*7.2,23.86,0,10.62,4.13,22.27,-s*22)
+    # Diamond elbow cap, tapered gauntlet, four bright green finger studs.
+    box('i0',s*12.83,-1,0,2.78,12.3,12.3,pitch=45)
+    box('i2',s*14,-1,0,1.59,10.61,10.61,pitch=45)
+    box('i3',s*14.93,.32,0,1.15,6.94,6.94,pitch=45)
+    box('c3',0,-7,0,24.18,14.5,24.18,echo=1)
+    box('i0',0,-15.94,0,25.6,4.5,26.7,echo=1)
+    box('i2',0,-15.45,0,25.94,2.58,27.1)
+    box('i3',0,-20.9,0,24.7,9.05,25,echo=1)
+    for f in sides:
+        box('i0',0,-15.15,13.57*f,10.46,10.46,2.35,45)
+        box('i2',0,-14.68,14.61*f,8.49,8.49,1.56,45)
+        dash('i3',-1.29,-13.86,15.53*f,4.67,4.67,45)
+    for i in range(4):
+        x=(i-1.5)*5.42
+        box('i4',x,-21.76,9,4.82,7.62,9.34)
+        box('i4',x,-25.51,2.23,4.59,2.34,17.32)
+        box('i5',x,-26.53,2.25,4.06,.76,9.2)
+        box('i2',x,-26.76,-3.36,4.42,.62,1.18)
+        box('i1',x,-26.56,6.82,3.81,1.21,4.81)
+        box('n0',x,-21.43,13.94,3.61,3.61,1.83,45)
+        box('a2',x,-21.16,14.75,2.88,2.88,1.41,45)
+        dash('a4',x-.34,-20.7,15.61,1.63,1.37,45)
+        box('a2',x,-27.23,6.82,2.86,1.14,3.2,echo=1)
+        box('a4',x-.69,-27.8,7.16,1.18,.46,1.76)
+    box('i4',-s*11.36,-19.42,6.1,4.06,9.74,10,-s*13)
+
+def crimsonLeg(s):
+    group('Left Leg' if s>0 else 'Right Leg',s*12,-48)
+    box('i1',0,20.53,0,24.2,7.54,24.6)
+    for f in sides:
+        box('i2',0,19.93,12.41*f,23.19,5.38,1.6,-14*s)
+        dash('i3',-5,20.68,13.5*f,5.22,3.56,-14*s)
+        panel('c3',0,8.7,12.17*f,20.51,14.7,1,9*s,3)
+        dash('c4',-3,10.63,12.81*f,7,9,9*s)
+        dash('c4',-3,-10.4,12.78*f,6.4,10.21,-12*s)
+        dash('c1',7,-9,12.52*f,4.87,12.31,15*s)
+    box('c3',12.23*s,8.36,0,.83,13.27,17)
+    box('c4',12.4*s,-9.03,0,.83,12.16,9)
+    lattice(24,-18.5,17,0,24,1.17,13.25,1.8)
+    for j,c in enumerate(('i0','i1','i2')):
+        w=11-j*1.62
+        box(c,0,j*.43,13.94+j*1.34,w,w,2.13,45)
+    dash('i3',-1.28,2.3,17.87,4.1,4.16,45)
+    box('i0',0,-19.27,0,24.49,6.75,25.78)
+    box('i4',0,-21.42,2.15,24.69,5.71,29.67)
+    box('i5',0,-21.2,13.19,22.42,4.71,8.86)
+    box('a1',0,-24.2,2.3,24.58,1.81,30.51)
+    box('a0',0,-25.22,2.4,19.67,.83,24.82)
+    for z in (-5,0,5,10):box('a1',0,-25.75,z,16.62,.58,3.44)
+    box('a3',0,-24.18,17.59,22.42,1.32,.73)
+    panel('i1',0,-17.1,14.4,8.65,9.32,2.8,e=2)
+    panel('a2',0,-17,15.99,6.4,7.56,1.44,e=1.8)
+    dash('a4',-1,-15.94,16.94,2.61,3.22,26)
+
+def kingCrimson():
+    start('King Crimson')
+    bases[model]={key:'c2' for key in ('Head','Torso','Left Arm','Right Arm','Left Leg','Right Leg')}
+    crimsonHead()
+    crimsonChest()
+    for s in sides:
+        crimsonArm(s)
+        crimsonLeg(s)
+kingCrimson()
+
 arrow()
 out=['-- Blender pixel relief. Color, local translation, extent, XYZ rotation and echo mask.','return {','Palette={'+','.join('0x'+c for c in col.values())+'},']
 out.append("Bases={")
@@ -618,10 +831,11 @@ if '--render' in sys.argv:
     sc.collection.objects.link(camera);sc.camera=camera
     camera.data.type='ORTHO';camera.data.ortho_scale=161
     for i,name in enumerate(bases):
+        if '--king' in sys.argv and name!='King Crimson':continue
         for obj in sc.objects:
             if obj!=camera:obj.hide_render=obj.get('character')!=name
         for j,loc in enumerate([(0,-300,0),(300,0,0),(0,300,0),(-164,-300,65)]):
             camera.location=Vector(loc)+Vector((0,0,-6))
             camera.rotation_euler=(-Vector(loc)).to_track_quat('-Z','Y').to_euler()
-            sc.render.filepath='../inspect%d%d.png'%(i,j)
+            sc.render.filepath='../%s%d.png'%('king' if '--king' in sys.argv else 'inspect'+str(i),j)
             bpy.ops.render.render(write_still=True)

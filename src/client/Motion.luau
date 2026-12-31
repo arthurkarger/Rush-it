@@ -8,6 +8,7 @@ local prefix = {
     ["The World"] = "World",
     ["Hierophant Green"] = "Green",
     ["Silver Chariot"] = "Silver",
+    ["King Crimson"] = "Crimson",
 }
 local function smooth(x)
     x = math.clamp(x, 0, 1)

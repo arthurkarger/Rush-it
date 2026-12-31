@@ -48,7 +48,15 @@ fence=pose(.03,(-6,19,3),(4,-21,-4),(53,-24,25),(-13,10,-27),(-17,1,6),(15,3,-11
 parry=pose(.06,(-3,15,5),(2,-13,-3),(61,-27,22),(-9,7,-24),(-12,1,6),(18,-2,-10))
 salute=pose(.19,(-8,15,3),(4,-12,-4),(144,-6,17),(-29,9,-40),(17,-5,6),(-35,-3,-10),(.2,0))
 lunge=pose(.02,(-11,26,3),(12,-25,-3),(103,-10,0),(-52,8,-39),(16,1,9),(-38,4,-11))
+# A two-level crossing guard and a low, looming rest on stock R6 shoulders.
+crimsonRest=pose(.02,(-9,-12,-3),(3,14,3),(14,5,16),(21,0,-11),(10,3,9),(-19,-3,-8))
+crimsonBreath=pose(.07,(-6,-16,-1),(1,15,1),(19,2,13),(26,3,-16),(13,2,7),(-23,-4,-10))
+crimsonWind=pose(.09,(-13,19,7),(5,-19,-4),(23,-8,57),(62,-6,14),(16,4,9),(-27,-5,-14))
+crimsonCross=pose(.21,(-6,12,3),(3,-14,-4),(94,1,-69),(31,2,46),(23,2,9),(-19,-4,-15),(.63,.52))
 clips={
+'CrimsonRest':[(0,crimsonRest),(34,crimsonBreath),(68,crimsonRest)],
+'CrimsonReveal':[(0,seated),(13,crimsonWind),(22,crimsonCross),(41,crimsonCross),(56,crimsonRest)],
+
 'GreenRest':[(0,prayer),(32,meditate),(64,prayer)],
 'GreenReveal':[(0,seated),(14,unfold),(25,emerald),(44,emerald),(56,prayer)],
 'SilverRest':[(0,fence),(32,parry),(64,fence)],
