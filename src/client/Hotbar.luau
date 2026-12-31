@@ -28,7 +28,7 @@ local function label(parent, text, position, size)
     ui("UIStroke", l, { Color = ink, Thickness = 1.45 })
     return l
 end
-local function slot(row, i, title, key, tint, shade)
+local function slot(row, i, title: string, key, tint, shade, icon)
     local b = ui("TextButton", row, {
         Name = title,
         Text = "",
@@ -58,22 +58,27 @@ local function slot(row, i, title, key, tint, shade)
     local rim = ui("UIStroke", border, { Color = tint, Thickness = 1.7 })
     ui("UIGradient", rim, { Rotation = 72, Color = ColorSequence.new(white, rgb(139, 123, 173)) })
     for _, x in { 7, 87 } do
-        ui(
-            "Frame",
-            b,
-            {
-                BorderSizePixel = 0,
-                BackgroundColor3 = tint,
-                Rotation = 45,
-                Position = px(x - 2, 69),
-                Size = px(4, 4),
-                ZIndex = 3,
-            }
-        )
+        ui("Frame", b, {
+            BorderSizePixel = 0,
+            BackgroundColor3 = tint,
+            Rotation = 45,
+            Position = px(x - 2, 69),
+            Size = px(4, 4),
+            ZIndex = 3,
+        })
     end
-    draw(b, i)
-    local text = label(b, title, px(7, 71), px(80, 16))
-    if UIS.KeyboardEnabled then
+    local emblem = draw(b, icon or i, tint)
+    local long = #title > 11 and icon ~= nil
+    local caption = if not long
+        then title
+        elseif icon == "Web" then "20 Meter\nEmerald Splash"
+        else title:gsub(" ", "\n", 1)
+    if long and emblem then
+        emblem.Position = px(11, 0)
+        ui("UIScale", emblem, { Scale = 0.88 })
+    end
+    local text = label(b, caption, px(5, long and 60 or 69), px(84, long and 29 or 19))
+    if UIS.KeyboardEnabled or key ~= "" then
         local cap = label(b, key, px(5, 5), px(18, 18))
         cap.BackgroundColor3 = ink
         cap.BackgroundTransparency = 0.09
@@ -93,6 +98,7 @@ local function slot(row, i, title, key, tint, shade)
             end
         end
 end
+local Moves = require(game:GetService("ReplicatedStorage").Stands.Moves)
 local Hotbar = {}
 function Hotbar.new(send)
     local gui = ui(
@@ -102,74 +108,162 @@ function Hotbar.new(send)
     )
     local row = ui("Frame", gui, {
         Name = "Hotbar",
-        Size = px(200, 94),
+        Size = px(518, 94),
         AnchorPoint = Vector2.new(0.5, 1),
-        Position = rel(0.5, 0.951),
+        Position = rel(0.5, 0.957),
         BackgroundTransparency = 1,
     })
     local scale = ui("UIScale", row, {})
+    local q, caption, litQ, pressQ = slot(row, 1, "Stand", "Q", rgb(202, 149, 255), rgb(69, 32, 119))
+    local shield, _, litF, pressF = slot(row, 2, "Defesa", "F", rgb(140, 230, 255), rgb(18, 76, 113), "Guard")
+    local abilities, ends = {}, {}
+    local active, kind, holding, blocking
+    local compact = false
     local function resize()
         local size = gui.AbsoluteSize
-        scale.Scale = math.min(1.18, size.X / 280, math.clamp(size.Y / 522, 0.63, 1.18))
+        compact = size.X < 720 or size.Y < 440
+        local narrow = size.X < size.Y
+        scale.Scale = math.min(
+            1.08,
+            size.X / (compact and (narrow and 572 or 840) or 850),
+            math.max(0.56, size.Y / 577)
+        )
+        q.Position = if not kind or not active
+            then px(259, 47)
+            elseif compact then px(47, -63)
+            else px(-66, 47)
+        shield.Position = if compact then px(471, -63) else px(584, 47)
+        row.Position = rel(0.5, narrow and 0.86 or 0.954)
     end
     gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
-    resize()
-    local q, caption, litQ, pressQ = slot(row, 1, "Stand", "Q", rgb(202, 149, 255), rgb(69, 32, 119))
-    local e, _, litE, pressE = slot(row, 2, "Barragem", "E", rgb(255, 189, 76), rgb(119, 51, 28))
-    local holding
-    local unlocked = false
     local function toggle()
         pressQ(false)
         send("toggle")
     end
-    local function begin(input)
-        if holding or not unlocked then
+    local function stop(which)
+        if which == "E" and holding then
+            holding = nil
+            abilities.E.press(false)
+            send("release")
+        elseif which == "F" and blocking then
+            blocking = nil
+            pressF(false)
+            send("unblock")
+        end
+    end
+    local function begin(key, input)
+        if not active or not kind or (ends[key] or 0) > workspace:GetServerTimeNow() then
             return
         end
-        holding = input
-        pressE(true)
-        send("press")
-        -- Keep a held cast alive without trusting a permanent latch on the server.
+        if key ~= "E" and key ~= "F" then
+            abilities[key].press(false)
+            send(key)
+            return
+        end
+        if holding or blocking then
+            return
+        end
+        if key == "E" then
+            holding = input
+            abilities.E.press(true)
+            send("press")
+        else
+            blocking = input
+            pressF(true)
+            send("block")
+        end
         task.spawn(function()
-            while holding == input do
-                task.wait(0.48)
-                if holding == input then
-                    send("held")
+            local function held()
+                return (key == "E" and holding or blocking) == input
+            end
+            while held() do
+                task.wait(0.46)
+                if held() then
+                    send(key == "E" and "held" or "blocking")
                 end
             end
         end)
     end
-    local function stop()
-        if not holding then
+    local Kind = Enum.UserInputType
+    local function bind(button, key)
+        button.InputBegan:Connect(function(input)
+            if input.UserInputType == Kind.Touch or input.UserInputType == Kind.MouseButton1 then
+                begin(key, input)
+            end
+        end)
+    end
+    bind(shield, "F")
+    q.Activated:Connect(toggle)
+    local function build(name)
+        for _, v in abilities do
+            v.button:Destroy()
+        end
+        table.clear(abilities)
+        kind = name
+        resize()
+        if not kind then
             return
         end
-        holding = nil
-        pressE(false)
-        send("release")
+        local set = Moves.sets[kind]
+        local tint = Color3.fromHex(string.format("%06x", set.color))
+        for i, key in Moves.keys do
+            local m = set[key]
+            local b, _, lit, press = slot(row, i, m.title, key, tint, ink:Lerp(tint, 0.47), m.id)
+            local cover = ui("Frame", b, {
+                BackgroundColor3 = ink,
+                BackgroundTransparency = 0.21,
+                BorderSizePixel = 0,
+                AnchorPoint = Vector2.new(0, 1),
+                Position = px(3, 91),
+                Size = px(88, 88),
+                ZIndex = 3,
+                Visible = false,
+            })
+            ui("UICorner", cover, { CornerRadius = UDim.new(0, 8) })
+            local counter = label(b, "", px(12, 23), px(70, 37))
+            counter.ZIndex = 6
+            abilities[key] =
+                { button = b, lit = lit, press = press, cover = cover, counter = counter, move = m }
+            bind(b, key)
+        end
     end
-    q.Activated:Connect(toggle)
-    local Kind = Enum.UserInputType
-    e.InputBegan:Connect(function(input)
-        if input.UserInputType == Kind.Touch or input.UserInputType == Kind.MouseButton1 then
-            begin(input)
-        end
-    end)
     UIS.InputEnded:Connect(function(input)
-        if
-            holding
-            and (
-                holding == input
-                or (input.KeyCode == Enum.KeyCode.E and holding.KeyCode == Enum.KeyCode.E)
-                or (input.UserInputType == Kind.MouseButton1 and holding.UserInputType == Kind.MouseButton1)
-            )
-        then
-            stop()
+        local function ended(old)
+            return old
+                and (
+                    old == input
+                    or (input.UserInputType == Kind.Keyboard and input.KeyCode == old.KeyCode)
+                    or (input.UserInputType == Kind.MouseButton1 and old.UserInputType == Kind.MouseButton1)
+                )
+        end
+        if ended(holding) then
+            stop("E")
+        end
+        if ended(blocking) then
+            stop("F")
         end
     end)
-    UIS.WindowFocusReleased:Connect(stop)
+    UIS.WindowFocusReleased:Connect(function()
+        stop("E")
+        stop("F")
+    end)
     local function inside(p)
-        local a, b = row.AbsolutePosition, row.AbsoluteSize
-        return p.X >= a.X - 5 and p.X <= a.X + b.X + 5 and p.Y >= a.Y - 6 and p.Y <= a.Y + b.Y + 6
+        if not row.Visible then
+            return false
+        end
+        for _, b in { row, q, shield } do
+            local a, v = b.AbsolutePosition, b.AbsoluteSize
+            if
+                b.Visible
+                and p.X >= a.X - 5
+                and p.X <= a.X + v.X + 5
+                and p.Y >= a.Y - 6
+                and p.Y <= a.Y + v.Y + 6
+            then
+                return true
+            end
+        end
+        return false
     end
     UIS.InputBegan:Connect(function(input, processed)
         if processed or UIS:GetFocusedTextBox() then
@@ -177,16 +271,21 @@ function Hotbar.new(send)
         end
         if input.KeyCode == Enum.KeyCode.Q then
             toggle()
-        elseif input.KeyCode == Enum.KeyCode.E then
-            begin(input)
+        elseif input.KeyCode == Enum.KeyCode.F then
+            begin("F", input)
         elseif input.UserInputType == Kind.MouseButton1 and not inside(input.Position) then
             send("punch")
+        else
+            for _, key in Moves.keys do
+                if input.KeyCode == Enum.KeyCode[key] then
+                    begin(key, input)
+                    return
+                end
+            end
         end
     end)
-    -- Roblox's tap recognizer rejects pans and pinch zooms. Also reserve the thumbstick
-    -- and jump areas, including the invisible part of the dynamic movement pad.
     UIS.TouchTapInWorld:Connect(function(p, processed)
-        if processed or holding or inside(p) or UIS:GetFocusedTextBox() then
+        if processed or holding or blocking or inside(p) or UIS:GetFocusedTextBox() then
             return
         end
         local v = workspace.CurrentCamera.ViewportSize
@@ -195,17 +294,47 @@ function Hotbar.new(send)
         end
         send("punch")
     end)
-    return function(mode)
-        unlocked = mode ~= "empty" and mode ~= "carry" and mode ~= "awakening"
-        row.Visible = unlocked or mode == "carry"
-        q.Position = px(unlocked and 47 or 100, 47)
-        caption.Text = unlocked and "Stand" or "Usar flecha"
-        e.Visible = unlocked
-        litQ(mode ~= "off" and mode ~= "hide" and unlocked)
-        litE(mode == "rush" or mode == "finish")
-        if not unlocked or mode == "off" or mode == "hide" or mode == "finish" then
-            stop()
+    local function status(mode, name, cast)
+        active = mode == "idle" or mode == "rush" or mode == "jab" or mode == "finish" or mode == "skill"
+        if mode == "empty" then
+            table.clear(ends)
+        end
+        if not active or mode == "finish" or mode == "idle" then
+            stop("E")
+        end
+        if not active then
+            stop("F")
+        end
+        if name ~= kind then
+            build(name)
+        end
+        row.Visible = mode ~= "empty" and mode ~= "awakening"
+        shield.Visible = active
+        caption.Text = mode == "carry" and "Usar flecha" or "Stand"
+        litQ(active)
+        resize()
+        if not active then
+            q.Position = px(259, 47)
+        end
+        for key, v in abilities do
+            v.button.Visible = active
+            v.lit(key == "E" and (mode == "rush" or mode == "finish") or cast ~= nil and cast.id == v.move.id)
         end
     end
+    local function update(t)
+        litF(blocking ~= nil)
+        for key, v in abilities do
+            local left = math.max(0, (ends[key] or 0) - t)
+            v.cover.Visible = left > 0
+            v.counter.Text = if left == 0
+                then ""
+                elseif left < 1 then string.format("%.1f", math.ceil(left * 10) / 10)
+                else tostring(math.ceil(left))
+            if left > 0 then
+                v.cover.Size = px(88, 88 * math.clamp(left / v.move.cd, 0, 1))
+            end
+        end
+    end
+    return status, update, ends
 end
 return Hotbar

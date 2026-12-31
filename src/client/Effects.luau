@@ -263,8 +263,12 @@ end
 local function borrow(s)
     for j = 1, (mobile and 6 or 10) do
         local arm = Sculpt.control(s.model, "Echo joint")
-        local piece =
-            Sculpt.make(s.kind, (s.glints or j % 2 == 1) and "Right Arm" or "Left Arm", s.model, true)
+        local piece = Sculpt.make(
+            s.light and "Chariot Core" or s.kind,
+            (s.glints or j % 2 == 1) and "Right Arm" or "Left Arm",
+            s.model,
+            true
+        )
         s.copies[j] = { arm = arm, trail = trail(arm, true, s.kind), shape = piece }
     end
 end
@@ -317,7 +321,8 @@ end
 
 -- A fan of actual R6 arm copies follows staggered, outward-curving trajectories.
 local function echoes(s, t)
-    local active = not s.distant and s.mode == "rush" and t >= 0.135
+    local beat = s.cast and s.cast.id == "Beatdown" and s.cast.target and t > 0.66 and t < 4.22
+    local active = not s.distant and (s.mode == "rush" or beat) and t >= 0.135
     if not active and not s.echoing then
         return
     end
@@ -376,14 +381,17 @@ function FX.animate(s, t, now, visible)
         b.Transparency = 1 - visible * 0.88 * sin(pi * u)
     end
     local casting = s.mode == "awakening" or s.mode == "show" or s.mode == "hide"
-    local attacking = s.mode == "jab" or s.mode == "rush" or s.mode == "finish"
+    local attacking = s.mode == "jab" or s.mode == "rush" or s.mode == "finish" or s.cast ~= nil
     if s.epitaph then
         local peak = if s.mode == "awakening"
             then 3.28
             elseif s.mode == "show" then 0.24
             elseif s.mode == "finish" then 0.18
             else nil
-        local light = if peak then math.max(0, 1 - math.abs(t - peak) / 0.21) else 0
+        local light = if s.predicting
+            then 0.67 + 0.32 * math.sin(now * 12)
+            elseif peak then math.max(0, 1 - math.abs(t - peak) / 0.21)
+            else 0
         for _, flash in s.epitaph do
             flash.Enabled = light > 0 and visible > 0.35
             flash.Width0 = 0.092 * light * visible
@@ -404,7 +412,7 @@ function FX.animate(s, t, now, visible)
             p.CFrame = s.parts["Right Arm"].CFrame
                 * CF(0, -1.53 - 1.65 * u, -0.043)
                 * A(0, 0, pi * 0.5 * j + 0.43)
-            p.Transparency = 1 - visible * math.sin(pi * u) ^ 6
+            p.Transparency = if s.disarmed then 1 else 1 - visible * math.sin(pi * u) ^ 6
         end
     end
     s.glow.FillTransparency = math.clamp(casting and 0.54 + 0.44 * visible or 0.96, 0, 1)
@@ -506,4 +514,10 @@ function FX.gather(cf)
         ):Play()
     end
 end
+FX.ring = ring
+FX.anchor = anchor
+FX.shards = shards
+FX.sparks = sparks
+FX.trail = trail
+FX.point = point
 return FX

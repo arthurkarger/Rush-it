@@ -83,6 +83,8 @@ local function weld(a, b, localFrame)
 end
 function Sculpt.attach(s)
     local rig = s.model
+    local costume = s.light and "Chariot Core" or s.kind
+    s.blade = {}
     local humanoid = rig.Humanoid
     humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
     humanoid.EvaluateStateMachine = false
@@ -110,7 +112,7 @@ function Sculpt.attach(s)
             item:Destroy()
         end
     end
-    for bone, tint in atlas.Bases[s.kind] do
+    for bone, tint in atlas.Bases[costume] do
         local limb = rig[bone]
         limb.Material = Enum.Material.SmoothPlastic
         limb.Color = colors[tint]
@@ -119,9 +121,9 @@ function Sculpt.attach(s)
     end
     -- Weld the relief once. Only three cloth/hair offsets on Star Platinum
     -- change over time, regardless of how many texels are on the outfit.
-    for bone in atlas[s.kind] do
+    for bone in atlas[costume] do
         local target = s.parts[follow[bone] or bone]
-        local layer = Sculpt.make(s.kind, bone, rig)
+        local layer = Sculpt.make(costume, bone, rig)
         layer.model.Name = bone .. " • relief"
         if follow[bone] then
             local pivot = Sculpt.control(layer.model, "Seam")
@@ -133,6 +135,9 @@ function Sculpt.attach(s)
             cell.Anchored, cell.Massless = false, true
             weld(target, cell, cell.CFrame)
             table.insert(s.skin, cell)
+            if s.kind == "Silver Chariot" and bone == "Right Arm" and cell.CFrame.Position.Y < -1.72 then
+                table.insert(s.blade, cell)
+            end
         end
     end
 end
@@ -152,10 +157,16 @@ function Sculpt.paint(s, poses, visible, now)
         local a, b = poses[motor.Part0.Name], poses[motor.Part1.Name]
         motor.C0 = a:ToObjectSpace(b) * motor.C1
     end
-    if s.opacity ~= visible then
+    if s.opacity ~= visible or s.bladeHidden ~= s.disarmed then
         for _, p in s.skin do
             p.Transparency = 1 - visible
         end
+        if s.disarmed then
+            for _, p in s.blade do
+                p.Transparency = 1
+            end
+        end
+        s.bladeHidden = s.disarmed
         s.opacity = visible
     end
 end

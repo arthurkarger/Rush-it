@@ -751,6 +751,115 @@ def kingCrimson():
         crimsonLeg(s)
 kingCrimson()
 
+def equipment():
+    # Dark articulated undersuit. Keep the stock blade with the same local tip pivot.
+    start('Chariot Core')
+    bases[model]={k:'k1' for k in bases['Silver Chariot']}
+    group('Head',0,36)
+    bevel('w0',0,6,0,27,14,27,4)
+    bevel('w1',0,11,0,23,8,22,4)
+    box('w3',0,14,0,2.5,3,22)
+    panel('k0',0,0,14,24,11,4,e=3)
+    for s in sides:
+        box('w2',s*6,6,14,14,2.4,3,26*s)
+        dash('g4',s*6,.4,16.4,7,2.36,11*s)
+        dash('w5',s*5.2,.42,16.8,3,2.1)
+        box('w2',s*8,-6,13.8,2.13,10,2,-18*s)
+        disc('w2',s*14,0,0,6,2,side=s)
+        box('w2',s*6,4,-14,2,12,1,s*17)
+    for i in range(-2,3):box('w2',i*2.4,-8,15,1.36,7,1)
+    box('e4',0,4.6,16,3,3,1.6,45)
+    group('Torso')
+    for y in range(-19,22,6):
+        box('w0',0,y,0,48.4,4.6,24.5)
+        for f in sides:
+            for s in sides:
+                dash('w1',s*10,y,12.62*f,15.3,2.4,11*s)
+    for f in sides:
+        for s in sides:
+            box('w2',s*11,15,13*f,24,2,1,24*s)
+            box('w1',s*17,-2,13*f,3,32,1,-s*12)
+        disc('w2',0,10,13.7*f,10,2)
+        disc('e3',0,10,15*f,7,2)
+        dash('b5',0,11,16.32*f,3,3,45)
+    box('w2',0,-18,0,48.8,2.16,26)
+    for s in sides:
+        for arm in [True,False]:
+            group(('Left ' if s>0 else 'Right ')+('Arm' if arm else 'Leg'),s*(36 if arm else 12),0 if arm else -48)
+            for j in range(8):
+                box('w0',0,21-j*5.8,0,24.34,4.8,24.4)
+                for f in sides:dash('w1',-4,21.6-j*5.8,12.52*f,7,2)
+            box('w2',0,-15,0,24.81,2.2,25.4,echo=1)
+            box('w1',0,-20,0,24.64,8.32,25.14,echo=1)
+            box('w2',s*12.54,1,0,1.7,8,8,pitch=45)
+            if arm:
+                for x in (-8,-3,3,8):box('w3',x,-23,9,4.6,4,9)
+                if s==-1:sword()
+            else:box('w3',0,-22,10,23,5,12)
+    start('Props')
+    group('Knives')
+    # Knife, launch blade and faceted emerald travel along local -Z.
+    box('k0',0,0,-5,3.3,3.4,13)
+    for z in [-10,-8,-6,-4,-2]:box('g2',0,0,z,3.58,3.65,.83)
+    box('g4',0,0,1,11,3,2)
+    for j in range(6):
+        box('w2',0,0,3+j*3.3,6-j,.98,3.7)
+        box('w5',-(6-j)*.24,.23,3+j*3.3,(6-j)*.49,1,3.7)
+        box('w4',0,0,3+j*3.3,1.05,1.65,3.7)
+    group('Blade')
+    for j in range(4):
+        box('w2',0,0,-18+12*j,3.8-.63*j,2,12.4)
+        box('w5',-.53,.74,-18+12*j,1.2,1.4,12.4)
+    box('e4',0,0,-22,5,4,4,45)
+    group('Splash')
+    for j in range(-3,4):
+        d=14-abs(j)*3.2
+        box('n3' if j<0 else 'n4',0,0,j*3.4,d,d,3.9,45)
+        box('n2',d*.26,-d*.26,j*3.4,d*.56,d*.35,4,45)
+        box('n5',-d*.25,d*.27,j*3.4,d*.61,d*.35,4.1,45)
+    group('Roller')
+    # Construction yellow crawler. Stepped rotating surfaces, recessed hubs,
+    # articulated yokes, cabin frame, exhaust and chevron paint.
+    box('k0',0,0,0,144,27,194)
+    box('g2',0,12,0,154,24,202)
+    box('g4',0,23,0,158,7,206)
+    box('g3',0,39,-54,140,40,84)
+    box('g4',0,61,-54,142,5,86)
+    box('k1',0,48,-98,123,26,6)
+    for y in range(39,61,6):box('w1',0,y,-102,112,2,3)
+    for s in sides:
+        # Drum axis X, tessellated round profile
+        for i in range(16):
+            angle=i*pi/8
+            box('w0' if i%3 else 'w1',0,-15+39*cos(angle),s*71+39*sin(angle),148,10,16.5,pitch=22.5*i)
+        for f in sides:
+            for j,c in enumerate(['k0','w1','k0','g2','g4','k1','w3']):
+                disc(c,f*(74+j*2),-15,s*71,68-j*9.8,6,side=f)
+            box('g2',f*83,3,s*55,8,13,60,pitch=-s*44)
+            for i in range(6):
+                box('w3',f*84,-15+19*sin(i*pi/3),s*71+19*cos(i*pi/3),4,4,4,pitch=i*60)
+            box('k1',f*58,62,44+s*41,8,77,7)
+            box('g4',f*59,62,44+s*41,4,75,8)
+            box('w5',f*54,30,101*s,17,9,5)
+        box('g3',s*73,42,-57,7,33,60)
+        for z in range(-77,-29,8):box('k0',s*77,43,z,3,20,3,pitch=9)
+        box('g4',s*79,11,0,6,17,111)
+        for j in range(6):box('k0',s*83,11,-42+17*j,2,16,7,pitch=-23)
+        box('k1',s*59,51,45,6,6,81)
+        box('w1',s*58,68,0,12,7,8)
+    box('w0',0,30,43,101,7,72)
+    box('k0',0,43,28,39,13,35)
+    box('k1',0,56,13,39,34,8,0,-12)
+    box('w2',0,47,70,6,28,7,0,22)
+    box('k1',0,60,63,31,5,7)
+    box('k0',0,100,42,138,6,105)
+    box('g4',0,105,42,141,7,106)
+    box('g2',0,110,42,115,4,91)
+    box('k0',41,83,-58,10,46,10)
+    box('w1',41,106,-61,11,10,19)
+    for x in (-45,45):box('r4',x,113,14,10,7,11)
+
+equipment()
 arrow()
 out=['-- Blender pixel relief. Color, local translation, extent, XYZ rotation and echo mask.','return {','Palette={'+','.join('0x'+c for c in col.values())+'},']
 out.append("Bases={")
@@ -830,12 +939,14 @@ if '--render' in sys.argv:
     camera=bpy.data.objects.new('Preview',bpy.data.cameras.new('Preview'))
     sc.collection.objects.link(camera);sc.camera=camera
     camera.data.type='ORTHO';camera.data.ortho_scale=161
-    for i,name in enumerate(bases):
+    for i,name in enumerate([*bases, 'Props']):
+        if '--equipment' in sys.argv and name not in ('Chariot Core','Props'):continue
         if '--king' in sys.argv and name!='King Crimson':continue
         for obj in sc.objects:
-            if obj!=camera:obj.hide_render=obj.get('character')!=name
+            if obj!=camera:obj.hide_render=obj.get('character')!=name or (name=='Props' and obj.name!='Props Roller')
         for j,loc in enumerate([(0,-300,0),(300,0,0),(0,300,0),(-164,-300,65)]):
-            camera.location=Vector(loc)+Vector((0,0,-6))
+            camera.data.ortho_scale=408 if name=='Props' else 161
+            camera.location=Vector(loc)*2+Vector((0,0,26 if name=='Props' else -6))
             camera.rotation_euler=(-Vector(loc)).to_track_quat('-Z','Y').to_euler()
             sc.render.filepath='../%s%d.png'%('king' if '--king' in sys.argv else 'inspect'+str(i),j)
             bpy.ops.render.render(write_still=True)

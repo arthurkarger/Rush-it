@@ -12,7 +12,7 @@ end
 local env = table.clone(r)
 local controls = {}
 local kinds = r.Enum.UserInputType
-local keys = { Unknown = "Unknown", E = "E", Q = "Q" }
+local keys = { Unknown = "Unknown", E = "E", Q = "Q", R = "R", T = "T", Y = "Y", G = "G", F = "F" }
 local made = {}
 env.Enum = setmetatable({ KeyCode = keys }, {
     __index = function(_, k)
@@ -38,6 +38,9 @@ local function new(class)
         AbsolutePosition = r.Vector2.new(400, 500),
         AbsoluteSize = r.Vector2.new(200, 94),
     }
+    function o:Destroy()
+        self.Parent = nil
+    end
     if class == "TextButton" then
         table.insert(made, o)
     end
@@ -45,6 +48,7 @@ local function new(class)
 end
 local svc = {
     UserInputService = input,
+    ReplicatedStorage = { Stands = { Moves = require("../src/shared/Moves") } },
     Players = { LocalPlayer = {
         WaitForChild = function()
             return {}
@@ -61,7 +65,12 @@ env.game = {
         return svc[service]
     end,
 }
-env.workspace = { CurrentCamera = { ViewportSize = r.Vector2.new(1000, 600) } }
+env.workspace = {
+    GetServerTimeNow = function()
+        return 1
+    end,
+    CurrentCamera = { ViewportSize = r.Vector2.new(1000, 600) },
+}
 env.Instance = { new = new }
 env.TweenInfo = {
     new = function()
@@ -70,15 +79,19 @@ env.TweenInfo = {
 }
 env.task = { spawn = function() end }
 env.script = { Parent = {} }
-env.require = function()
+env.require = function(m)
+    if m then
+        return m
+    end
     return function() end
 end
 local hotbar = lua.load(fs.readFile("src/client/Hotbar.luau"), { environment = env })()
-local status = hotbar.new(function(x)
+local status, update, ends = hotbar.new(function(x)
     table.insert(controls, x)
 end)
-assert(#made == 2 and made[1].Name == "Stand" and made[2].Name == "Barragem")
-status("idle")
+assert(#made == 2 and made[1].Name == "Stand" and made[2].Name == "Defesa")
+status("idle", "Star Platinum")
+assert(#made == 7 and made[3].Name == "Ora Barrage")
 local function tap(x, y, blocked)
     input.TouchTapInWorld.fire(r.Vector2.new(x, y), blocked)
 end
@@ -91,7 +104,7 @@ made[1].Activated.fire()
 tap(550, 240, false)
 local first = { UserInputType = kinds.Touch, KeyCode = keys.Unknown }
 local second = { UserInputType = kinds.Touch, KeyCode = keys.Unknown }
-made[2].InputBegan.fire(first)
+made[3].InputBegan.fire(first)
 input.InputEnded.fire(second)
 assert(#controls == 3)
 input.InputEnded.fire(first)
@@ -105,3 +118,25 @@ input.InputEnded.fire(key)
 input.InputBegan.fire({ KeyCode = keys.Q }, false)
 assert(table.concat(controls, ",") == "toggle,punch,press,release,punch,press,release,toggle")
 print("Hotbar, keyboard, UI exclusion, multitouch, focus verified")
+table.clear(controls)
+for i, k in { "R", "T", "Y", "G" } do
+    input.InputBegan.fire({ KeyCode = keys[k], UserInputType = kinds.Keyboard }, false)
+    made[3 + i].InputBegan.fire(first)
+end
+ends.R = 2
+update(1.5)
+made[4].InputBegan.fire(first)
+local block = { KeyCode = keys.F, UserInputType = kinds.Keyboard }
+input.InputBegan.fire(block, false)
+input.InputEnded.fire(block)
+made[2].InputBegan.fire(first)
+input.InputEnded.fire(second)
+input.WindowFocusReleased.fire()
+assert(table.concat(controls, ",") == "R,R,T,T,Y,Y,G,G,block,unblock,block,unblock")
+for name, set in svc.ReplicatedStorage.Stands.Moves.sets do
+    status("empty")
+    assert(not next(ends))
+    status("idle", name)
+    assert(made[#made].Name == set.G.title)
+end
+print("All skill shortcuts, cooldown, guard release and respawns verified")

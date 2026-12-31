@@ -27,13 +27,37 @@ local owner = {}
 local function character(x, z)
     local cf = r.CFrame.new(x, 3, z)
     local hum = {
+        ChangeState = function() end,
         Health = 100,
+        WalkSpeed = 16,
+        JumpPower = 50,
+        JumpHeight = 7,
+        AutoRotate = true,
         TakeDamage = function(self, n)
             self.Health -= n
         end,
     }
-    local char =
-        { root = { Parent = true, Anchored = false, CFrame = cf, Position = cf.Position }, hum = hum }
+    local char = {
+        GetDescendants = function()
+            return {}
+        end,
+        root = {
+            CanSetNetworkOwnership = function()
+                return false
+            end,
+            Parent = true,
+            Anchored = false,
+            CFrame = cf,
+            Position = cf.Position,
+        },
+        hum = hum,
+    }
+    function char:SetAttribute(k, v)
+        self[k] = v
+    end
+    function char:GetAttribute(k)
+        return self[k]
+    end
     function char:FindFirstChildOfClass()
         return self.hum
     end
@@ -70,7 +94,7 @@ local heartbeat = event()
 local players = {
     PlayerRemoving = event(),
     GetPlayers = function()
-        return {}
+        return { owner[caster], owner[side], owner[rear], owner[far], owner[target] }
     end,
     GetPlayerFromCharacter = function(_, c)
         return owner[c]
@@ -80,7 +104,24 @@ function players:CreateHumanoidModelFromDescriptionAsync(_, rig)
     assert(rig == r.Enum.HumanoidRigType.R6)
     self.rig = {
         Clone = function()
-            return {}
+            return {
+                Humanoid = {},
+                PivotTo = function() end,
+                FindFirstChildOfClass = function()
+                    return { Health = 200 }
+                end,
+                FindFirstChild = function()
+                    return {
+                        CanSetNetworkOwnership = function()
+                            return false
+                        end,
+                        Parent = true,
+                        Position = r.Vector3.new(105, 3, 35),
+                    }
+                end,
+                GetAttribute = function() end,
+                SetAttribute = function() end,
+            }
         end,
     }
     return self.rig
@@ -89,7 +130,7 @@ local svc = {
     Players = players,
     StarterPlayer = {},
     RunService = { Heartbeat = heartbeat },
-    ReplicatedStorage = { Combat = remote, Stands = { Flow = Flow } },
+    ReplicatedStorage = { Combat = remote, Stands = { Flow = Flow, Moves = require("../src/shared/Moves") } },
 }
 local env = table.clone(r)
 env.Random = {
@@ -130,6 +171,13 @@ env.Enum = setmetatable(
         end,
     }
 )
+env.task = { spawn = function() end }
+env.RaycastParams = {
+    new = function()
+        return {}
+    end,
+}
+env.script = { Parent = { Arena = lua.load(fs.readFile("src/server/Arena.luau"), { environment = env })() } }
 lua.load(fs.readFile("src/server/Stand.server.luau"), { environment = env })()
 assert(
     players.CharacterAutoLoads

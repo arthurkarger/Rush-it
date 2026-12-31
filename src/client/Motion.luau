@@ -10,6 +10,7 @@ local prefix = {
     ["Silver Chariot"] = "Silver",
     ["King Crimson"] = "Crimson",
 }
+local rushClips = { Star = "Ora", World = "Muda", Green = "Vine", Silver = "Sword", Crimson = "Crimson" }
 local function smooth(x)
     x = math.clamp(x, 0, 1)
     return x * x * (3 - 2 * x)
@@ -43,7 +44,7 @@ local function fencing(mode, t, combo)
         u = math.max(0, t - Flow.wind) / Flow.beat
         index = math.floor(u + 0.5) % 4 + 1
         extension = t < Flow.wind and smooth(t / Flow.wind) ^ 3 or (0.5 + 0.5 * math.cos(2 * pi * u))
-        return sample("Flurry", t < Flow.wind and 0.5 + t / Flow.wind * 0.5 or u % 1), extension, index
+        return sample("Sword", t < Flow.wind and 0.5 + t / Flow.wind * 0.5 or u % 1), extension, index
     end
     local heavy = mode == "finish"
     index = heavy and 4 or combo
@@ -87,6 +88,35 @@ function Motion.solve(s, t, now, root, dt)
         pose = sample(style .. "Reveal", 1 - a)
         offset = offset:Lerp(V(0, 0.18, 0.1), smooth(a))
         travel *= math.exp(-dt * 14)
+    elseif mode == "skill" then
+        local m = s.move
+        local id = m.id
+        local beat = id == "Beatdown" and s.cast.target
+        local duration = if s.cast.miss then 0.8 else m.length
+        local u = if t < m.hit then 0.5 * t / m.hit else 0.5 + 0.5 * (t - m.hit) / (duration - m.hit)
+        local close = id == "Chop"
+            or id == "Impale"
+            or id == "Crusher"
+            or id == "Beatdown"
+            or id == "Kick"
+            or id == "Slash"
+            or id == "Pierce"
+        travel = close and smooth(t / m.hit * 1.2) * (1 - smooth((t - duration + 0.27) / 0.27)) or 0
+        if id == "Slash" or id == "Kick" then
+            local interval = if id == "Slash" then 0.16 else 0.128
+            pose = sample(id, ((t - m.hit) / (2 * interval)) % 1)
+        elseif beat and t > 0.6 then
+            pose = if t < 4.16
+                then sample("Ora", ((t - 0.79) / 0.28) % 1)
+                else sample("Crusher", (t - 4.16) / 0.86)
+        elseif id == "Roller" and t > 0.79 then
+            pose = if t < 2.69 then sample("Muda", (t / 0.22) % 1) else sample("Crusher", (t - 2.69) / 0.74)
+        else
+            pose = sample(id, u)
+        end
+        if not close then
+            offset += V(-0.85, 0.14, -2.88) * smooth(t / m.hit) * (1 - smooth((t - duration + 0.28) / 0.28))
+        end
     elseif mode == "jab" then
         local c = s.combo
         local a = t / Flow.contact[c]
@@ -103,7 +133,7 @@ function Motion.solve(s, t, now, root, dt)
             if t < Flow.wind then
                 pose = sample("Wind", t / Flow.wind)
             else
-                pose = sample("Rush", ((t - Flow.wind) / (Flow.beat * 2)) % 1)
+                pose = sample(rushClips[style], ((t - Flow.wind) / (Flow.beat * 2)) % 1)
             end
         end
     elseif mode == "finish" then
@@ -112,7 +142,12 @@ function Motion.solve(s, t, now, root, dt)
             pose = sample("Finish", t / Flow.finish)
         end
     else
-        pose = sample(style .. "Rest", (now / 2.26) % 1)
+        pose = if s.guarding
+            then sample("Block", 0.5 + 0.06 * sin(cycle))
+            else sample(style .. "Rest", (now / 2.26) % 1)
+        if s.guarding then
+            offset = V(0.1, 0.42, -2.2)
+        end
         travel = (s.entry or 0) * (1 - smooth((t - 0.035) / 0.21))
     end
     local thrust, line
@@ -122,6 +157,11 @@ function Motion.solve(s, t, now, root, dt)
     -- Sweep around the shoulder, clearing the player's body in both directions.
     local front = V(0.18, 0.49 + 0.035 * sin(cycle * 2), blade and -2.14 or -3.56)
     offset = offset:Lerp(front, travel) + V(1.29, 0.14, 0) * sin(travel * pi)
+    if s.cast and s.cast.id == "Roller" then
+        local rise = smooth(t / 0.74) * (1 - smooth((t - 3.06) / 0.49))
+        local goal = root:PointToObjectSpace(s.cast.dest) + V(0, 8.7 + 0.14 * sin(30 * t), 1)
+        offset = offset:Lerp(goal, rise)
+    end
     s.travel = travel
     if s.blend and t < 0.065 then
         local w = smooth(t / 0.065)
@@ -134,6 +174,10 @@ function Motion.solve(s, t, now, root, dt)
     end
     s.base = s.base:Lerp(root, 1 - math.exp(-dt * (12 + 45 * travel)))
     local body = s.base * CF(offset) * pose[1]
+    if s.cast and (s.cast.id == "Pierce" or s.cast.id == "Blade" or s.cast.id == "Finger") then
+        thrust = smooth(t / s.move.hit) * (1 - smooth((t - s.move.hit - 0.04) / 0.23))
+        line = 1
+    end
     if thrust then
         local shoulder = body * CF(1, 0.5, 0)
         local target = s.base

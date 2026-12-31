@@ -147,6 +147,7 @@ local function fake(kind)
     function o:Destroy()
         self.Parent = nil
     end
+    function o:Play() end
     function o:Clear() end
     function o:ClearAllChildren() end
     function o:Clone()
@@ -294,6 +295,22 @@ do
         end
         item.model:Destroy()
     end
+    for _, light in { true, false } do
+        local test = display.new({}, "Silver Chariot", light)
+        display.change(test, "idle", 1, 0, 1)
+        test.disarmed = true
+        display.draw(test, root, 1.1, 1 / 60)
+        assert(#test.blade > 0)
+        for _, cell in test.blade do
+            assert(cell.Transparency == 1)
+        end
+        test.disarmed = false
+        display.draw(test, root, 1.2, 1 / 60)
+        for _, cell in test.blade do
+            assert(cell.Transparency == 0)
+        end
+        test.model:Destroy()
+    end
     assert(#world:GetChildren() == 0)
     print("Display, stale updates and rapier FX alignment verified")
 end
@@ -393,6 +410,120 @@ for _, lite in { false, true } do
         print("Pose and draw loop", #item.copies, "arm echoes")
     end
 end
+-- Run every client skill and projectile through real motion, emblems and effect code.
+do
+    local moves = lua.load(fs.readFile("src/shared/Moves.luau"), { environment = table.clone(r) })()
+    service.Stands = { Flow = Flow, Moves = moves }
+    local root = { CFrame = CF(0, 3, 0), Position = V(0, 3, 0) }
+    local attr = {}
+    local char = {
+        Parent = true,
+        FindFirstChild = function(_, name)
+            if name == "HumanoidRootPart" then
+                return root
+            end
+        end,
+        GetAttribute = function(_, name)
+            return attr[name]
+        end,
+        GetChildren = function()
+            return {}
+        end,
+        GetDescendants = function()
+            return {}
+        end,
+        FindFirstChildOfClass = function()
+            return nil
+        end,
+    }
+    service.LocalPlayer = {
+        Character = char,
+        WaitForChild = function()
+            return {}
+        end,
+    }
+    function service:GetPlayers()
+        return { self.LocalPlayer }
+    end
+    function env.workspace:GetChildren()
+        return {}
+    end
+    for _, lite in { true, false } do
+        service.TouchEnabled = lite
+        env.script.Parent.Effects = loadMod("Effects", env)
+        local battle = loadMod("Battle", env)
+        local cam = {
+            CFrame = CF(0, 4, 15),
+            FieldOfView = 70,
+            ViewportSize = r.Vector2.new(lite and 390 or 1280, 784),
+        }
+        local item = { model = fake("Model"), char = char, parts = {}, start = 0, combo = 0 }
+        local live = { [char] = item }
+        local function tick(t)
+            battle.render(live, t, 0.05, cam, item.mode)
+        end
+        local function icon(id)
+            local prior = counts.Frame
+            draw({}, id, r.Color3.fromRGB(170, 80, 220))
+            assert(counts.Frame > prior + 12, id)
+        end
+        icon("Guard")
+        for id, m in moves.byId do
+            icon(id)
+            item.mode = m.key == "E" and "rush" or "skill"
+            item.kind = m.kind
+            item.move = m
+            item.cast =
+                { id = id, dir = V(0, 0, -1), origin = root.CFrame, dest = V(0, 0, -9), target = char }
+            if m.key == "E" then
+                item.cast = nil
+            end
+            for i = 0, math.ceil(m.length * 20) do
+                local t = i * 0.05
+                local poses = Motion.solve(item, t, t, root.CFrame, 0.05)
+                for part, cf in poses do
+                    item.parts[part] = { CFrame = cf }
+                end
+                battle.actor(item, root, t)
+                tick(t)
+            end
+            battle.clear(item)
+            item.cast = nil
+            item.mode = "idle"
+            for i = 1, 10 do
+                tick(m.length + i * 0.05)
+            end
+            assert(cam.FieldOfView == 70, id)
+        end
+        for i, id in { "Knives", "Splash", "Blade", "Web" } do
+            battle.event("shot", i, id, V(0, 3, 0), V(0, 0, -90), 1)
+        end
+        battle.event("web", char, root.Position)
+        for _, id in { "StarStop", "WorldStop", "Erase" } do
+            battle.event("time", char, id, 0, 5)
+            attr.FrozenAt = 1
+            attr.Bound = true
+            attr.Erased = id == "Erase"
+            tick(0.5)
+            table.clear(attr)
+            battle.event("resume", char, id, 1)
+            tick(1)
+        end
+        for i = 1, 4 do
+            battle.event("endShot", i, V(1, 2, 3))
+        end
+        battle.event("clearWeb", char)
+        battle.event("block", char, true)
+        battle.event("wind", char)
+        battle.event("evade", char, root.Position)
+        for i = 1, 10 do
+            tick(1 + i * 0.05)
+        end
+        assert(cam.FieldOfView == 70)
+        print("25 skill effects, emblems, camera release and projectiles verified", lite)
+    end
+end
+
 -- A long hold does not silently expire. Release or loss of focus yields one finisher.
 for _, disconnect in { true, false } do
     local state = ready()

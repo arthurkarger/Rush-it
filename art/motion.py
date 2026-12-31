@@ -79,6 +79,43 @@ clips={
 'Rush':[(0,flurry),(2,mid),(5,mirror(flurry)),(7,mid),(10,flurry)],
 'Finish':[(0,mid),(8,wind),(13,drive),(16,drive),(23,guard),(37,idle)]
 }
+# Short normalized attacks. Runtime aligns their apex to the server's damage cue.
+def strike(body,R,L,reach=(0,0),y=0,r=(-21,3,10),l=(6,0,-9)):
+    return pose(y,body,(-body[0]*.8,-body[1]*.78,-body[2]*.8),R,L,r,l,reach)
+def action(name,rest,anticipate,contact,settle=None):
+    clips[name]=[(0,rest),(6,anticipate),(10,contact),(12,settle or contact),(20,rest)]
+diving=strike((-27,32,13),(96,3,-16),(8,-2,-25),(.53,0),-.26,(-37,2,6),(22,7,-13))
+lift=strike((8,-26,-9),(171,-16,18),(56,0,-11),(-.17,.12),.34)
+action('Crusher',silver,lift,diving,drive)
+action('Finger',silver,hook,strike((-8,11,3),(98,-3,-12),(48,6,12),(.38,.08)))
+action('Beatdown',silver,coil,cross,guard)
+action('StarStop',silver,prayer,strike((9,-21,7),(149,-4,56),(56,3,-71),(.1,0),.35))
+action('WorldStop',brass,mirror(guard),strike((14,15,-2),(163,7,24),(160,-21,-26),(.14,.14),.48))
+action('Knives',brass,mirror(hook),strike((-9,-25,-4),(41,-8,22),(106,2,8),(0,.45)))
+action('Roller',brass,seated,strike((8,0,0),(168,7,17),(168,-7,-17),(.17,.17),.28))
+action('Splash',prayer,meditate,strike((-13,0,2),(104,4,-21),(104,-3,21),(.36,.36)))
+action('Bind',prayer,unfold,strike((-5,-25,7),(69,-22,-21),(97,5,13),(.2,.45)))
+action('Grapple',prayer,wind,strike((-24,15,2),(97,6,-9),(-27,5,-27),(.33,0),.15,(-50,0,6),(-39,0,-17)))
+action('Web',prayer,seated,strike((4,-9,2),(120,3,65),(123,4,-66),(.1,.1),.58,(-12,4,22),(18,-2,-22)))
+action('Pierce',fence,salute,lunge)
+action('Blade',fence,parry,strike((-12,6,1),(103,-8,-10),(8,17,-38),(.44,0)))
+action('Armor',fence,prayer,strike((13,13,-5),(69,1,67),(38,-10,-58),(.12,.05),.2))
+action('Impale',crimsonRest,crimsonWind,strike((-19,31,6),(108,3,-13),(1,-6,-29),(.55,0),.07))
+action('Chop',crimsonRest,lift,strike((-21,-21,-13),(73,9,-27),(66,12,-11),(.48,.11),-.09))
+action('Epitaph',crimsonRest,crimsonCross,strike((-7,12,2),(123,5,-39),(37,-5,-12),(.07,0)))
+action('Erase',crimsonRest,crimsonCross,strike((9,-28,8),(144,6,41),(-8,2,-63),(.21,0),.32))
+boot=strike((18,-14,12),(73,0,12),(22,3,-41),(.03,0),.34,(94,-5,4),(-38,0,-14))
+clips['Kick']=[(0,boot),(3,mid),(6,mirror(boot)),(9,mirror(mid)),(12,boot)]
+cut=strike((-15,27,9),(114,-5,-21),(-16,-7,-39),(.48,0))
+riposte=strike((-6,-19,-8),(82,-8,46),(23,4,-27),(.29,0))
+clips['Slash']=[(0,cut),(3,lunge),(6,riposte),(9,parry),(12,cut)]
+for name,blow,retract in [
+    ('Ora',flurry,mid),('Muda',strike((-10,23,12),(109,-7,-16),(-8,0,-17),(.5,-.21)),guard),
+    ('Vine',strike((-8,10,4),(96,-2,-8),(51,2,19),(.5,.09)),prayer),
+    ('Crimson',strike((-23,19,7),(118,9,-19),(28,4,-27),(.39,.04)),crimsonWind)]:
+    clips[name]=[(0,blow),(2,retract),(5,mirror(blow)),(7,mirror(retract)),(10,blow)]
+clips['Sword']=clips['Flurry']
+clips['Block']=[(0,prayer),(5,crimsonCross),(10,prayer)]
 out=['-- Baked from Blender R6 controls by art/motion.py. Angles in degrees.','return {']
 for name,keys in clips.items():
     for b in bones:b.animation_data_clear()

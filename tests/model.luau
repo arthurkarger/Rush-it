@@ -10,10 +10,25 @@ local spawn = world:FindFirstChild("Origin")
 assert(spawn.ClassName == "SpawnLocation" and spawn.Transparency == 1)
 local storage = place:GetService("ReplicatedStorage")
 assert(storage.Combat.ClassName == "RemoteEvent" and storage.Stands.Flow.ClassName == "ModuleScript")
+assert(
+    storage.Stands.Moves.ClassName == "ModuleScript"
+        and place:GetService("ServerScriptService").Stands.Arena.ClassName == "ModuleScript"
+)
 local app = place:GetService("StarterPlayer").StarterPlayerScripts.Stands
 assert(not app.Controller.Disabled and not place:GetService("ServerScriptService").Stands.Stand.Disabled)
 for _, name in
-    { "Sculpt", "Reliefs", "Awakening", "Clips", "Display", "Effects", "Hotbar", "Emblems", "Motion" }
+    {
+        "Sculpt",
+        "Reliefs",
+        "Awakening",
+        "Clips",
+        "Display",
+        "Effects",
+        "Hotbar",
+        "Emblems",
+        "Motion",
+        "Battle",
+    }
 do
     assert(app:FindFirstChild(name).ClassName == "ModuleScript")
 end

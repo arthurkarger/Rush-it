@@ -1,5 +1,6 @@
 -- Original two-tone insignia. Scan lines keep the silhouettes crisp at small sizes
 -- on mobile without network requests or writable image permissions.
+-- stylua: ignore
 local art={
     {
         {"5D28B4",5,62,18,45,9,47,22,26,19,16,36,25,51,4,61,17,77,12,74,32,92,41,83,49,96,70,51,89,8,73},
@@ -38,71 +39,342 @@ local art={
         {"FFFFFF",23,12,25,19,33,21,25,23,23,30,21,23,14,21,21,19},
     }
 }
-local function render(parent,index)
-    local frame=Instance.new("Frame")
-    frame.Name="Emblem"
-    frame.BackgroundTransparency=1
-    frame.Size=UDim2.fromOffset(82,68)
-    frame.Position=UDim2.fromOffset(6,3)
-    local paths=art[index]
-    local colors={}
-    for _,row in paths do colors[row]=Color3.fromHex(row[1]) end
+-- Rasterize purpose-built silhouettes in the original pixel grid. Six inks:
+-- shadow, metal, ability color, specular, hot core and a dark cutout.
+local function symbol(id, accent)
+    local list = {}
+    local function add(c, ...)
+        table.insert(list, { c, ... })
+    end
+    local paper, light, dark, metal = "FFFDF4", "CDEFFF", "1B122F", "74729B"
+    local function orb(c, x, y, r)
+        local shape = { c }
+        for i = 1, 12 do
+            table.insert(shape, x + math.cos(i * math.pi / 6) * r)
+            table.insert(shape, y + math.sin(i * math.pi / 6) * r)
+        end
+        table.insert(list, shape)
+    end
+    local function flash(x, y, r, c)
+        add(c, x - r, y, x - 3, y - 4, x, y - r, x + 3, y - 4, x + r, y, x + 4, y + 3, x, y + r, x - 3, y + 4)
+    end
+    local function sword(x, y, z)
+        add(light, x, y - 5, x + z - 12, y - z, x + z, y - z - 3, x + z - 4, y - z + 10, x + 4, y + 3)
+        add(metal, x + 2, y, x + z, y - z - 3, x + z - 4, y - z + 10, x + 4, y + 3)
+        add(accent, x - 10, y - 7, x - 5, y - 11, x + 11, y + 6, x + 6, y + 12)
+        add(paper, x - 13, y + 10, x, y - 3, x + 4, y + 3, x - 9, y + 16)
+    end
+    local function emerald(x, y, r)
+        add(accent, x, y - r, x + r * 0.68, y - 2, x, y + r, x - r * 0.68, y - 2)
+        add("B8FFDB", x, y - r, x - 3, y, x - r * 0.68, y - 2)
+        add("087562", x + r * 0.68, y - 2, x, y + r, x - 3, y)
+        add(paper, x, y - r, x + 4, y, x - 3, y)
+    end
+    local function fist(x, y, c)
+        add(
+            c,
+            x - 23,
+            y - 15,
+            x - 13,
+            y - 21,
+            x + 17,
+            y - 21,
+            x + 25,
+            y - 12,
+            x + 22,
+            y + 8,
+            x + 10,
+            y + 23,
+            x - 12,
+            y + 21,
+            x - 24,
+            y + 5
+        )
+        for i = -2, 1 do
+            local l = x + 10 * i
+            add(light, l, y - 14, l + 4, y - 18, l + 9, y - 16, l + 9, y - 2, l, y - 3)
+        end
+        add(dark, x - 15, y, x + 12, y, x + 17, y + 10, x + 5, y + 5, x - 9, y + 10)
+        add(paper, x - 21, y, x - 9, y + 3, x, y + 11, x - 10, y + 15, x - 21, y + 6)
+    end
+    add(
+        accent,
+        7,
+        75,
+        35,
+        41,
+        19,
+        44,
+        55,
+        12,
+        50,
+        28,
+        89,
+        7,
+        73,
+        38,
+        97,
+        33,
+        71,
+        72,
+        79,
+        89,
+        39,
+        79,
+        20,
+        95,
+        25,
+        74
+    )
+    orb(dark, 53, 53, 36)
+    if id == "Guard" then
+        add(accent, 51, 11, 82, 25, 78, 63, 51, 91, 24, 63, 20, 25)
+        add(paper, 51, 18, 73, 31, 70, 58, 51, 79)
+    elseif id == "StarStop" or id == "WorldStop" then
+        orb(accent, 53, 51, 37)
+        orb(dark, 53, 51, 31)
+        for i = 1, 12 do
+            orb(light, 53 + 26 * math.sin(i * math.pi / 6), 51 + 26 * math.cos(i * math.pi / 6), 2.1)
+        end
+        add(paper, 49, 26, 56, 26, 56, 49, 73, 56, 69, 63, 49, 54)
+        flash(id == "StarStop" and 26 or 79, 29, 19, accent)
+        if id == "WorldStop" then
+            add("CEFE59", 45, 72, 49, 65, 54, 68, 60, 65, 64, 72, 54, 82)
+        end
+    elseif id == "Roller" then
+        add(accent, 16, 47, 34, 47, 36, 17, 84, 17, 84, 66, 16, 66)
+        add(dark, 41, 24, 77, 24, 77, 43, 41, 43)
+        for _, x in { 30, 72 } do
+            orb(metal, x, 68, 17)
+            orb(dark, x, 68, 12)
+            orb(accent, x, 68, 7)
+        end
+        add(paper, 13, 48, 85, 48, 85, 54, 13, 54)
+    elseif id == "Web" or id == "Splash" then
+        if id == "Web" then
+            for i = 1, 4 do
+                add(accent, 5, 15 * i, 85, 88, 90, 86, 7, 15 * i - 4)
+                add(accent, 12, 82, 16 * i + 22, 14, 16 * i + 19, 11, 9, 78)
+            end
+        else
+            emerald(24, 65, 19)
+            emerald(79, 38, 20)
+        end
+        emerald(51, 49, 33)
+    elseif id == "Bind" or id == "Grapple" then
+        for i = 1, 3 do
+            local x = i * 14
+            add(
+                i == 2 and light or accent,
+                x,
+                89,
+                x + 25,
+                65,
+                x + 1,
+                39,
+                x + 21,
+                12,
+                x + 40,
+                19,
+                x + 24,
+                21,
+                x + 10,
+                38,
+                x + 34,
+                62,
+                x + 30,
+                74
+            )
+        end
+        if id == "Bind" then
+            add(paper, 15, 54, 79, 43, 81, 51, 19, 63)
+        else
+            flash(74, 18, 19, paper)
+        end
+    elseif id == "Armor" then
+        add(metal, 18, 24, 37, 18, 51, 32, 69, 18, 86, 25, 68, 82, 35, 82)
+        add(light, 19, 26, 38, 21, 48, 36, 42, 58, 24, 46)
+        add(paper, 82, 26, 64, 22, 54, 35, 59, 58, 78, 46)
+        add(accent, 64, 5, 43, 50, 55, 49, 34, 97, 68, 38, 54, 39)
+    elseif id == "Epitaph" or id == "Erase" then
+        add(paper, 10, 50, 32, 32, 56, 29, 81, 39, 94, 52, 70, 66, 43, 71, 22, 64)
+        orb(dark, 52, 50, 19)
+        orb("ABFF64", 52, 50, 14)
+        orb(dark, 52, 50, 7)
+        orb(paper, 57, 44, 4)
+        if id == "Erase" then
+            for i = 1, 3 do
+                local y = 13 + 20 * i
+                add(accent, 6, y + 11, 91, y - 6, 93, y, 13, y + 15)
+            end
+        end
+    elseif id == "Kick" then
+        add(accent, 8, 78, 37, 17, 56, 15, 67, 37, 56, 45, 49, 66, 88, 48, 95, 61, 54, 90)
+        add(paper, 32, 71, 42, 51, 55, 57, 79, 47, 82, 53, 52, 74)
+        flash(83, 35, 18, light)
+    elseif id == "Finger" then
+        fist(35, 67, accent)
+        for j = 0, 1 do
+            add(
+                light,
+                34 + j * 11,
+                53 + j * 7,
+                74 + j * 11,
+                9 + j * 7,
+                82 + j * 11,
+                16 + j * 7,
+                44 + j * 11,
+                60 + j * 7
+            )
+        end
+    elseif id == "Knives" then
+        for i = -1, 1 do
+            local x = 50 + i * 24
+            local y = 67 + math.abs(i) * 11
+            add(
+                light,
+                x - 7,
+                y - 12,
+                x + i * 9 - 6,
+                y - 46,
+                x + i * 14,
+                y - 58,
+                x + i * 9 + 6,
+                y - 46,
+                x + 7,
+                y - 12
+            )
+            add(metal, x, y - 12, x + i * 14, y - 58, x + i * 9 + 6, y - 46, x + 7, y - 12)
+            add(accent, x - 10, y - 14, x + 10, y - 14, x + 10, y - 8, x - 10, y - 8)
+            add(paper, x - 3, y - 7, x + 3, y - 7, x + 3, y + 10, x - 3, y + 10)
+        end
+    elseif id == "Sword" then
+        sword(22, 54, 34)
+        sword(47, 75, 36)
+        sword(36, 65, 55)
+    elseif id == "Blade" or id == "Pierce" or id == "Slash" then
+        if id == "Slash" then
+            for i = 0, 2 do
+                local x = 9 + i * 16
+                add(i == 1 and paper or light, x, 89, x + 11, 46, x + 46, 9, x + 21, 51)
+            end
+        else
+            sword(32, 72, 55)
+        end
+        if id == "Blade" then
+            add(accent, 6, 75, 44, 58, 38, 69, 12, 83)
+        elseif id == "Pierce" then
+            flash(78, 22, 17, paper)
+        end
+    elseif id == "Chop" or id == "Impale" then
+        add(light, 12, 77, 40, 36, 91, 19, 74, 47, 54, 71, 30, 88)
+        for i = 1, 3 do
+            add(metal, 28, 72 - i * 7, 89 - i * 3, 22, 35, 75 - i * 7)
+        end
+        if id == "Impale" then
+            flash(76, 32, 25, accent)
+        else
+            add(accent, 9, 94, 84, 13, 93, 11, 30, 86)
+        end
+    else
+        if id == "Beatdown" then
+            fist(31, 32, metal)
+            fist(73, 42, accent)
+            fist(48, 68, accent)
+        elseif id == "Crusher" then
+            fist(52, 37, accent)
+            flash(51, 77, 23, paper)
+        else
+            for i = 1, 3 do
+                add(accent, 7, 28 + i * 17, 73, 23 + i * 14, 24, 32 + i * 18)
+            end
+            fist(59, 49, accent)
+            if id == "Vine" then
+                emerald(27, 68, 15)
+            elseif id == "Muda" then
+                flash(76, 22, 18, paper)
+            elseif id == "Crimson" then
+                add(paper, 26, 34, 71, 82, 78, 77, 32, 28)
+            end
+        end
+    end
+    return list
+end
+local function render(parent, index, tint)
+    local frame = Instance.new("Frame")
+    frame.Name = "Emblem"
+    frame.BackgroundTransparency = 1
+    frame.Size = UDim2.fromOffset(82, 68)
+    frame.Position = UDim2.fromOffset(6, 3)
+    local paths = art[index] or symbol(index, tint:ToHex())
+    local colors = {}
+    for _, row in paths do
+        colors[row] = Color3.fromHex(row[1])
+    end
     local function raster(y)
-        local pixels=table.create(82)
-        for _,row in paths do
-            local xList={}
-            for i=2,#row,2 do
-                local j=i+2>#row and 2 or i+2
-                local ay,by=row[i+1],row[j+1]
-                if (ay<=y)~=(by<=y) then
-                    table.insert(xList,math.round((row[i]+(y-ay)/(by-ay)*(row[j]-row[i]))*.82))
+        local pixels = table.create(82)
+        for _, row in paths do
+            local xList = {}
+            for i = 2, #row, 2 do
+                local j = i + 2 > #row and 2 or i + 2
+                local ay, by = row[i + 1], row[j + 1]
+                if (ay <= y) ~= (by <= y) then
+                    table.insert(
+                        xList,
+                        math.round((row[i] + (y - ay) / (by - ay) * (row[j] - row[i])) * 0.82)
+                    )
                 end
             end
             table.sort(xList)
-            for i=1,#xList,2 do
-                for x=xList[i]+1,xList[i+1] do pixels[x]=colors[row] end
+            for i = 1, #xList, 2 do
+                for x = xList[i] + 1, xList[i + 1] do
+                    pixels[x] = colors[row]
+                end
             end
         end
         return pixels
     end
-    for y=0,67 do
-        local pixels=raster((y+.5)*100/68)
-        local x=1
-        while x<=82 do
+    for y = 0, 67 do
+        local pixels = raster((y + 0.5) * 100 / 68)
+        local x = 1
+        while x <= 82 do
             if not pixels[x] then
-                x+=1
+                x += 1
                 continue
             end
-            local first=x
-            local changes={x}
+            local first = x
+            local changes = { x }
             repeat
-                x+=1
-                if pixels[x] and pixels[x]~=pixels[x-1] then
-                    if #changes==9 then break end
-                    table.insert(changes,x)
+                x += 1
+                if pixels[x] and pixels[x] ~= pixels[x - 1] then
+                    if #changes == 9 then
+                        break
+                    end
+                    table.insert(changes, x)
                 end
             until not pixels[x]
-            local row=Instance.new("Frame")
-            row.BorderSizePixel=0
-            row.Size=UDim2.fromOffset(x-first,1)
-            row.Position=UDim2.fromOffset(first-1,y)
-            row.BackgroundColor3=pixels[first]
-            if #changes>1 then
-                row.BackgroundColor3=Color3.new(1,1,1)
-                local keys={ColorSequenceKeypoint.new(0,pixels[first])}
-                for k=2,#changes do
-                    local at=(changes[k]-first)/(x-first)
-                    table.insert(keys,ColorSequenceKeypoint.new(at-.001,pixels[changes[k-1]]))
-                    table.insert(keys,ColorSequenceKeypoint.new(at,pixels[changes[k]]))
+            local row = Instance.new("Frame")
+            row.BorderSizePixel = 0
+            row.Size = UDim2.fromOffset(x - first, 1)
+            row.Position = UDim2.fromOffset(first - 1, y)
+            row.BackgroundColor3 = pixels[first]
+            if #changes > 1 then
+                row.BackgroundColor3 = Color3.new(1, 1, 1)
+                local keys = { ColorSequenceKeypoint.new(0, pixels[first]) }
+                for k = 2, #changes do
+                    local at = (changes[k] - first) / (x - first)
+                    table.insert(keys, ColorSequenceKeypoint.new(at - 0.001, pixels[changes[k - 1]]))
+                    table.insert(keys, ColorSequenceKeypoint.new(at, pixels[changes[k]]))
                 end
-                table.insert(keys,ColorSequenceKeypoint.new(1,pixels[x-1]))
-                local g=Instance.new("UIGradient")
-                g.Color=ColorSequence.new(keys)
-                g.Parent=row
+                table.insert(keys, ColorSequenceKeypoint.new(1, pixels[x - 1]))
+                local g = Instance.new("UIGradient")
+                g.Color = ColorSequence.new(keys)
+                g.Parent = row
             end
-            row.Parent=frame
+            row.Parent = frame
         end
     end
-    frame.Parent=parent
+    frame.Parent = parent
+    return frame
 end
 return render

@@ -83,7 +83,8 @@ end
 Run.PreSimulation:Connect(function()
     local now = workspace:GetServerTimeNow()
     for char, r in cast do
-        local t = r.mode == "carry" and 0 or math.max(0, now - r.stamp)
+        local t = r.mode == "carry" and 0
+            or math.max(0, ((char.GetAttribute and char:GetAttribute("FrozenAt")) or now) - r.stamp)
         local look = smooth(t / 0.46)
         local raise = smooth((t - 0.5) / 0.52)
         local relax = smooth((t - 1.42) / 0.55)
@@ -154,7 +155,8 @@ function Ritual.draw(now)
             Ritual.stop(char)
             continue
         end
-        local t = r.mode == "carry" and 0 or math.max(0, now - r.stamp)
+        local t = r.mode == "carry" and 0
+            or math.max(0, ((char.GetAttribute and char:GetAttribute("FrozenAt")) or now) - r.stamp)
         if r.arrow then
             if t > 1.31 then
                 r.arrow.model:Destroy()

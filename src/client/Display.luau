@@ -15,21 +15,22 @@ template.HumanoidRootPart:WaitForChild("RootJoint")
 for _, name in { "Left Shoulder", "Right Shoulder", "Left Hip", "Right Hip", "Neck" } do
     template.Torso:WaitForChild(name)
 end
-function Display.new(char, kind)
+function Display.new(char, kind, light)
     if not table.find(Flow.roster, kind) then
         return nil
     end
     local model = template:Clone()
     model.Name = kind
-    local s = { char = char, model = model, parts = {}, kind = kind, seq = -1, mode = "off" }
+    local s = { light = light, char = char, model = model, parts = {}, kind = kind, seq = -1, mode = "off" }
     Sculpt.attach(s)
     FX.bind(s)
     return s
 end
-function Display.change(s, mode, stamp, combo, seq)
+function Display.change(s, mode, stamp, combo, seq, cast, move)
     if seq <= s.seq then
         return
     end
+    s.cast, s.move = cast, move
     s.entry, s.blend = s.travel, s.pose
     s.mode, s.start, s.combo, s.seq = mode, stamp, combo, seq
     s.contact = 0
@@ -41,6 +42,9 @@ function Display.draw(s, root, now, dt)
         return 0
     end
     local poses, visibility = Motion.solve(s, t, now, root.CFrame, dt)
+    if s.erased then
+        visibility *= 0.27
+    end
     Sculpt.paint(s, poses, visibility, now)
     if not s.model.Parent then
         s.model.Parent = workspace

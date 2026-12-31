@@ -3,156 +3,237 @@ local Run = game:GetService("RunService")
 local Storage = game:GetService("ReplicatedStorage")
 local Starter = game:GetService("StarterPlayer")
 local Flow = require(Storage.Stands.Flow)
+local Arena = require(script.Parent.Arena)
 local remote = Storage.Combat
 local relic = workspace.StandArrow
 local rng = Random.new()
-local states = {}
 local requests = {}
-local legal =
-    { use = true, toggle = true, punch = true, press = true, held = true, release = true, sync = true }
-local function rootOf(char)
-    local h = char and char:FindFirstChildOfClass("Humanoid")
-    if h and h.Health > 0 then
-        return char:FindFirstChild("HumanoidRootPart")
+local legal = {
+    use = true,
+    toggle = true,
+    punch = true,
+    press = true,
+    held = true,
+    release = true,
+    sync = true,
+    R = true,
+    T = true,
+    Y = true,
+    G = true,
+    block = true,
+    blocking = true,
+    unblock = true,
+}
+local io = {}
+function io.now()
+    return workspace:GetServerTimeNow()
+end
+function io.send(s, recipient)
+    if recipient then
+        remote:FireClient(recipient, "state", s.char, s.mode, s.start, s.combo, s.seq, s.kind, s.cast)
+    else
+        remote:FireAllClients("state", s.char, s.mode, s.start, s.combo, s.seq, s.kind, s.cast)
+    end
+end
+function io.fx(...)
+    remote:FireAllClients("fx", ...)
+end
+function io.cool(a, key, stamp)
+    remote:FireClient(a.user, "cd", a.char, key, stamp)
+end
+function io.hit(a, b, heavy)
+    remote:FireAllClients("hit", a.char, b.root.Position, heavy, a.kind)
+end
+local surface = RaycastParams.new()
+surface.FilterType = Enum.RaycastFilterType.Include
+surface.FilterDescendantsInstances = { workspace.Baseplate }
+function io.wall(pos, delta)
+    return workspace:Raycast(pos, delta, surface)
+end
+function io.server(a, enable)
+    if a.root.Parent and a.root:CanSetNetworkOwnership() then
+        if enable or not a.user then
+            a.root:SetNetworkOwner(nil)
+        else
+            a.root:SetNetworkOwnershipAuto()
+        end
+    end
+end
+function io.push(a, force)
+    a.root.AssemblyLinearVelocity = force
+end
+function io.ragdoll(a, on)
+    if on then
+        local record = { joints = {}, items = {}, platform = a.h.PlatformStand }
+        a.rig = record
+        a.h.PlatformStand = true
+        io.server(a, true)
+        for _, j in a.char:GetDescendants() do
+            if
+                not j:IsA("Motor6D")
+                or not j.Part0
+                or not j.Part1
+                or j.Part0.Name ~= "Torso"
+                or j.Name == "Neck"
+            then
+                continue
+            end
+            local x, y = Instance.new("Attachment"), Instance.new("Attachment")
+            x.CFrame, y.CFrame = j.C0, j.C1
+            x.Parent, y.Parent = j.Part0, j.Part1
+            local socket = Instance.new("BallSocketConstraint")
+            socket.Attachment0, socket.Attachment1 = x, y
+            socket.LimitsEnabled = true
+            socket.UpperAngle = 65
+            socket.TwistLimitsEnabled = true
+            socket.TwistLowerAngle, socket.TwistUpperAngle = -42, 42
+            socket.Parent = j.Part0
+            local pair = Instance.new("NoCollisionConstraint")
+            pair.Part0, pair.Part1 = j.Part0, j.Part1
+            pair.Parent = j.Part0
+            for _, v in { x, y, socket, pair } do
+                table.insert(record.items, v)
+            end
+            record.joints[j] = { j.Enabled, j.Part1.CanCollide }
+            j.Part1.CanCollide = true
+            j.Enabled = false
+        end
+    elseif a.rig then
+        for _, item in a.rig.items do
+            item:Destroy()
+        end
+        for j, was in a.rig.joints do
+            if j.Parent and j.Part1 then
+                j.Enabled = was[1]
+                j.Part1.CanCollide = was[2]
+            end
+        end
+        a.h.PlatformStand = a.rig.platform
+        if a.h.Health > 0 then
+            a.h:ChangeState(Enum.HumanoidStateType.GettingUp)
+            io.server(a, false)
+        end
+        a.rig = nil
+    end
+end
+local arena = Arena.new(io)
+local function actor(player)
+    if player.Character then
+        return arena:add(player.Character, player)
     end
     return nil
 end
-local function strike(char, amount, heavy, kind)
-    local root = rootOf(char)
-    if not root then
-        return
-    end
-    local params = OverlapParams.new()
-    params.FilterType = Enum.RaycastFilterType.Exclude
-    params.FilterDescendantsInstances = { char }
-    local reach = heavy and 7.35 or 6.65
-    local cf = root.CFrame
-    local hitbox = cf * CFrame.new(0, 0.32, -reach * 0.5)
-    local seen = {}
-    for _, p in workspace:GetPartBoundsInBox(hitbox, Vector3.new(4.7, 5.1, reach), params) do
-        local enemy = p:FindFirstAncestorOfClass("Model")
-        if not enemy or seen[enemy] or not Players:GetPlayerFromCharacter(enemy) then
-            continue
-        end
-        seen[enemy] = true
-        local rival = rootOf(enemy)
-        if not rival then
-            continue
-        end
-        local v = cf:PointToObjectSpace(rival.Position)
-        if v.Z >= 0 or v.Z < -reach - 0.85 or math.abs(v.X) > 2.95 or math.abs(v.Y) > 3.35 then
-            continue
-        end
-        local h = enemy:FindFirstChildOfClass("Humanoid")
-        local old = h.Health
-        h:TakeDamage(amount)
-        if h.Health < old then
-            remote:FireAllClients("hit", char, rival.Position, heavy, kind)
-        end
-    end
-end
-local function send(char, s, recipient)
-    if recipient then
-        remote:FireClient(recipient, "state", char, s.mode, s.start, s.combo, s.seq, s.kind)
-    else
-        remote:FireAllClients("state", char, s.mode, s.start, s.combo, s.seq, s.kind)
-    end
-end
--- Each character has one pickup. Collecting it does not remove another player's copy.
-local function stateFor(player)
-    local s = states[player]
-    if not s or s.char ~= player.Character then
-        s = Flow.new()
-        s.char = player.Character
-        states[player] = s
-    end
-    return s
-end
 relic.Pickup.Triggered:Connect(function(player)
-    local root = rootOf(player.Character)
-    if not root or (root.Position - relic.Position).Magnitude > relic.Pickup.MaxActivationDistance + 1 then
+    local a = actor(player)
+    if
+        not a
+        or a.frozen
+        or a.h.Health <= 0
+        or (a.root.Position - relic.Position).Magnitude > relic.Pickup.MaxActivationDistance + 1
+    then
         return
     end
-    local s = stateFor(player)
-    if Flow.take(s, workspace:GetServerTimeNow()) then
-        send(s.char, s)
+    if Flow.take(a, io.now()) then
+        io.send(a)
     end
 end)
-local function unlock(s)
-    if s.lock then
-        if s.lock.Parent then
-            s.lock.Anchored = s.anchored
-        end
-        s.lock = nil
-    end
-end
-local function update(player, s, t, command)
-    local prior = s.seq
-    Flow.advance(s, t, function(amount, heavy)
-        strike(player.Character, amount, heavy, s.kind)
-    end)
-    if s.mode ~= "awakening" then
-        unlock(s)
-    end
-    if command == "use" then
-        local root = rootOf(s.char)
-        if root and Flow.use(s, t, rng) then
-            s.lock, s.anchored = root, root.Anchored
-            root.Anchored = true
-        end
-    elseif command then
-        Flow.input(s, command, t)
-    end
-    if prior ~= s.seq then
-        send(s.char, s)
-    end
-end
-remote.OnServerEvent:Connect(function(player, command)
-    if type(command) ~= "string" or not legal[command] then
+remote.OnServerEvent:Connect(function(player, cmd, point)
+    if type(cmd) ~= "string" or not legal[cmd] then
         return
     end
-    local t = workspace:GetServerTimeNow()
-    local gate = requests[player] or { at = 0, budget = 14, sync = 0 }
+    local t = io.now()
+    local gate = requests[player] or { at = t, budget = 16, sync = -5 }
     requests[player] = gate
-    gate.budget = math.min(14, gate.budget + (t - gate.at) * 14)
+    gate.budget = math.min(16, gate.budget + (t - gate.at) * 15)
     gate.at = t
-    if gate.budget < 1 and command ~= "release" then
+    if gate.budget < 1 and cmd ~= "release" and cmd ~= "unblock" then
         return
     end
     gate.budget = math.max(0, gate.budget - 1)
-    if command == "sync" then
+    if cmd == "sync" then
         if t - gate.sync < 2 then
             return
         end
         gate.sync = t
-        for _, state in states do
-            if state.mode ~= "empty" then
-                send(state.char, state, player)
+        for _, s in arena.people do
+            if s.user and s.mode ~= "empty" then
+                io.send(s, player)
+            end
+            if s.user == player then
+                for key, stamp in s.cd do
+                    if stamp > t then
+                        io.cool(s, key, stamp)
+                    end
+                end
+            end
+            if s.web then
+                remote:FireClient(player, "fx", "web", s.char, s.web.center)
             end
         end
+        local time = arena.time
+        if time then
+            remote:FireClient(player, "fx", "time", time.owner.char, time.id, t, time.untilTime - t)
+        end
+        for _, p in arena.shots do
+            remote:FireClient(player, "fx", "shot", p.serial, p.id, p.pos, p.vel, p.left)
+        end
         return
     end
-    if not rootOf(player.Character) then
+    local s = actor(player)
+    if not s or s.h.Health <= 0 then
         return
     end
-    local s = stateFor(player)
-    update(player, s, t, command)
+    if cmd == "use" then
+        if not s.frozen and Flow.use(s, t, rng) then
+            arena:motion(s)
+            io.send(s)
+        end
+    else
+        arena:command(s, cmd, t, point)
+    end
 end)
 Run.Heartbeat:Connect(function()
-    local t = workspace:GetServerTimeNow()
-    for player, s in states do
-        if player.Character ~= s.char or not rootOf(s.char) then
-            unlock(s)
-            states[player] = nil
-        elseif s.mode ~= "off" and s.mode ~= "idle" and s.mode ~= "carry" and s.mode ~= "empty" then
-            update(player, s, t)
-        end
+    for _, player in Players:GetPlayers() do
+        actor(player)
     end
+    arena:step(io.now())
 end)
 Players.PlayerRemoving:Connect(function(player)
-    states[player], requests[player] = nil, nil
+    arena:remove(arena.people[player.Character], io.now())
+    requests[player] = nil
 end)
-
+local function practice(rig, position, spar)
+    local bot = rig:Clone()
+    bot.Name = spar and "Treino • Contra-ataque" or "Treino"
+    local hum = bot.Humanoid
+    hum.MaxHealth = 250
+    hum.Health = 250
+    hum.BreakJointsOnDeath = false
+    hum.DisplayName = bot.Name
+    hum.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOn
+    bot:PivotTo(CFrame.new(position) * CFrame.Angles(0, math.pi, 0))
+    bot.Parent = workspace
+    local a = arena:add(bot, nil)
+    a.spar = spar
+    io.server(a, true)
+    task.spawn(function()
+        while bot.Parent and hum.Health > 0 do
+            task.wait(1)
+            if not a.frozen and not a.caught and not a.down and not a.bound and not a.stun then
+                if (a.root.Position - position).Magnitude > 6 then
+                    hum:MoveTo(position)
+                end
+                if hum.Health > 0 and hum.Health < hum.MaxHealth then
+                    hum.Health = math.min(hum.MaxHealth, hum.Health + 4)
+                end
+            end
+        end
+        arena:remove(a, io.now())
+        bot:Destroy()
+        task.wait(2)
+        practice(rig, position, spar)
+    end)
+end
 -- Build the stock block rig once through Roblox. No custom model or asset ID.
 Players.CharacterAutoLoads = false
 local function makeDummy()
@@ -176,6 +257,9 @@ local function distribute(rig)
     template.Parent = Starter
     rig.Name = "StandRig"
     rig.Parent = Storage
+    for i = -1, 1 do
+        practice(rig, Vector3.new(i * 13, 3.15, -19), i == 1)
+    end
 end
 local dummy
 for attempt = 1, 3 do

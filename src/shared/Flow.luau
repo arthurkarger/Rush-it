@@ -88,6 +88,9 @@ function Flow.advance(s, t, hit)
         if s.hits == 0 and age >= Flow.contact[s.combo] then
             s.hits = 1
             hit(Flow.damage[s.combo], s.combo == 4)
+            if s.mode ~= mode then
+                return
+            end
         end
         if age >= Flow.gap[s.combo] then
             if s.queued then
@@ -108,6 +111,9 @@ function Flow.advance(s, t, hit)
                 -- Never stack delayed damage if the server missed frames.
                 s.hits = due
                 hit(1.15, false)
+                if s.mode ~= mode then
+                    return
+                end
             end
             if s.hits > 0 and s.released then
                 switch(s, "finish", t)
@@ -117,6 +123,9 @@ function Flow.advance(s, t, hit)
         if age >= Flow.finishHit and s.hits == 0 then
             s.hits = 1
             hit(10, true)
+            if s.mode ~= mode then
+                return
+            end
         end
         if age >= Flow.finish then
             switch(s, "idle", t)

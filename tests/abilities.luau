@@ -1,0 +1,246 @@
+-- Exercise the production server and animation clocks without a running Roblox client.
+local r = require("@lune/roblox")
+local fs = require("@lune/fs")
+local lua = require("@lune/luau")
+local flow = require("../src/shared/Flow")
+local V, CF = r.Vector3.new, r.CFrame.new
+local env = table.clone(r)
+local shared = { Flow = flow }
+env.game = {
+    GetService = function()
+        return { Stands = shared }
+    end,
+}
+env.require = function(m)
+    return m
+end
+env.script = { Parent = { Clips = require("../src/client/Clips") } }
+local function load(path)
+    return lua.load(fs.readFile("src/" .. path .. ".luau"), { environment = env, debugName = path })()
+end
+local moves = load("shared/Moves")
+shared.Moves = moves
+local arena = load("server/Arena")
+local motion = load("client/Motion")
+local a, b, sim, clock, signals
+local function character(kind, z)
+    local char = {}
+    local h = { WalkSpeed = 16, AutoRotate = true, JumpPower = 50, JumpHeight = 7.2, Health = 500 }
+    function h:TakeDamage(v)
+        self.Health -= v
+    end
+    local root = setmetatable(
+        { CFrame = CF(0, 3, z), Parent = true, Anchored = false, AssemblyLinearVelocity = V(0, 0, 0) },
+        {
+            __index = function(t, k)
+                if k == "Position" then
+                    return t.CFrame.Position
+                end
+            end,
+        }
+    )
+    function char:GetAttribute(k)
+        return self[k]
+    end
+    function char:SetAttribute(k, v)
+        self[k] = v
+    end
+    function char:FindFirstChildOfClass()
+        return h
+    end
+    function char:FindFirstChild()
+        return root
+    end
+    local s = sim:add(char, { Character = char })
+    s.kind, s.mode = kind, "idle"
+    return s
+end
+local function setup(kind, z)
+    signals = {}
+    clock = 0
+    local function log(id)
+        signals[id] = (signals[id] or 0) + 1
+    end
+    sim = arena.new({
+        send = function()
+            log("state")
+        end,
+        hit = function()
+            log("hit")
+        end,
+        fx = log,
+        server = function(p, on)
+            p.owned = on
+        end,
+        push = function(p, v)
+            p.forceLog = v
+        end,
+        ragdoll = function(p, on)
+            p.ragdoll = on
+        end,
+        cool = function(p, key, stamp)
+            signals.cool = stamp
+        end,
+        now = function()
+            return clock
+        end,
+        wall = function(pos, delta)
+            if delta.Y < 0 and pos.Y + delta.Y <= 0 then
+                return { Position = pos + delta * (-pos.Y / delta.Y), Normal = V(0, 1, 0) }
+            end
+        end,
+    })
+    a = character(kind, 0)
+    b = character("The World", z or -5)
+    b.root.CFrame *= r.CFrame.Angles(0, math.pi, 0)
+end
+local function input(p, key, point)
+    sim:command(p, key, clock, point)
+end
+local function run(t)
+    while clock < t do
+        clock = math.min(clock + 1 / 60, t)
+        sim:step(clock)
+        for _, p in { a, b } do
+            if p.cast then
+                local item = { cast = p.cast, move = moves.byId[p.cast.id], kind = p.kind, mode = p.mode }
+                local pose = motion.solve(item, clock - p.start, clock, p.root.CFrame, 1 / 60)
+                for _, cf in pose do
+                    assert(cf.Position.Magnitude < 200 and cf.LookVector.Magnitude > 0.99)
+                end
+            end
+        end
+    end
+end
+local count = 0
+for _, kind in flow.roster do
+    for _, key in moves.keys do
+        local m = moves.sets[kind][key]
+        local id = m.id
+        setup(kind)
+        local cmd = if key == "E" then "press" else key
+        input(a, cmd)
+        assert(signals.cool == m.cd, id)
+        run(m.hit + 0.03)
+        if key == "E" then
+            input(a, "release")
+        end
+        if id == "Beatdown" then
+            assert(b.caught and a.victim and a.root.Anchored)
+        elseif id == "Bind" then
+            assert(b.root.Anchored and b.char.Bound)
+        elseif id == "Armor" then
+            assert(a.h.WalkSpeed > 16 and a.char.LightArmor)
+            sim:hurt(b, a, 10, clock, 0, 0, false)
+            assert(a.h.Health == 486.5)
+        elseif id == "Epitaph" then
+            assert(not sim:hurt(b, a, 12, clock, 0, 0.5, false) and a.h.Health == 500 and signals.evade)
+        elseif id == "Erase" then
+            assert(not b.root.Anchored and not a.root.Anchored)
+            assert(not sim:hurt(b, a, 15, clock, 0, 0, false))
+            assert(not sim:hurt(a, b, 15, clock, 0, 0, false))
+        elseif id == "Blade" then
+            assert(a.char.Disarmed)
+        elseif id == "StarStop" or id == "WorldStop" then
+            assert(b.root.Anchored and b.frozen and not a.root.Anchored)
+            assert(math.abs(sim.time.untilTime - m.hit - (id == "StarStop" and 4 or 6)) < 0.03)
+            assert(sim:hurt(a, b, 5, clock, 0, 0.1, false))
+        end
+        run(6.95)
+        assert(not a.root.Anchored and not b.root.Anchored and not b.ragdoll and not sim.time, id)
+        assert(a.mode == "idle", id)
+        input(a, cmd)
+        assert(a.mode == "idle" and signals.cool == m.cd, id .. " bypassed cooldown")
+        if id == "Grapple" then
+            assert(a.root.Position.Z < -40 and not a.owned)
+        elseif id == "Armor" then
+            run(15.6)
+            assert(a.h.WalkSpeed == 16 and not a.char.LightArmor)
+        elseif id ~= "Erase" and id ~= "Epitaph" then
+            assert(b.h.Health < 500, id .. " missed")
+        end
+        if id == "Blade" then
+            assert(not a.char.Disarmed)
+        end
+        assert(#sim.shots == 0)
+        count += 1
+        print("ok", m.title, math.round(500 - b.h.Health))
+    end
+end
+assert(count == 25)
+setup("Star Platinum", -13)
+input(a, "Y")
+run(0.4)
+assert(a.cast.miss and not a.victim and not b.root.Anchored)
+run(0.9)
+assert(a.mode == "idle")
+setup("Star Platinum")
+input(a, "Y")
+run(0.47)
+b.h.Health = 0
+run(0.52)
+assert(not a.root.Anchored and not a.victim)
+setup("Star Platinum")
+input(a, "Y")
+run(0.47)
+a.h.Health = 0
+run(0.52)
+assert(not b.root.Anchored and not b.caught)
+setup("Star Platinum")
+input(a, "G")
+input(b, "G")
+assert(not b.cd.G)
+run(0.9)
+assert(b.frozen)
+input(b, "R")
+assert(not b.cd.R)
+local extra = character("King Crimson", -12)
+assert(extra.frozen)
+a.h.Health = 0
+run(1)
+assert(not b.root.Anchored and not extra.root.Anchored and not sim.time)
+setup("The World", -36)
+input(a, "G")
+run(0.86)
+run(1.31)
+input(a, "T")
+run(2.05)
+assert(#sim.shots == 5 and b.h.Health == 500)
+local pos = sim.shots[1].pos
+run(5.8)
+assert(sim.shots[1].pos == pos)
+run(7.95)
+assert(#sim.shots == 0 and b.h.Health < 500)
+setup("Star Platinum")
+input(a, "G")
+run(1.15)
+input(a, "R")
+run(1.72)
+assert(b.frozen and b.pendingFall and not b.ragdoll and not b.forceLog)
+run(4.8)
+assert(b.ragdoll and not b.frozen and not b.root.Anchored and b.forceLog.Magnitude > 50)
+run(5.8)
+assert(not b.ragdoll and b.h.WalkSpeed == 16)
+setup("King Crimson")
+input(b, "block")
+input(a, "punch")
+run(0.17)
+assert(signals.block and a.stun and b.h.Health == 500)
+input(b, "unblock")
+run(1.04)
+input(b, "block")
+run(1.42)
+input(a, "punch")
+run(1.65)
+assert(not a.stun and b.h.Health == 500)
+setup("Star Platinum")
+input(a, "G")
+sim:hurt(b, a, 4, 0, 0, 0.3, false)
+assert(not sim.pending)
+run(1)
+input(b, "G")
+run(2)
+assert(a.frozen)
+sim:remove(b, clock)
+assert(not a.frozen and not a.root.Anchored)
+print("25 skills, interruption, temporal exclusion, projectiles and guard verified")

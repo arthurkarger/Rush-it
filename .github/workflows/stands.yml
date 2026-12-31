@@ -52,6 +52,7 @@ jobs:
           lune run tests/simulation
           lune run tests/server
           lune run tests/inputs
+          lune run tests/abilities
           lune run tests/model Stands.rbxlx
       - name: Validate place and destination
         id: target

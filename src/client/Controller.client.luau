@@ -6,12 +6,15 @@ Storage:WaitForChild("Stands"):WaitForChild("Flow")
 local Ritual = require(script.Parent.Awakening)
 local Display = require(script.Parent.Display)
 local FX = require(script.Parent.Effects)
+local Moves = require(Storage.Stands:WaitForChild("Moves"))
 local Hotbar = require(script.Parent.Hotbar)
+local Battle = require(script.Parent.Battle)
+local UIS = game:GetService("UserInputService")
 local me = Players.LocalPlayer
 local live = {}
 local magnitude = 0
 local mode = "empty"
-local hud = Hotbar.new(function(command)
+local hud, updateBar, cooldowns = Hotbar.new(function(command)
     if mode == "carry" then
         if command == "toggle" or command == "punch" then
             remote:FireServer("use")
@@ -24,7 +27,22 @@ local hud = Hotbar.new(function(command)
     if command == "punch" and mode ~= "idle" and mode ~= "jab" then
         return
     end
-    remote:FireServer(command)
+    local point
+    if command == "R" or command == "Y" or command == "T" then
+        local cam = workspace.CurrentCamera
+        if cam then
+            local cursor = if UIS.TouchEnabled and UIS:GetLastInputType() == Enum.UserInputType.Touch
+                then cam.ViewportSize * 0.5
+                else UIS:GetMouseLocation()
+            local ray = cam:ViewportPointToRay(cursor.X, cursor.Y)
+            local params = RaycastParams.new()
+            params.FilterType = Enum.RaycastFilterType.Exclude
+            params.FilterDescendantsInstances = { me.Character }
+            local result = workspace:Raycast(ray.Origin, ray.Direction * 180, params)
+            point = result and result.Position or ray.Origin + ray.Direction * 95
+        end
+    end
+    remote:FireServer(command, point)
 end)
 local function clear(char)
     local s = live[char]
@@ -46,7 +64,17 @@ me.CharacterRemoving:Connect(function(char)
 end)
 me.CharacterAdded:Connect(reset)
 reset()
-remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind)
+remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind, cast)
+    if action == "fx" then
+        Battle.event(char, a, b, c, d, kind)
+        return
+    end
+    if action == "cd" then
+        if char == me.Character then
+            cooldowns[a] = b
+        end
+        return
+    end
     if not char or not char.Parent then
         return
     end
@@ -63,20 +91,20 @@ remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind)
     Ritual.state(char, a, b, kind)
     if char == me.Character then
         mode = a
-        hud(mode)
+        hud(mode, kind, cast)
     end
     if a == "off" or a == "carry" then
         clear(char)
         return
     end
     if not s then
-        s = Display.new(char, kind)
+        s = Display.new(char, kind, char:GetAttribute("LightArmor") == true)
         if not s then
             return
         end
         live[char] = s
     end
-    Display.change(s, a, b, c, d)
+    Display.change(s, a, b, c, d, cast, cast and Moves.byId[cast.id])
 end)
 Run:BindToRenderStep("StandDisplay", Enum.RenderPriority.Camera.Value + 1, function(dt)
     local now = workspace:GetServerTimeNow()
@@ -85,6 +113,7 @@ Run:BindToRenderStep("StandDisplay", Enum.RenderPriority.Camera.Value + 1, funct
         return
     end
     Ritual.draw(now)
+    updateBar(now)
     for char, s in live do
         local root = char:FindFirstChild("HumanoidRootPart")
         local hum = char:FindFirstChildOfClass("Humanoid")
@@ -104,13 +133,40 @@ Run:BindToRenderStep("StandDisplay", Enum.RenderPriority.Camera.Value + 1, funct
                 continue
             end
             s.distant = far
-            local shake = Display.draw(s, root, now, s.elapsed)
+            local light = char:GetAttribute("LightArmor") == true
+            if s.light ~= light then
+                local swap = Display.new(char, s.kind, light)
+                Display.change(swap, s.mode, s.start, s.combo, s.seq, s.cast, s.move)
+                swap.action = s.action
+                if s.action then
+                    s.action.folder.Parent = swap.model
+                end
+                swap.elapsed = s.elapsed
+                s.model:Destroy()
+                s = swap
+                live[char] = s
+            end
+            s.guarding = char:GetAttribute("Guard")
+            s.erased = char:GetAttribute("Erased")
+            s.disarmed = char:GetAttribute("Disarmed")
+            s.predicting = char:GetAttribute("Prediction")
+            local frozen = char:GetAttribute("FrozenAt")
+            if frozen and s.frozen == frozen and s.model.Parent then
+                s.elapsed = 0
+                continue
+            end
+            s.frozen = frozen
+            local shake = Display.draw(s, root, frozen or now, s.elapsed)
+            if s.model.Parent then
+                Battle.actor(s, root, frozen or now)
+            end
             s.elapsed = 0
             if char == me.Character then
                 magnitude = math.max(magnitude, shake)
             end
         end
     end
+    Battle.render(live, now, dt, cam, mode)
     if magnitude > 0.001 then
         cam.CFrame *= CFrame.new(math.sin(now * 92) * magnitude, math.cos(now * 107) * magnitude * 0.7, 0) * CFrame.Angles(
             0,
