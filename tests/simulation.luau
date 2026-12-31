@@ -110,6 +110,33 @@ for combo = 1, 4 do
 end
 local idle = Motion.solve({ mode = "idle" }, 2, 2, CF(), 1 / 60)
 assert(idle.Torso.Position.X > 1.5 and idle.Torso.Position.Z > 1)
+for index, kind in { "Star Platinum", "The World", "Hierophant Green", "Silver Chariot" } do
+    local state = Flow.new()
+    assert(Flow.take(state, 0))
+    assert(Flow.use(state, 0.5, {
+        NextInteger = function(_, a, b)
+            assert(a == 1 and b == 4)
+            return index
+        end,
+    }))
+    assert(state.kind == kind)
+    assert(not Flow.use(state, 0.6, {}))
+end
+-- The same forward volume must include the tip on all four thrusts and every barrage beat.
+for _, mode in { "jab", "rush", "finish" } do
+    for combo = 1, (mode == "rush" and 16 or 4) do
+        local t = if mode == "jab"
+            then Flow.contact[combo]
+            elseif mode == "rush" then Flow.wind + (combo - 1) * Flow.beat
+            else Flow.finishHit
+        local pose = Motion.solve({ mode = mode, kind = "Silver Chariot", combo = combo }, t, t, CF(), 1 / 60)
+        local point = pose["Right Arm"] * V(0, -3.25, 0)
+        assert(
+            point.Z < -5 and point.Z > -6.65 and math.abs(point.X) < 1.3 and math.abs(point.Y) < 2.3,
+            tostring(point)
+        )
+    end
+end
 local counts = {}
 local function fake(kind)
     counts[kind] = (counts[kind] or 0) + 1
@@ -161,48 +188,191 @@ env.require = function(m)
 end
 local Sculpt = loadMod("Sculpt", env)
 env.script.Parent.Sculpt = Sculpt
+-- Real instance hierarchy (Lune's Roblox reflection database) with R6 part sizes.
+local function stock()
+    local model = r.Instance.new("Model")
+    local hum = r.Instance.new("Humanoid")
+    hum.Parent = model
+    local function part(name, w, h)
+        local o = r.Instance.new("Part")
+        o.Name = name
+        o.Size = V(w, h, 1)
+        o.CFrame = CF()
+        o.Parent = model
+        return o
+    end
+    local root = part("HumanoidRootPart", 2, 2)
+    local torso = part("Torso", 2, 2)
+    local function joint(name, a, b)
+        local m = r.Instance.new("Motor6D")
+        m.Name = name
+        m.Part0, m.Part1, m.C1 = a, b, CF(0.25, 0.5, 0) * r.CFrame.Angles(0.2, -0.6, 0)
+        m.Parent = a
+    end
+    joint("RootJoint", root, torso)
+    joint("Neck", torso, part("Head", 2, 1))
+    r.Instance.new("Decal").Parent = model.Head
+    for _, side in { "Left", "Right" } do
+        joint(side .. " Shoulder", torso, part(side .. " Arm", 1, 2))
+        joint(side .. " Hip", torso, part(side .. " Leg", 1, 2))
+    end
+    return model
+end
+local RigSculpt = loadMod("Sculpt", { script = env.script, require = env.require })
+-- Verify client creation and FX origin using a cloned R6 tree. The fixture
+-- doesn't simulate physics, so reconstruct the blade tip directly from C0/C1.
+do
+    local model = stock()
+    local function loaded(o)
+        return {
+            WaitForChild = function(_, name)
+                return assert(o:FindFirstChild(name), name)
+            end,
+            Clone = function()
+                return o:Clone()
+            end,
+        }
+    end
+    local source = loaded(model)
+    source.HumanoidRootPart = loaded(model.HumanoidRootPart)
+    source.Torso = loaded(model.Torso)
+    local storage = {
+        Stands = { Flow = Flow },
+        WaitForChild = function(_, key)
+            assert(key == "StandRig")
+            return source
+        end,
+    }
+    local last
+    local function pass() end
+    local effects = {
+        bind = pass,
+        animate = pass,
+        summon = pass,
+        contact = function(cf)
+            last = cf.Position
+        end,
+    }
+    local world = r.Instance.new("Folder")
+    local display = loadMod("Display", {
+        script = { Parent = { Sculpt = RigSculpt, Effects = effects, Motion = Motion } },
+        game = {
+            GetService = function()
+                return storage
+            end,
+        },
+        require = env.require,
+        workspace = world,
+    })
+    assert(display.new({}, "unknown") == nil)
+    local root = { CFrame = CF(7, 2, 5) * r.CFrame.Angles(0, 1.7, 0) }
+    for _, kind in Flow.roster do
+        local item = display.new({}, kind)
+        display.change(item, "awakening", 0, 0, 1)
+        display.draw(item, root, 2, 1 / 60)
+        assert(not item.model.Parent)
+        display.draw(item, root, 3.4, 1 / 60)
+        assert(item.model.Parent == world)
+        display.change(item, "jab", 6, 2, 2)
+        display.change(item, "idle", 5, 1, 1)
+        last = nil
+        display.draw(item, root, 6 + Flow.contact[2] + 0.001, 1 / 60)
+        assert(last and root.CFrame:PointToObjectSpace(last).Z < -4.7)
+        if kind == "Silver Chariot" then
+            local function follow(a, motor)
+                return a * motor.C0 * motor.C1:Inverse()
+            end
+            local body = follow(item.root.CFrame, item.root.RootJoint)
+            local arm = follow(body, item.parts.Torso["Right Shoulder"])
+            local tip = 0
+            for _, p in item.skin do
+                if p.Name == "Cell" and p.Weld.Part0 == item.parts["Right Arm"] then
+                    tip = math.min(tip, p.Weld.C0.Position.Y - p.Size.Y * 0.5)
+                end
+            end
+            assert((arm * V(0, tip, 0) - last).Magnitude < 0.002)
+        end
+        item.model:Destroy()
+    end
+    assert(#world:GetChildren() == 0)
+    print("Display, stale updates and rapier FX alignment verified")
+end
 for _, lite in { false, true } do
-    service.TouchEnabled = lite
-    local FX = loadMod("Effects", env)
-    local item = { parts = {}, model = {}, kind = if lite then "The World" else "Star Platinum" }
-    Sculpt.attach(item)
-    assert(#item.segments.Head.blocks == #atlas[item.kind].Head and #item.segments.Head.blocks > 30)
-    FX.gather(CF())
-    FX.burst(CF(), item.kind)
-    FX.bind(item)
-    FX.summon(CF(), false, item.kind)
-    for _, phase in { "awakening", "show", "idle", "jab", "rush", "finish", "hide" } do
-        item.mode = phase
-        item.entry, item.blend = item.travel, item.pose
-        item.combo = 1
-        for j = 0, if phase == "awakening" then 279 else 50 do
-            local t = j / 60
-            local p, a = Motion.solve(item, t, 2 + t, CF(0, 3, -t), 1 / 60)
-            assert(a >= 0 and a <= 1)
-            for _, c in p do
-                assert(c.Position.Magnitude < 24 and c.LookVector.Magnitude > 0.99)
-            end
-            Sculpt.paint(item, p, a, 2 + t)
-            if phase == "awakening" and t < 2.3 then
-                assert(a == 0)
-            end
-            if phase == "awakening" and t > 3.3 then
-                assert(a == 1)
-            end
-            FX.animate(item, t, 2 + t, a)
-            for _, ghost in item.copies do
-                if ghost.arm.CFrame then
-                    assert(ghost.arm.CFrame.Position.Magnitude < 20)
+    for _, kind in Flow.roster do
+        service.TouchEnabled = lite
+        local FX = loadMod("Effects", env)
+        local item = { parts = {}, model = stock(), kind = kind }
+        RigSculpt.attach(item)
+        assert(
+            #item.joints == 6 and item.root.Anchored and item.model.Head:FindFirstChildOfClass("Decal") == nil
+        )
+        assert(item.parts.Torso.Size == V(2, 2, 1) and item.parts["Right Arm"].Size == V(1, 2, 1))
+        local mask = 0
+        for _, cell in item.skin do
+            assert(not cell.CanCollide and not cell.Anchored and cell.Massless)
+            if cell.Name == "Cell" then
+                local w = cell:FindFirstChildOfClass("Weld")
+                assert(w and w.Part1 == cell and w.Part0)
+                if w.Part0.Name == "Head" then
+                    mask += 1
                 end
             end
         end
+        assert(mask == #atlas[kind].Head and mask > 30)
+        print(kind, #item.skin, "surfaces")
+        item.model = {} -- FX are simulated by the event doubles below
+        FX.gather(CF())
+        FX.burst(CF(), item.kind)
+        FX.bind(item)
+        FX.summon(CF(), false, item.kind)
+        for _, phase in { "awakening", "show", "idle", "jab", "rush", "finish", "hide" } do
+            item.mode = phase
+            item.entry, item.blend = item.travel, item.pose
+            item.combo = 1
+            for j = 0, if phase == "awakening" then 279 else 50 do
+                local t = j / 60
+                local p, a = Motion.solve(item, t, 2 + t, CF(0, 3, -t), 1 / 60)
+                assert(a >= 0 and a <= 1)
+                for _, c in p do
+                    assert(c.Position.Magnitude < 24 and c.LookVector.Magnitude > 0.99)
+                end
+                RigSculpt.paint(item, p, a, 2 + t)
+                if j % 9 == 0 then
+                    for _, motor in item.joints do
+                        local actual = p[motor.Part0.Name] * motor.C0 * motor.C1:Inverse()
+                        local target = p[motor.Part1.Name]
+                        assert(
+                            (actual.Position - target.Position).Magnitude < 0.001
+                                and actual.LookVector:Dot(target.LookVector) > 0.999
+                        )
+                    end
+                    assert(math.abs(item.parts.Head.Transparency - (1 - a)) < 0.001)
+                end
+                -- Lune has no physics step to propagate the joint transforms.
+                for name, part in item.parts do
+                    part.CFrame = p[name]
+                end
+                if phase == "awakening" and t < 2.3 then
+                    assert(a == 0)
+                end
+                if phase == "awakening" and t > 3.3 then
+                    assert(a == 1)
+                end
+                FX.animate(item, t, 2 + t, a)
+                for _, ghost in item.copies do
+                    if ghost.arm.CFrame then
+                        assert(ghost.arm.CFrame.Position.Magnitude < 20)
+                    end
+                end
+            end
+        end
+        FX.contact(CF(), false, true)
+        FX.contact(CF(), true, false)
+        FX.hit(V(0, 1, 0), true)
+        FX.summon(CF(), true)
+        assert(not item.echoing)
+        print("Pose and draw loop", #item.copies, "arm echoes")
     end
-    FX.contact(CF(), false, true)
-    FX.contact(CF(), true, false)
-    FX.hit(V(0, 1, 0), true)
-    FX.summon(CF(), true)
-    assert(not item.echoing)
-    print("Pose and draw loop", #item.copies, "arm echoes")
 end
 -- A long hold does not silently expire. Release or loss of focus yields one finisher.
 for _, disconnect in { true, false } do

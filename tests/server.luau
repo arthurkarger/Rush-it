@@ -12,10 +12,13 @@ end
 local clock = 0
 local draws = 0
 local scene = {
-    StandArrow = { Position = r.Vector3.new(1, 0.25, -6), Pickup = {
-        MaxActivationDistance = 8,
-        Triggered = event(),
-    } },
+    StandArrow = {
+        Position = r.Vector3.new(1, 0.25, -6),
+        Pickup = {
+            MaxActivationDistance = 8,
+            Triggered = event(),
+        },
+    },
     GetServerTimeNow = function()
         return clock
     end,
@@ -84,7 +87,7 @@ env.Random = {
     new = function()
         return {
             NextInteger = function(_, a, b)
-                assert(a == 1 and b == 2)
+                assert(a == 1 and b == 4)
                 draws += 1
                 return 2
             end,
@@ -119,7 +122,11 @@ env.Enum = setmetatable(
     }
 )
 lua.load(fs.readFile("src/server/Stand.server.luau"), { environment = env })()
-assert(players.CharacterAutoLoads)
+assert(
+    players.CharacterAutoLoads
+        and players.rig.Parent == svc.ReplicatedStorage
+        and players.rig.Name == "StandRig"
+)
 local function input(cmd)
     remote.OnServerEvent.fire(owner[caster], cmd)
 end

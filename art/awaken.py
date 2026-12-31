@@ -11,6 +11,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 sc=bpy.context.scene
 col={}
 for group,ramp in dict(
+    n='001912 00381e 016333 00984f 24d76d a1ff9d',
     k='090818 131329 22233e 343554 56577a 9494bf',
     g='4a2418 8d451a bf681c efa428 ffd658 fff4ab',
     p='241943 3f2c75 594699 806ccc a6a0ec c9d4ff',
@@ -56,9 +57,6 @@ def heart(x,y,z,k=1):
     box('l5',x-2.5*k,y+2*k,z+2*k,1.9*k,1.4*k,k)
 def face(star):
     skin='b' if star else 'm'
-    bevel(skin+'1',0,-1,-.6,20,19,18,2)
-    bevel(skin+'3',0,-3,2,18,14,14,2)
-    bevel(skin+'2',0,-8,1.8,14,6.8,15.6,1.4)
     box(skin+'3',0,-6,9.2,10,7,1.5)
     box(skin+'4',0,-5,10,6,4,.55)
     for s in [-1,1]:
@@ -95,13 +93,13 @@ def face(star):
             (-9,5,-6,-11,12,9,8),(-3,9,-8,-5,14,14,9),(5,9,-6,6,16,13,7),(9,4,-7,9,11,10,7),
             (-9,2,-6,-8,13,2,6),(2,2,-11,6,13,6,8),(-2,1,-9,-5,14,1,7),(9,1,-9,7,11,1,6)]):
             prev=None
-            for i in range(6):
-                u=i/5
+            for i in range(5):
+                u=i/4
                 xx=x+lean*(.7*u+.3*u**1.5); yy=y+u*length+sin(2*pi*u+j)*1.2;zz=z-u*sweep
                 radius=w*(1-.62*u**2)
                 ang= -math.degrees(math.atan2(lean*(u+.2),max(4,length)))
-                box('h'+str((j+i//3)%3),xx,yy,zz,radius,max(5.2,length/4+2),radius,ang,-22)
-                if prev:
+                box('h'+str((j+i//3)%3),xx,yy,zz,radius,max(5.9,length/4+2),radius,ang,-22)
+                if prev and i==4:
                     mx,my,mz=prev
                     box('h1',(mx+xx)*.5,(my+yy)*.5,(mz+zz)*.5,radius*.82,4.2,4.25,ang,-25)
                 prev=xx,yy,zz
@@ -134,207 +132,6 @@ def face(star):
         box('g2',0,1,11.65,3,9,1.7)
         dash('g5',-.55,1,12.7,1.05,8)
         heart(0,-9.4,10.2,.65)
-def torso(star):
-    group('Torso')
-    a='p' if star else 'm'
-    bevel(a+'0',0,4,-1,34,35,19.5,3)
-    bevel(a+'1',0,11,0,43,17,22,4)
-    bevel(a+'1',0,-14,0,29,17,18,3)
-    bevel(a+'2',0,22,0,16,12,15)
-    for s in [-1,1]:
-        x=10*s
-        # The scapula stays with the chest, even on forward hooks.
-        bevel(a+'1',s*22,12,0,16,15,18,3)
-        bevel(a+'2',s*23,13,0,15,12,19,3)
-        box(a+'3',s*20,18,-1,15,6,16,-s*13)
-        for j in range(4):
-            box(a+str(2-(j%2)),s*(9-j),1-4.3*j,-10.4,12-1.2*j,4.3,3.2,s*24)
-            dash(a+'3',s*(9-j),1.6-4.3*j,-12.2,7-1.2*j,1.2,s*24)
-        box(a+'3',s*10,10,-13,10,11,1.3,-23*s)
-        box(a+'4',s*10,13.8,-13.9,8,1.5,.6,-23*s)
-        # deep pectoral shadows, ridges and shine
-        panel(a+'0',x,10.8,9,20,15,7,8*s,3)
-        panel(a+'3',x,12,10,18.8,13,7.5,8*s,2.5)
-        dash(a+'4',x-1,14,14,12,3,8*s)
-        dash(a+'5',x-4,14.6,14.35,4,1.5,8*s)
-        dash(a+'2',x+1,7.9,14,13,1.7,8*s)
-        for j in range(3):
-            panel(a+str(3-j//2),s*4.4,1.4-j*6.13,10.5,8,5.86,4,4*s,1.15)
-            dash(a+'4',s*4.5,2.16-j*6.13,12.73,5,1.26,4*s)
-            box(a+'2',s*(14-j),2-j*6,6,6.7,6,7,-26*s)
-            if star:dash('g4',s*(13-j),2-j*6,9.9,1.2,6,-10*s)
-        panel(a+'2',s*9.3,10,-10,16,17,5,-23*s,3)
-        dash(a+'3',s*9,13,-12.66,12,2,-23*s)
-        for j in range(3):
-            box(a+'1',s*(10-j),-j*5,-8,11-j,4.6,5,19*s)
-        if star:
-            box('g3',s*13,18,11,10,2.5,2,12*s)
-        else:
-            # ribbed flexible tubes from the spine, over the shoulders and down to the hips
-            for i,(u,y,z,angle) in enumerate([(13,14,-12,-18),(15,21,-9,-49),(16,24,-3,-80),(16.5,25,4,-100),(17,22,10,-131),(17,17,14,-160),(16,11,15,0),(15,5,15,1),(13,0,14,4),(11,-5,13,9),(9,-10,12,13),(8,-15,11,16)]):
-                r=8.5-i*.18
-                box('g0',u*s,y,z,r+.65,6.7,r,-s*13,angle)
-                box('g3',u*s,y+.35,z,r+1,5.4,r+.8,-s*13,angle)
-                if i in (2,3,4):
-                    box('g3',u*s,y,z+.7,8.7,7.4,8.8,-s*13,angle)
-                    box('g4',u*s,y+1.3,z+1,6.5,7.7,7.1,-s*13,angle)
-                    if i==4:box('g5',u*s-1,y+.7,z+5.86,4,1.7,1,-s*13)
-                if i>=5:dash('g5',u*s-1,y+1.1,z+r*.5+.47,r*.62,1.55,-s*13)
-            bevel('m0',s*10,4,-12,10,28,10,2)
-            bevel('g2',s*10,5,-13,8,22,10,1)
-            box('g4',s*10,4,-18,4,16,1)
-            for y in [-6,12]:box('g1',s*10,y,-13,10,3,11)
-    if not star:
-        for s in [-1,1]:
-            box('g2',s*6,11.4,14,11,8.7,1.1,7*s)
-            box('g3',s*6,12.6,14.6,10.9,6.7,1,7*s)
-            box('g4',s*5,14,15.22,8,1.75,.6,7*s)
-            box('g5',s*3.5,14.2,15.58,2.6,1.3,.5,7*s)
-    if star:
-        # central spine and draped folds
-        for i in range(5):
-            box('p1',0,9-4.2*i,-12,3.6,3.7,1.3)
-        box('r4',-3,23,-12.64,18,1.5,.55,-11)
-    else:
-        for s in [-1,1]:
-            for j in range(3):
-                box('g3',s*(15+j*.64),21-j*4.3,8+j*3.2,8,5.4,6,-s*14,42)
-                dash('g5',s*(15+j*.64),21.6-j*4.3,11.15+j*3.2,4.3,1.2,-s*14)
-    bevel('k1' if star else 'g0',0,-21,0,33,10,20,3)
-    bevel('g2',0,-17,0,35,4,22,3)
-    bevel('g4',0,-16,0,36,1.64,23,3)
-    for s in [-1,1]:
-        panel('g1',s*16,-18,5,10,9,10,-s*16,2)
-        panel('g4',s*16,-17,7,8,7,8,-s*16,2)
-        dash('g5',s*16,-15.6,11.4,4,1.4)
-    if star:
-        bevel('r1',0,21,2,28,8,26,4)
-        box('r3',0,21.4,13,26,6.5,6,9)
-        box('r2',-2,19,14.1,19,4.3,5,-11)
-        dash('r4',1,22.9,16.34,19,1.18,9)
-        box('r3',-3,22,-10,23,5,5,-11)
-        group('Scarf')
-        for i in range(4):
-            box('r'+str(3-i%2),-11-i*3,21+i*.8,-11-i*5,8-i,3.4,8,8,9,30)
-        group('Sash')
-        box('w4',0,-18,12,25,5,4,-5)
-        box('w5',0,-18.2,14,19,2.3,1,6)
-        for s in [-1,1]:
-            for j in range(4):
-                x=(6+2*j)*s
-                y=-21-5*j
-                box('w'+str(3+j%2),x,y,12.6-j,10-j,7,3,-s*(15+j*3))
-                dash('w5',x-s*2,y,14.2-j,2.4,6,-s*(15+j*3))
-            for j in range(3):
-                box('w'+str(2+j%2),s*(6+3*j),-20-6*j,-10-j*3,14-2*j,9,4,-s*16,23)
-    else:
-        heart(0,-18,12.5,1.27)
-def arm(s,star):
-    group('Left Arm' if s>0 else 'Right Arm',s*36,0)
-    a='p' if star else 'm'
-    glove='e' if star else 'g'
-    bevel(a+'1',0,8,0,16,26,16,2,echo=1)
-    bevel(a+'3',0,5,2,18,14,16,3,echo=1)
-    bevel(a+'2',s*2,5,-3,15.7,13,14,2)
-    for f in [-1,1]:
-        box(a+'2',s*8,6,f*2,6,10,11,-s*12)
-    box(a+'3',s*3,6,-10,9,9,2,s*12)
-    box(a+'4',s*4,8,-11.2,6,2,.6,s*12)
-    box(a+'1',-s*7,14,0,11,12,15,8*s)
-    dash(a+'4',-1,7,10.25,8,3)
-    dash(a+'5',-3,7.6,10.6,3,1.4)
-    box(a+'4',s*10,6,-2,1,8,4)
-    if star:
-        bevel('p2',0,15,0,21,14,19.9,3)
-        # Shoulderguards with a continuous square meander.
-        for j,(x,y,w,h) in enumerate([(0,18,25,13),(-1,20,24,12),(-2,24,21,8)]):
-            box(['g0','g3','g4'][j],s*x,y,0,w,h,25-2*j,-s*17)
-        for z in [-1,1]:
-            box('g3',-.55*s,19.4,12.6*z,23.4,11,1,-s*17)
-            for x,y,w,h in [(-.5,3.8,18,1.36),(8,.5,1.4,7),(-.4,-2.6,17.9,1.4),(-8.7,-1.8,1.5,3),(-4,-.6,10.4,1.24)]:
-                box('g1',s*(x*.956+y*.292-.55),19.4+y*.956-x*.292,13.26*z,w,h,.55,-s*17)
-            box('g5',-1*s,25,13*z,18,1.7,.8,-s*17)
-        box('g5',10*s,19,0,1,6,16,-s*17)
-        box('g2',s*9,19,0,4,11,19,-s*17)
-        for i in [-1,1]:box('g4',s*11,18,i*7.5,1.3,9,1.8,-s*17)
-        bevel('e0',0,-2,0,18,5,18,3)
-        bevel('e2',0,-1,0,19,2,19,3)
-        box('g4',3*s,2,10,1.4,7,1,12*s)
-    else:
-        bevel('g0',0,16,0,23,15,23,4)
-        bevel('g3',0,17,.2,24,12,24,4)
-        bevel('g4',0,22,.2,19,6,20,3)
-        bevel('g5',-1,24,2,13,3,13,2)
-        dash('g4',-1,19,12.6,11,3.5)
-        box('g2',s*7,12,0,9,4,19,-s*18)
-        for z in [-1,1]:
-            box('g2',0,13,11.9*z,16,3,1)
-            box('g4',-1,19,12.36*z,10,3,1)
-            box('g5',-3.5,20,12.97*z,4,1,.6)
-        box('g4',s*12,17,.5,1.2,7.3,11)
-        box('g2',s*11,13,.5,2.5,2,15)
-        bevel('m0',0,-2,0,16,6,15,2)
-    # Fist and forearm use a dedicated subset for the trailing silhouettes.
-    bevel(glove+'1',0,-9,0,18,14,18,3,echo=1)
-    bevel(glove+('2' if star else '3'),0,-7,0,19,8,19,3,echo=1)
-    bevel(glove+('3' if star else '4'),0,-4,0,20,2,20,3)
-    for y in (-11,-14):
-        box(glove+'0',0,y,0,18,1.8,18,5*s)
-        box(glove+'3',0,y+.85,0,18.4,1.12,18.4,5*s)
-    for f in [-1,1]:
-        box(glove+'4',-3,-6.5,9.63*f,5,3,1)
-        box(glove+'3',2,-8,9.61*f,4,2,1)
-    box('g4',0,-16,0,18,2,18,echo=1)
-    fist='e' if star else 'm'
-    bevel(fist+'1',0,-21.5,.7,20,10.6,18,2,echo=1)
-    for i in range(4):
-        x=i*4.7-7.05
-        box(fist+'2',x,-22,7,4.2,8,8)
-        for y in [-26,-21.5]:
-            box('g2',x,y,10.3,3.54,3.6,3.4,echo=int(y==-26 and i%2==0))
-            dash('g5',x-.27,y+.3,12.15,2.45,2.44)
-        box(fist+'3',x,-26,-3,4,3,8)
-        box('g2',x,-27.34,4.84,3.95,1.56,4.45,echo=1)
-        box('g4',x,-28.1,4.84,3.31,.7,3.76)
-        box('g5',x-.55,-28.6,5.4,1.8,.45,1.58)
-        box(fist+'4',x,-27.6,-1,3.2,.5,1.39)
-    box(fist+'2',-s*9,-20,3,6,10,10,-s*17)
-    box(glove+'3',s*8.8,-7,-1,1.7,6,8)
-def leg(s,star):
-    group('Left Leg' if s>0 else 'Right Leg',s*12,-48)
-    a='p' if star else 'g'
-    boot='e' if star else 'g'
-    bevel(a+'1',0,11,0,19,26,19,3)
-    bevel(a+'3',0,12,1,21,17,21,3)
-    bevel(a+'2',0,5,0,18,9,18,2)
-    box(a+'4',s*4,12,11.45,4.4,12,1.1,s*12)
-    box(a+'4',s*10.4,13,2,1,11,4)
-    dash(a+'5',s*4-1,15,12.2,2,4)
-    box(a+'2',0,12,-9.8,14,14,1.5)
-    box(a+'3',-3,12,-10.62,6,11,.8,s*9)
-    box(boot+'3',-2,-21,-8,7,3.3,1)
-    if star:box('g4',s*7,8,10,1.4,14,1,-s*10)
-    bevel(a+'1',0,-7,-1,16,16,16,3)
-    bevel(a+'3',0,-7,-1,17,10,17,3)
-    bevel('g1' if star else 'm0',0,0,0,17,4,18,3)
-    if star:
-        panel('g1',0,.5,9,13,13,5,0,3)
-        panel('g4',0,1,10,11,11,5,0,2)
-        dash('g5',-2,3,12.66,4,4)
-    else:
-        heart(0,0,10,1.5)
-        box('g4',0,-7,8,5,7,2)
-    bevel(boot+'1',0,-16,0,15,14,15,2)
-    for j in range(3):
-        y=-11-3*j
-        bevel(boot+str(2+j%2),0,y,0,18-j,2.5,18-j,3,-s*6)
-    bevel(boot+'0',0,-24,4,18,4,27,3)
-    bevel(boot+'2',0,-21,4,18,5,27,3)
-    bevel(boot+'3',0,-19,4,15,4,19,2)
-    dash(boot+'4',-1,-20.5,17.7,9,1.2)
-    if not star:
-        dash('l2',0,-15,9,3,5)
-        box('l3',0,-18,13,3,2,5)
 def arrow():
     start('Arrow')
     group('Relic')
@@ -358,14 +155,395 @@ def arrow():
         box('g2',0,19,2*s,4,5,1.8,45)
         box('r2',0,19,3*s,3,3,1.35,45)
         box('r5',-.55,19.5,3.73*s,1.2,1,.6)
-for star in [True,False]:
-    start('Star Platinum' if star else 'The World')
+# Author the costumes directly over the exposed 2x2 torso and 1x2 limbs.
+sides=(-1,1)
+bases={}
+def disc(c,x,y,z,size,depth,side=0,top=False,echo=0):
+    # stepped octagonal boss
+    for h,w in ((.58,1.19),(.96,.96),(1.19,.58)):
+        if top:box(c,x,y,z,size*w,depth,size*h,echo=echo)
+        elif side:box(c,x,y,z,depth,size*h,size*w,echo=echo)
+        else:box(c,x,y,z,size*w,size*h,depth,echo=echo)
+def metalFace(chariot):
+    a='w' if chariot else 'n'
+    # angular dark line around luminous eyes
+    for s in sides:
+        box('k0',s*6,.3,13.75,10,5.1,2.9,14*s,yaw=-s*18)
+        if chariot:
+            dash('w1',s*6,.1,15.28,7.2,3.1,16*s)
+            dash('g4',s*5.4,.22,15.65,4,2.1,13*s)
+            dash('w5',s*5.25,.38,16,1.7,2)
+            box('w2',s*10,-4,10,4,9,5,-25*s,yaw=-s*28)
+            box('w4',s*7,-5,14.8,11,2,2,s*31)
+            box('w1',s*5,8.2,13.2,4,17.5,3,-s*28,15)
+            box('w4',s*4.3,8.2,14.65,1.7,16,1,-s*28,15)
+            box('w3',s*6,3.6,14.7,11.2,1.9,2,12*s)
+            box('w2',s*12.4,6,5.7,4,16,6,-s*7,9)
+            box('w4',s*13.5,6,7.4,1.45,13,2,-s*7,9)
+        else:
+            for j in range(5):
+                box('g3' if j%2 else 'g4',s*(3.02+1.57*j),-.37+j*.3,16.16-j*.09,1.2,2.9,1,-12*s)
+            box('w0',s*6,5,13.9,13,3,1.85,s*32,yaw=-s*21)
+            box('m5',s*6,5.6,14.7,13,1.88,1.3,s*32,yaw=-s*21)
+            box('m3',s*11,-5,10,2.4,12,2.4,-s*25,yaw=-s*28)
+            dash('n4',s*9,8.6,11.5,2,4.6,-s*35)
+        disc('w0' if chariot else 'e0',s*14,-.35,0,7,3,side=s)
+        disc('w3' if chariot else 'm4',s*15.3,-.35,0,5,2,side=s)
+        box(a+'2',s*7,4,-12.5,6,14,2,-s*22,yaw=s*32)
+        box(a+'4',s*8,5,-13,1.6,10,2,-s*22,yaw=s*32)
+    if chariot:
+        bevel('w2',0,9,0,26,11,23,4)
+        bevel('w3',0,13,0,21,6,20,3)
+        box('w4',-3,15.4,1,8,2,11)
+        box('w0',0,8,0,4,16,29,0,12)
+        box('w4',0,8,0,1.6,16.8,29.8,0,12)
+        box('e4',0,4,16,3.1,3.1,1.8,45)
+        dash('b5',-.44,4.4,17,1.6,1.7)
+        panel('k1',0,-8.4,13.7,16.8,10,4,e=3)
+        for j in range(-3,4):
+            box('w3',j*2.5,-8.4,15.9,1.5,10-abs(j)*1.4,1.4,3*j)
+            dash('w5',j*2.5-.21,-7.8,16.7,.68,6.2-abs(j),3*j)
+        box('w4',0,-1.5,15.6,2,7,1.8)
+        for f in sides:box('w2',0,-10,11*f,22,3,5)
+    else:
+        disc('m3',0,14.7,0,15,2.4,top=True)
+        disc('m5',0,16,0,13.8,1.4,top=True)
+        disc('n0',0,16.7,0,9,1.5,top=True)
+        box('m3',0,9,13.1,3.4,15,2.7,0,16)
+        box('m5',-.4,9,14.4,1.55,15,1,0,16)
+        panel('m5',0,2,16,9.5,4.6,2)
+        dash('m2',0,.58,17,3.75,.7)
+        panel('k0',0,-8.3,13.8,10.7,14.7,5,e=3)
+        panel('m3',0,-8.1,15.7,8.4,13.6,3,e=2)
+        panel('m5',0,-8.2,17.2,6.7,10.4,1.6,e=1.4)
+        dash('w5',-1,-7.4,18,2,6.8)
+        for s in sides:
+            box('n4',s*11.8,6.8,8.5,4.8,1.6,1.8,26*s,yaw=-s*55)
+            box('n3',s*10.6,9,9.6,1.5,5,1.2,-s*31,yaw=-s*55)
+            dash('n4',s*4.4,8.6,14.27,3.8,1.4,-s*42)
+            box('n1',s*12.5,-6,-8.1,1.2,7,6,11*s,yaw=s*28)
+        box('m4',0,0,-14.1,2,28,1.9)
+        for i in range(3):dash('n3',0,3-4*i,-15.35,7-i,1.3,28)
+def warrior(star):
+    a='p' if star else 'm'
+    group('Torso')
+    for s in sides:
+        # Painted stepped pectorals and obliques are flush with the block.
+        panel(a+'1',11*s,11,12.3,21,15,.9,8*s,2.4)
+        panel(a+'3' if star else 'g3',11*s,12,12.99,20,13,1,8*s,2.1)
+        dash(a+'4' if star else 'g4',s*10,14,13.7,13,3,8*s)
+        dash(a+'5' if star else 'g5',s*7,14.5,14,4.8,1.6,8*s)
+        dash(a+'2' if star else 'g2',s*11,7.6,13.66,12,1.5,8*s)
+        for i in range(3):
+            y=1-i*5.85
+            panel(a+'3' if star else 'g3',s*5,y,12.6,8.9,5.6,1.7,4*s,1)
+            dash(a+'4' if star else 'g4',s*4.5,y+1,13.67,4.8,1.36,4*s)
+            dash(a+'1',s*(17-i),y+1,12.36,11,3.24,32*s)
+            dash(a+'3',s*(10-i),y,-12.4,13-i,3.6,23*s)
+        panel(a+'3',11*s,12,-12.41,18,13,.9,-18*s,3)
+        dash(a+'4',s*11,14.5,-13,11,2,-18*s)
+        dash(a+'1',s*18,-5,-12.41,4,19,-18*s)
+        if star:
+            dash('g3',s*12,-6,13.42,1.54,18,-10*s)
+            dash('g4',s*17,9,14,1.6,13,-30*s)
+            dash('g3',s*14,3,-12.99,1.24,26,-24*s)
+        else:
+            # Segmented oxygen hoses, continuous over each shoulder.
+            for i,(u,y,z,angle) in enumerate([(13,14,-15,0),(16,21,-13,-35),(18,25,-8,-65),(18.5,26,-2,-90),(18.5,26,5,-98),(18,24,11,-124),(17,19,15,-159),(16,13,16,0),(15,7,16,0),(13,1.5,15.9,0),(11,-4,15.5,0),(9,-9,15,0),(7,-14,14.5,0)]):
+                d=9.8-max(0,i-5)*.45
+                ang=-s*(12 if i<9 else 19)
+                box('g0',s*u,y,z,d,7,d-.7,ang,angle)
+                box('g3',s*u,y+.24,z,d+.3,5.1,d,ang,angle)
+                if i>=6:dash('g5',s*u-1,y+1,z+d*.5+.15,d*.62,1.5,ang)
+            bevel('m0',s*10,1,-14,13,31,11,2)
+            bevel('g2',s*10,1,-16,11,29,10,2)
+            box('g4',s*11.6,3,-21,4,20,1.25)
+            for y in (-10,12):box('g1',s*10,y,-16,13,3,11)
+    box('k1' if star else 'g0',0,-20,0,48.6,8.5,24.7)
+    box('g2',0,-17.5,0,49.2,5,25.5)
+    box('g4',0,-16.5,0,49.6,2,26.3)
+    for s in sides:
+        disc('g1',18*s,-18,12.7,9,4)
+        disc('g4',18*s,-17.3,15,7,2)
+        dash('g5',18*s-1,-16,16.15,4,1.5)
+    if star:
+        bevel('r1',0,20.2,1,35,9.4,28,4)
+        box('r3',0,21,14.3,32,6,5,9)
+        box('r2',-2,19,15.3,23,4.3,5,-11)
+        dash('r4',1,22.6,17.1,24,1.45,9)
+        box('r3',-3,21.6,-13,29,6,4,-9)
+        group('Scarf')
+        for i in range(4):
+            box('r'+str(3-i%2),-11-i*3,21+i*.8,-12-i*5,9-i,3.7,8,8,9,30)
+        group('Sash')
+        box('w4',0,-18,14,28,6,4,-5)
+        box('w5',0,-18.2,16,21,2.3,1,6)
+        for s in sides:
+            for j in range(4):
+                x=(6+3*j)*s;y=-21-4.3*j
+                box('w'+str(3+j%2),x,y,15+j*1.22,13-j*1.5,7,3,-s*(25+j*3),-10)
+                dash('w5',x-s*2,y,16.7+j*1.22,2.4,6,-s*(25+j*3))
+            for j in range(3):
+                box('w'+str(2+j%2),s*(6+3*j),-20-6*j,-14-j*3,15-2*j,9,4,-s*16,23)
+    else:
+        heart(0,-18,17,1.59)
+def veins(w,y,h,z=1,side=0):
+    # Irregular branching emerald facets. Lighter edges interrupt the dark pattern.
+    def mark(c,x,v,len,width,angle,d):
+        if side:box(c,d*side,v,x,.51,len,width,pitch=angle)
+        else:dash(c,x,v,d*z,width,len,angle)
+    for j in range(round(w*h/96)):
+        x=rng.uniform(-w*.37,w*.37); v=y+rng.uniform(-h*.33,h*.33)
+        a=rng.choice([42,-37,18,-67,80])
+        mark('n0' if j%2==0 else 'n1',x,v,8,5.9,a,12.31+.13*(j%2))
+        mark('n3',x,v,6,2.5,a,12.68)
+        offset=1 if j%2 else -1
+        for u,r in enumerate([a+offset*54,a-offset*17]):
+            l=5.4
+            x1= -l*sin(radians(r));y1=l*cos(radians(r))
+            mark('n4' if u==0 else 'n5',x+x1*.5,v+y1*.5,l+.36,1.32-u*.41,r,12.97+.17*u)
+            x+=x1;v+=y1
+def greenTorso():
+    group('Torso')
+    for f in sides:
+        veins(42,3,30,f)
+        for s in sides:
+            for j in (0,1):
+                u=13+8*j
+                # Paired ceramic collar rails, converging at the breast clasp.
+                if f>0:
+                    box('e0',s*u,24,0,8,8,29,-s*18)
+                    box('m4',s*u,25,0,7.6,7.62,30,-s*18)
+                    box('m5',s*u,28,0,5,3.8,26,-s*18)
+                ang=-s*(26+13*j)
+                box('e0',s*(9+4*j),16,14.2*f,8,25+j*2,5,ang)
+                box('m4',s*(9+4*j),16,15.6*f,7,25+j*2,5,ang)
+                box('m5',s*(9+4*j),16,18*f,4.2,24+j*2,1.5,ang)
+        box('m3',0,6,17*f,15,15,4.4,45)
+        box('m5',0,6.6,19*f,14,14,2,45)
+        for i in range(2):dash('m3',0,6-i*2,20.23*f,9-3*i,1.03)
+        box('m5',0,-12,13*f,5.4,18,2.6)
+        for s in sides:
+            dash('m5',s*17,-7,13.22*f,11,1.6,-s*17)
+    for j,c in enumerate(['e0','m4','n0','n3','m2','m5']):
+        disc(c,0,-8,14+j*.95,[14,13,11,10,6.8,5][j],2)
+    box('m3',0,-20,0,49,6,26)
+    for s in sides:
+        for f in sides:box('m5',s*12,-19,14*f,25,5,2,-s*-12)
+    panel('m5',0,-22,15,14,11,3,e=3)
+def knightTorso():
+    group('Torso')
+    box('w1',0,21,0,33,6,27)
+    box('w3',0,22,0,31,5,27.7)
+    for f in sides:
+        for s in sides:
+            box('w3',s*11,20,14*f,23,2.3,1.67,s*13)
+            panel('k0',s*11,10,12.83*f,22,21,2,14*s,4)
+            panel('w2',s*11,10,14*f,21,20,2.33,14*s,4)
+            panel('w3',s*10,11,15*f,17,18,1.76,14*s,3)
+            dash('w4',s*8,12,16.21*f,10,14,14*s)
+            dash('w5',s*6,14,16.62*f,2.4,8,14*s)
+            dash('w3',s*17.5,-4,12.47*f,2,16,-s*35)
+            for i in range(3):
+                y=-.3-i*5
+                box('k0',s*6,y,14*f,12,5.5,2,-s*14)
+                box('w2',s*6,y,15*f,11,4,1.55,-s*14)
+                dash('w4',s*4.5,y+.5,15.9*f,6.7,3,-s*14)
+            for j in (0,1):box(['w1','w4'][j],s*11,-20+j*1.4,14*f,25,5-j*2,3+j,18*s)
+        box('w4',0,-4,16*f,1.7,22,1)
+    box('w2',0,-14,0,48.5,2.6,27)
+    box('w4',0,-13.2,0,48.8,1,27.5)
+def shoulder(s,star):
+    if star:
+        for j,(x,y,w,h) in enumerate([(0,18,27,14),(-1,20,26,13),(-2,24,23,9)]):
+            box(['g0','g3','g4'][j],s*x,y,0,w,h,28-2*j,-s*14)
+        for f in sides:
+            box('g3',-.55*s,19.4,14.1*f,25,12,1,-s*14)
+            for x,y,w,h in [(-.5,3.8,18,1.36),(8,.5,1.4,7),(-.4,-2.6,17.9,1.4),(-8.7,-1.8,1.5,3),(-4,-.6,10.4,1.24)]:
+                box('g1',s*(x*.97+y*.242-.55),19.4+y*.97-x*.242,14.8*f,w,h,.55,-s*14)
+            box('g5',-1*s,25,14.6*f,19,1.6,.8,-s*14)
+        box('g2',s*12,19,0,4,11,21,-s*14)
+        for i in sides:box('g4',s*14,18,i*7.5,1.3,9,1.8,-s*14)
+    else:
+        box('g1',0,16,0,25,15,25)
+        box('g3',0,17,0,26,13,26)
+        bevel('g4',0,23,0,24,7,25,3)
+        bevel('g5',-1,26,2,15,3,16,2)
+        for z in sides:
+            dash('g2',0,12,13.21*z,20,2.5)
+            dash('g4',-1,19,13.3*z,16,4)
+            dash('g5',-3.5,20,13.6*z,5,1.66)
+        box('g4',s*13,17,.5,1.2,7.3,11)
+        box('g2',s*12,13,.5,2.5,2,15)
+def warriorArm(s,star):
+    a='p' if star else 'm'
+    shoulder(s,star)
+    for f in sides:
+        dash(a+'1',s*7,5,12.36*f,3,11,-s*24)
+        dash(a+'3',-s,6,12.44*f,11,8,14*s)
+        dash(a+'4',-s*2,7,12.8*f,6,2,14*s)
+    box(a+'3',s*12,5,0,1,8,13)
+    box(a+'4',s*12.6,7,-2,.58,2,6)
+    glove='e' if star else 'g'
+    box(glove+'1',0,-8,0,24.7,16,24.7,echo=1)
+    box(glove+('2' if star else '3'),0,-7,0,25.2,13,25.2)
+    for i in range(3):
+        box(glove+'0',0,-1.5-i*5,0,26.1,2,26.1,s*3)
+        box(glove+('3' if star else '4'),0,-.5-i*5,0,26.4,1.32,26.4,s*3)
+    box('g4',0,-15,0,26,2.21,26,echo=1)
+    fist='e' if star else 'm'
+    box(fist+'1',0,-20.5,0,24.7,9.6,24.7,echo=1)
+    for i in range(4):
+        x=i*5.4-8.1
+        box(fist+'2',x,-21,11,4.94,8,5)
+        box('g2',x,-21,13,4.15,4.3,2.85)
+        dash('g5',x-.6,-20.45,14.65,2.33,2.12)
+        box('g2',x,-25.5,7,4.56,2,6,echo=1)
+        box('g4',x,-26.4,7,3.7,1.1,4.35)
+        box(fist+'3',x,-25.24,-2,4.7,1.7,10)
+    box(fist+'2',-s*11,-19,6,5,9,9,-s*11)
+def greenArm(s):
+    # Pattern wraps past the shoulder so the back of a raised arm reads as emerald.
+    box('n1',0,24.11,0,20,.58,20)
+    box('n3',1,24.45,0,13,.55,12,yaw=23)
+    box('n4',-2,24.8,2,7,.48,2,yaw=-16)
+    box('m4',s*9,24.51,0,3,.58,21)
+    for f in sides:
+        dash('n3',-4,20.7,f*12.39,10,4,13*s)
+        dash('n4',-6,21.6,f*12.75,5.5,1.4,13*s)
+
+    for f in sides:
+        veins(21,8,13,f)
+        box('m2',0,-9,11*f,17,19,4)
+        box('m5',0,-9,12*f,13,18,4)
+        dash('m4',-3,-9,14.33*f,3,14)
+    veins(21,0,23,side=s)
+    box('m3',0,16,0,25.1,5,25.1)
+    box('m5',0,17,0,25.7,3.5,25.7)
+    box('m4',0,-16,0,25,5,25,echo=1)
+    box('m2',0,-20,0,24.7,9.4,24.7,echo=1)
+    box('m5',s*12.61,-9,0,1.2,17,9)
+    for j,c in enumerate(['e0','m4','m2','n3','m5']):
+        disc(c,s*(13+j),-14,0,[11,10,8,6,3][j],2,side=s)
+    for i in range(4):
+        x=i*5.5-8.25
+        box('m4',x,-22,8,4.6,7,10)
+        box('m5',x,-25,2.5,4.6,2,8,echo=1)
+        dash('m1',x,-22.4,13.1,4.7,1)
+def sword():
+    # Guard is just below the knuckles. Tip sits 78 cells from the limb pivot.
+    box('k1',0,-23,0,3.5,16,3.5)
+    for y,c,d,h in [(-26.5,'w0',17,2),(-28,'w4',16,2),(-30,'w2',14,3),(-32,'w3',11,2),(-33.6,'w4',7,1.6),(-35,'w0',4.3,2)]:
+        disc(c,0,y,0,d,h,top=True,echo=int(y==-28))
+    box('w3',0,-56.5,0,1.63,43,1.62,echo=1)
+    box('w5',-.36,-56.5,.27,1,43,1.55,echo=1)
+    box('w5',-.48,-49,.99,.6,27,.48)
+    for s in sides:box('w5',s*4,-30,4,2.4,4,2.65,34*s)
+def knightArm(s):
+    for i in range(7):
+        y=9-i*4
+        box('w0',0,y,0,24.7,3.3,24.7)
+        for f in sides:dash('w1',-s*3,y+.3,12.7*f,10,2.4)
+    for i,c in enumerate(('w0','w2','w4')):
+        box(c,0,-3+1.2*i,0,26.5-i*.24,2.64,26.5-i*.24)
+    # Long side lames and spiked wheel pauldrons.
+    box('w0',s*14,9,0,6,31,18,s*9)
+    box('w2',s*16,9,0,4,30,16,s*9)
+    box('w4',s*17.7,10,0,1.35,26,10,s*9)
+    for f in sides:
+        for j,c in enumerate(['k0','w2','w4','w0','w2','w4']):
+            disc(c,s*2,18,(11.8+j*.78)*f,[19.5,18,16,12.6,10,8][j],2.6)
+        dash('w5',s*2-2,20,17.3*f,3,4,-28)
+    bevel('w1',s*2,19,0,22,19,27,3)
+    for i in range(4):
+        a=radians(-26+i*37)
+        for j,c in enumerate(['w0','w2','w4']):
+            u=12+j*3.25
+            box(c,s*(2+sin(a)*u),18+cos(a)*u,0,7-j*2.8,6.3,7-j*2.8,-s*math.degrees(a))
+    box('w2',0,-19.8,0,24.7,9.2,24.7,echo=1)
+    box('w4',0,-16,0,25.7,3,25.7,echo=1)
+    disc('w4',13*s,-20,1,7,2,side=s)
+    disc('e3',14*s,-20,1,3,1,side=s)
+    for i in range(4):
+        x=i*5.44-8.16
+        box('w3',x,-21.76,10,4.7,6.8,6)
+        box('w4',x,-24.5,4,4.7,2,9,echo=1)
+    if s<0:sword()
+def leg(s,index):
+    star,world,green,silver=(index==i for i in range(4))
+    a=['p','g','n','w'][index];b=['e','g','m','w'][index]
+    for f in sides:
+        if green:
+            veins(20,12,19,f)
+            dash('n4',0,15,13.46*f,7,1.32,-s*27)
+            dash('n3',s*3,11,13.37*f,2.75,7,-s*9)
+        else:
+            panel(a+'3',0,13,12.46*f,18,18,.82,-s*9,4)
+            dash(a+'4',-s*3,14,13.05*f,4,13,-s*9)
+            dash(a+'1',s*8,11,12.91*f,2.3,15,-s*9)
+            dash('g4' if star else a+'5',-s*6,14,13.52*f,1.12,11,-s*9)
+        if green:box('m5',s*9,11,12.72*f,6,26,1.9,-s*12)
+    if green:veins(20,12,19,side=s)
+    else:box(a+'3',s*12.12,14,0,1,14,14)
+    box(b+'1',0,-12,0,24.35,23,24.7)
+    box(b+('4' if green else '2'),0,-12.25,0,24.49,21,25.1)
+    for f in sides:
+        dash(b+('5' if green else '3'),0,-10,13*f,14,15)
+        dash(b+('3' if green else '4'),-3,-10,13.39*f,3,14)
+        if green:dash('n2',0,-10,13.65*f,2,14)
+    if star or world:
+        for j in range(3 if star else 4):
+            box(b+'1',0,-5-4*j,0,24.65,2.5,26.1)
+            box(b+('3' if star else '4'),0,-4-4*j,0,24.8,1.45,26.6)
+    else:
+        box(b+'4',s*12.4,-11,0,1.2,15,10)
+        disc('w1' if silver else 'e0',s*12.6,1,0,11.4,2.6,side=s)
+        disc(b+'4',s*14,1,0,8,2,side=s)
+    if world:heart(0,1,14.7,1.77)
+    else:
+        k='g' if star else b
+        for j,c in enumerate([k+'0',k+'3',k+'4']):
+            disc(c,0,1,13.22+j*1.27,13.1-j*1.66,2.7)
+        dash(k+'5',-2,3,17.24,4.6,2.3,19)
+    box(b+'0',0,-23,2,24.6,3.3,30)
+    box(b+'1',0,-24.75,2,19.8,.66,24)
+    for tread in (-5,2,9):
+        box(b+'2',0,-25.17,tread,16,.55,3.4)
+    box(b+('4' if green else '3'),0,-20.4,9,23.88,4.42,16)
+    dash(b+'5',-3,-20,17.15,12,1.4)
+import random
+rng=random.Random(719)
+for i,name in enumerate(['Star Platinum','The World','Hierophant Green','Silver Chariot']):
+    start(name)
+    bases[name]={'Head':['b3','m3','n2','w1'][i],'Torso':['p2','m2','n2','k1'][i]}
     group('Head',0,36)
-    face(star)
-    torso(star)
-    for side in (-1,1):arm(side,star);leg(side,star)
+    if i<2:
+        face(i==0)
+        for bone in ('Head','Hair'):
+            for row in data[model].get(bone,[]):
+                for j in [1,2,3,4,5,6]:row[j]*=1.36 if j not in (2,5) else 1.21
+                if bone=='Head' and row[3]<-10: row[3]-=1.63
+    else:metalFace(i==3)
+    if i<2:warrior(i==0)
+    elif i==2:greenTorso()
+    else:knightTorso()
+    for s in sides:
+        limb='Left ' if s==1 else 'Right '
+        group(limb+'Arm',s*36,0)
+        bases[name][part]=['p2','m2','n2','k1'][i]
+        if i<2:warriorArm(s,i==0)
+        elif i==2:greenArm(s)
+        else:knightArm(s)
+        group(limb+'Leg',s*12,-48)
+        bases[name][part]=['p2','g2','n2','w1'][i]
+        leg(s,i)
+
 arrow()
 out=['-- Blender pixel relief. Color, local translation, extent, XYZ rotation and echo mask.','return {','Palette={'+','.join('0x'+c for c in col.values())+'},']
+out.append("Bases={")
+for name,tints in bases.items():
+    out.append('["'+name+'"]={'+','.join('["%s"]=%d'%(k,pal.index(v)+1) for k,v in tints.items())+'},')
+out.append("},")
 mats={}
 def material(i):
     if i not in mats:
@@ -402,26 +580,48 @@ for name,parts in data.items():
         out.append('},')
     out.append('},')
 Path('src/client/Reliefs.luau').write_text('\n'.join(out+['}'])+'\n')
+# Local inspection only. At runtime these surfaces are supplied by Roblox.
 if '--render' in sys.argv:
+    gray=bpy.data.materials.new('Dummy')
+    gray.diffuse_color=(.43,.43,.43,1)
+    names=list(bases)
+    bases['Dummy']={k:None for k in bases[names[0]]}
+    for name,colors in bases.items():
+        for key,tint in colors.items():
+            if key=='Head':
+                bpy.ops.mesh.primitive_cylinder_add(vertices=32,radius=15,depth=30)
+                ob=bpy.context.object
+                mod=ob.modifiers.new('Classic round edge','BEVEL')
+                mod.width=4;mod.segments=5
+                bpy.ops.object.modifier_apply(modifier=mod.name)
+                bpy.ops.object.shade_smooth_by_angle()
+            else:
+                bpy.ops.mesh.primitive_cube_add(size=1)
+                ob=bpy.context.object
+                ob.dimensions=(48 if key=='Torso' else 24,24,48)
+                bpy.ops.object.transform_apply(location=False,rotation=False,scale=True)
+            ob.location=roots[names[0],key]
+            ob.data.materials.append(material(pal.index(tint)+1) if tint else gray)
+            ob['character']=name
+            ob.name=name+' • '+key;ob.data.name=key
     sc.render.engine='BLENDER_WORKBENCH'
     sc.view_settings.view_transform='Standard'
     sh=sc.display.shading
     sh.light='STUDIO';sh.studio_light='paint.sl';sh.color_type='MATERIAL'
     sh.show_specular_highlight=False
-    sh.show_cavity=True;sh.cavity_type='WORLD';sh.cavity_valley_factor=1.6
+    sh.show_cavity=True;sh.cavity_type='WORLD';sh.cavity_valley_factor=1.36
     sh.show_object_outline=True;sh.object_outline_color=(.005,.003,.014)
-    sc.world=bpy.data.worlds.new('Slate');sc.world.color=(.072,.088,.142)
+    sc.world=bpy.data.worlds.new('Slate');sc.world.color=(.047,.057,.097)
     sh.background_type='WORLD'
-    sc.render.resolution_x=480;sc.render.resolution_y=600;sc.render.resolution_percentage=100
+    sc.render.resolution_x=500;sc.render.resolution_y=640;sc.render.resolution_percentage=100
     camera=bpy.data.objects.new('Preview',bpy.data.cameras.new('Preview'))
     sc.collection.objects.link(camera);sc.camera=camera
-    camera.data.type='ORTHO'
-    for i,name in enumerate(data):
+    camera.data.type='ORTHO';camera.data.ortho_scale=161
+    for i,name in enumerate(bases):
         for obj in sc.objects:
             if obj!=camera:obj.hide_render=obj.get('character')!=name
-        camera.data.ortho_scale=154 if i<2 else 80
-        for j,loc in enumerate([(0,-300,0),(300,0,0),(0,300,0),(164,-300,65)]):
-            camera.location=Vector(loc)+Vector((0,0,-5 if i<2 else 0))
+        for j,loc in enumerate([(0,-300,0),(300,0,0),(0,300,0),(-164,-300,65)]):
+            camera.location=Vector(loc)+Vector((0,0,-6))
             camera.rotation_euler=(-Vector(loc)).to_track_quat('-Z','Y').to_euler()
-            sc.render.filepath='../view%d%d.png'%(i,j)
+            sc.render.filepath='../inspect%d%d.png'%(i,j)
             bpy.ops.render.render(write_still=True)

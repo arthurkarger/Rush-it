@@ -96,7 +96,16 @@ Run:BindToRenderStep("StandDisplay", Enum.RenderPriority.Camera.Value + 1, funct
         elseif (cam.CFrame.Position - root.Position).Magnitude > 155 then
             s.model.Parent = nil
         else
-            local shake = Display.draw(s, root, now, dt)
+            -- Distant rigs need fewer joint updates. Always use the server clock
+            -- for contacts and draw the local player's Stand at render rate.
+            local far = char ~= me.Character and (cam.CFrame.Position - root.Position).Magnitude > 52
+            s.elapsed = (s.elapsed or 0) + dt
+            if far and s.elapsed < 1 / 24 then
+                continue
+            end
+            s.distant = far
+            local shake = Display.draw(s, root, now, s.elapsed)
+            s.elapsed = 0
             if char == me.Character then
                 magnitude = math.max(magnitude, shake)
             end

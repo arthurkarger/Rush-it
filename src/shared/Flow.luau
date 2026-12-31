@@ -1,5 +1,6 @@
 -- Deterministic timing. Only the server takes input and advances this clock.
 local Flow = {
+    roster = table.freeze({ "Star Platinum", "The World", "Hierophant Green", "Silver Chariot" }),
     duration = 4.65,
     reveal = 2.33,
     show = 0.54,
@@ -34,7 +35,7 @@ function Flow.use(s, t, random)
     if s.mode ~= "carry" then
         return false
     end
-    s.kind = if random:NextInteger(1, 2) == 1 then "Star Platinum" else "The World"
+    s.kind = Flow.roster[random:NextInteger(1, #Flow.roster)]
     switch(s, "awakening", t)
     return true
 end

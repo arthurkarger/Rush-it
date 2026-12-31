@@ -5,11 +5,21 @@ local Flow = require(Storage.Stands.Flow)
 local Display = {}
 local Sculpt = require(script.Parent.Sculpt)
 local CF = CFrame.new
+local template = Storage:WaitForChild("StandRig")
+for _, name in
+    { "Humanoid", "Head", "Torso", "Right Arm", "Left Arm", "Right Leg", "Left Leg", "HumanoidRootPart" }
+do
+    template:WaitForChild(name)
+end
+template.HumanoidRootPart:WaitForChild("RootJoint")
+for _, name in { "Left Shoulder", "Right Shoulder", "Left Hip", "Right Hip", "Neck" } do
+    template.Torso:WaitForChild(name)
+end
 function Display.new(char, kind)
-    if kind ~= "Star Platinum" and kind ~= "The World" then
+    if not table.find(Flow.roster, kind) then
         return nil
     end
-    local model = Instance.new("Model")
+    local model = template:Clone()
     model.Name = kind
     local s = { char = char, model = model, parts = {}, kind = kind, seq = -1, mode = "off" }
     Sculpt.attach(s)
@@ -27,6 +37,9 @@ function Display.change(s, mode, stamp, combo, seq)
 end
 function Display.draw(s, root, now, dt)
     local t = math.max(0, now - s.start)
+    if s.mode == "awakening" and t < Flow.reveal then
+        return 0
+    end
     local poses, visibility = Motion.solve(s, t, now, root.CFrame, dt)
     Sculpt.paint(s, poses, visibility, now)
     if not s.model.Parent then
@@ -51,8 +64,9 @@ function Display.draw(s, root, now, dt)
     end
     if step > s.contact then
         s.contact = step
-        local arm = poses[step % 2 == 1 and "Right Arm" or "Left Arm"]
-        local tip = arm * Vector3.new(0, -1.15, 0)
+        local blade = s.kind == "Silver Chariot"
+        local arm = poses[(blade or step % 2 == 1) and "Right Arm" or "Left Arm"]
+        local tip = arm * Vector3.new(0, blade and -3.25 or -1.1, 0)
         FX.contact(CF(tip) * root.CFrame.Rotation, heavy, rapid, s.kind)
         return heavy and 0.18 or (rapid and 0.048 or 0.081)
     end

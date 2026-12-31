@@ -3,6 +3,12 @@ local Flow = require(game:GetService("ReplicatedStorage").Stands.Flow)
 local CF, A, V = CFrame.new, CFrame.Angles, Vector3.new
 local pi, sin = math.pi, math.sin
 local Motion = {}
+local prefix = {
+    ["Star Platinum"] = "Star",
+    ["The World"] = "World",
+    ["Hierophant Green"] = "Green",
+    ["Silver Chariot"] = "Silver",
+}
 local function smooth(x)
     x = math.clamp(x, 0, 1)
     return x * x * (3 - 2 * x)
@@ -29,55 +35,91 @@ local function sample(name, u)
         CF(0, 0, -value(21)),
     }
 end
+-- Keep the point of the rapier aligned with the same hit clock as the unarmed combo.
+local function fencing(mode, t, combo)
+    local u, index, extension
+    if mode == "rush" then
+        u = math.max(0, t - Flow.wind) / Flow.beat
+        index = math.floor(u + 0.5) % 4 + 1
+        extension = t < Flow.wind and smooth(t / Flow.wind) ^ 3 or (0.5 + 0.5 * math.cos(2 * pi * u))
+        return sample("Flurry", t < Flow.wind and 0.5 + t / Flow.wind * 0.5 or u % 1), extension, index
+    end
+    local heavy = mode == "finish"
+    index = heavy and 4 or combo
+    local hit, span =
+        heavy and Flow.finishHit or Flow.contact[index], heavy and Flow.finish or Flow.gap[index]
+    if t < hit then
+        u = t / hit
+        extension = smooth((u - 0.36) / 0.64)
+        u *= 2 / 3
+    else
+        u = (t - hit) / (span - hit)
+        extension = 1 - smooth((u - 0.08) * 1.6)
+        u = (2 + u) / 3
+    end
+    return sample("Thrust", u), extension, index
+end
 function Motion.solve(s, t, now, root, dt)
     local mode = s.mode
+    local style = prefix[s.kind] or "Star"
+    local blade = style == "Silver"
     local cycle = now * 2.78
     local travel = s.travel or 0
     local pose, visibility = nil, 1
     local offset = V(2.12 + 0.1 * sin(cycle * 0.5), 0.91 + 0.18 * sin(cycle), 1.68 + 0.11 * sin(cycle))
     if mode == "awakening" then
         local u = math.clamp((t - Flow.reveal) / (Flow.duration - Flow.reveal), 0, 1)
-        pose = sample(s.kind == "The World" and "WorldReveal" or "StarReveal", u)
+        pose = sample(style .. "Reveal", u)
         visibility = smooth(u * 3.3)
         offset = V(0.5, -0.8, 1.42):Lerp(offset, smooth(u * 2.5)) + V(0.35, 0.51, 0) * sin(pi * u)
         travel = 0
     elseif mode == "show" then
         local a = t / Flow.show
         visibility = smooth(a * 1.37)
-        pose = sample("Show", a)
+        pose = sample(style .. "Reveal", a)
         offset = V(0.36, -0.25, 0.8):Lerp(offset, smooth(a * 1.25))
             + V(0.39, 0.24, 0.21) * sin(pi * math.min(1, a))
         travel = 0
     elseif mode == "hide" then
         local a = t / Flow.hide
         visibility = 1 - smooth(a)
-        pose = sample("Hide", a)
+        pose = sample(style .. "Reveal", 1 - a)
         offset = offset:Lerp(V(0, 0.18, 0.1), smooth(a))
         travel *= math.exp(-dt * 14)
     elseif mode == "jab" then
         local c = s.combo
         local a = t / Flow.contact[c]
-        pose = sample("Jab" .. c, t / Flow.gap[c])
+        if not blade then
+            pose = sample("Jab" .. c, t / Flow.gap[c])
+        end
         travel = (s.entry or 0) + (1 - (s.entry or 0)) * smooth(a * 1.19)
         if c == 4 then
             travel *= 1 - smooth((t - 0.39) / 0.29)
         end
     elseif mode == "rush" then
         travel = math.max(s.entry or 0, smooth(t / Flow.wind * 1.19))
-        if t < Flow.wind then
-            pose = sample("Wind", t / Flow.wind)
-        else
-            pose = sample("Rush", ((t - Flow.wind) / (Flow.beat * 2)) % 1)
+        if not blade then
+            if t < Flow.wind then
+                pose = sample("Wind", t / Flow.wind)
+            else
+                pose = sample("Rush", ((t - Flow.wind) / (Flow.beat * 2)) % 1)
+            end
         end
     elseif mode == "finish" then
         travel = 1 - smooth((t - 0.32) / 0.30)
-        pose = sample("Finish", t / Flow.finish)
+        if not blade then
+            pose = sample("Finish", t / Flow.finish)
+        end
     else
-        pose = sample(s.kind == "The World" and "WorldRest" or "StarRest", (now / 2.26) % 1)
+        pose = sample(style .. "Rest", (now / 2.26) % 1)
         travel = (s.entry or 0) * (1 - smooth((t - 0.035) / 0.21))
     end
+    local thrust, line
+    if blade and (mode == "jab" or mode == "rush" or mode == "finish") then
+        pose, thrust, line = fencing(mode, t, s.combo)
+    end
     -- Sweep around the shoulder, clearing the player's body in both directions.
-    local front = V(0.18, 0.49 + 0.035 * sin(cycle * 2), -3.56)
+    local front = V(0.18, 0.49 + 0.035 * sin(cycle * 2), blade and -2.14 or -3.56)
     offset = offset:Lerp(front, travel) + V(1.29, 0.14, 0) * sin(travel * pi)
     s.travel = travel
     if s.blend and t < 0.065 then
@@ -86,13 +128,22 @@ function Motion.solve(s, t, now, root, dt)
             pose[j] = s.blend[j]:Lerp(pose[j], w)
         end
     end
-    s.pose = pose
     if not s.base or (s.base.Position - root.Position).Magnitude > 9 then
         s.base = root
     end
     s.base = s.base:Lerp(root, 1 - math.exp(-dt * (12 + 45 * travel)))
     local body = s.base * CF(offset) * pose[1]
+    if thrust then
+        local shoulder = body * CF(1, 0.5, 0)
+        local target = s.base
+            * V((line % 2 == 0 and -0.95 or -0.18), ({ 0.72, 1.44, 0.23, 1.07 })[line], -6.6)
+        local aim = CFrame.lookAt(shoulder.Position, target) * A(pi / 2, 0, 0)
+        pose[3] = pose[3]:Lerp(body.Rotation:ToObjectSpace(aim.Rotation), thrust)
+        pose[7] = CF(0, 0, -(line == 4 and 0.46 or 0.18) * thrust)
+    end
+    s.pose = pose
     return {
+        HumanoidRootPart = s.base * CF(offset),
         Torso = body,
         Head = body * CF(0, 1, 0) * pose[2] * CF(0, 0.5, 0),
         ["Right Arm"] = body * CF(1, 0.5, 0) * pose[7] * pose[3] * CF(0.5, -0.5, 0),

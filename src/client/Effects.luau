@@ -10,7 +10,11 @@ local rgb = Color3.fromRGB
 local violet, lavender, gold, white =
     rgb(125, 54, 255), rgb(203, 160, 255), rgb(255, 194, 63), rgb(255, 250, 234)
 local function palette(kind)
-    if kind == "The World" then
+    if kind == "Hierophant Green" then
+        return rgb(6, 192, 126), rgb(103, 255, 150), rgb(209, 255, 233)
+    elseif kind == "Silver Chariot" then
+        return rgb(117, 161, 225), rgb(139, 244, 255), rgb(247, 252, 255)
+    elseif kind == "The World" then
         return rgb(255, 167, 18), rgb(192, 255, 86), rgb(255, 235, 135)
     end
     return violet, rgb(77, 190, 255), lavender
@@ -154,6 +158,10 @@ local function trail(arm, ghost, kind)
     local t = Instance.new("Trail")
     t.Attachment0 = point(arm, V(-0.46, -0.9, 0))
     t.Attachment1 = point(arm, V(0.46, -0.9, 0))
+    if kind == "Silver Chariot" and (ghost or arm.Name == "Right Arm") then
+        t.Attachment0.Position = V(0, -1.54, 0)
+        t.Attachment1.Position = V(0, -3.25, 0)
+    end
     t.FaceCamera = true
     t.LightInfluence = 0
     t.LightEmission = 0.66
@@ -184,6 +192,26 @@ function FX.bind(s)
     s.aura = sparks(torso, accent, 0, 0.54, 0.86, 2.7)
     s.aura.Rate = 6
     s.trails = { trail(s.parts["Right Arm"], false, s.kind), trail(s.parts["Left Arm"], false, s.kind) }
+    if s.kind == "Hierophant Green" then
+        s.filaments = {}
+        for j = 1, (mobile and 2 or 3) do
+            local a, b = point(torso, V(0, 0, 0)), point(torso, V(0, 0, 0))
+            local arc = line(torso, a, b, 0.052, accent)
+            arc.Segments = 9
+            arc.Transparency = NumberSequence.new(0.26, 1)
+            arc.CurveSize0, arc.CurveSize1 = 2.6, -1.5
+            table.insert(s.filaments, arc)
+        end
+    elseif s.kind == "Silver Chariot" then
+        s.glints = {}
+        for j = 1, 2 do
+            local glint = Sculpt.control(s.model, "Polish")
+            glint.Color = hot
+            glint.Material = Enum.Material.Neon
+            glint.Size = V(0.033, 0.48, 0.033)
+            table.insert(s.glints, glint)
+        end
+    end
     s.copies = {}
     s.bits = {}
     for j = 1, (mobile and 9 or 15) do
@@ -191,14 +219,18 @@ function FX.bind(s)
         p.Material = Enum.Material.Neon
         p.Color = if j % 3 == 0 then accent elseif j % 2 == 0 then primary else hot
         local k = 0.034 + (j % 4) * 0.021
-        p.Size = V(k, k, k)
+        p.Size = if s.filaments
+            then V(k, 2.15 * k, k)
+            elseif s.glints then V(0.4 * k, 2.74 * k, 0.4 * k)
+            else V(k, k, k)
         table.insert(s.bits, p)
     end
 end
 local function borrow(s)
-    for j = 1, (mobile and 8 or 12) do
+    for j = 1, (mobile and 6 or 10) do
         local arm = Sculpt.control(s.model, "Echo joint")
-        local piece = Sculpt.make(s.kind, j % 2 == 1 and "Right Arm" or "Left Arm", s.model, true)
+        local piece =
+            Sculpt.make(s.kind, (s.glints or j % 2 == 1) and "Right Arm" or "Left Arm", s.model, true)
         s.copies[j] = { arm = arm, trail = trail(arm, true, s.kind), shape = piece }
     end
 end
@@ -243,7 +275,7 @@ end
 
 -- A fan of actual R6 arm copies follows staggered, outward-curving trajectories.
 local function echoes(s, t)
-    local active = s.mode == "rush" and t >= 0.135
+    local active = not s.distant and s.mode == "rush" and t >= 0.135
     if not active and not s.echoing then
         return
     end
@@ -267,11 +299,21 @@ local function echoes(s, t)
         local start = V(side * 1.16, 0.5, 0.15)
         local goal =
             V(side * (0.78 + 0.78 * sin(theta)), 0.54 + 1.27 * cos(theta), -3.4 - 0.47 * sin(theta * 3))
+        if s.glints then
+            start = V(1.16, 0.48, -1.2)
+            goal = V(sin(theta) * 1.32, 0.36 + 1.04 * cos(theta), -2.56 - 0.34 * sin(theta * 3))
+        end
         local bend = V(side * (0.76 + 0.4 * cos(theta)), 0.74 * sin(theta), 0)
+        if s.glints then
+            bend = V(0, 0, 0)
+        end
         local v = 1 - (1 - u) ^ 2
         local tip = start:Lerp(goal, v) + bend * sin(pi * v)
         local dir = (goal - start + bend * (pi * cos(pi * v))).Unit
-        local frame = s.base * CF(0.17, 0.48, -3.52)
+        local frame = s.base * CF(0.17, 0.48, s.glints and -2.14 or -3.52)
+        if s.glints then
+            dir = V(0.21 * sin(theta) - 0.16, 0.18 * cos(theta), -1).Unit
+        end
         copy.arm.CFrame = frame * CFrame.lookAt(tip - dir * 0.89, tip) * A(pi * 0.5, 0, 0)
         if copy.pass ~= pass then
             copy.pass = pass
@@ -292,6 +334,25 @@ function FX.animate(s, t, now, visible)
     end
     local casting = s.mode == "awakening" or s.mode == "show" or s.mode == "hide"
     local attacking = s.mode == "jab" or s.mode == "rush" or s.mode == "finish"
+    if s.filaments then
+        for j, arc in s.filaments do
+            local angle = now * 2.3 + j * 2.4
+            local radius = attacking and 1.31 or 1.88
+            local x, z = cos(angle) * radius, sin(angle) * radius
+            arc.Enabled = visible > 0.2
+            arc.Attachment0.CFrame = CF(x, -1.85 + 0.5 * sin(angle), z) * A(0, -angle, 1.18)
+            arc.Attachment1.CFrame = CF(-z, 1.5 + 0.38 * cos(angle), x) * A(0, -angle - 0.8, 1.07)
+            arc.Width0 = visible * (casting and 0.12 or 0.046)
+        end
+    elseif s.glints then
+        local u = (now * 0.68) % 1
+        for j, p in s.glints do
+            p.CFrame = s.parts["Right Arm"].CFrame
+                * CF(0, -1.53 - 1.65 * u, -0.043)
+                * A(0, 0, pi * 0.5 * j + 0.43)
+            p.Transparency = 1 - visible * math.sin(pi * u) ^ 6
+        end
+    end
     s.glow.FillTransparency = math.clamp(casting and 0.54 + 0.44 * visible or 0.96, 0, 1)
     s.glow.OutlineTransparency = 1 - visible * (attacking and 0.86 or 0.91)
     s.glow.OutlineColor = attacking and accent or rgb(19, 11, 40)
@@ -328,12 +389,17 @@ function FX.burst(cf, kind)
         cube.Material = Enum.Material.Neon
         cube.Transparency = 0.12
         cube.Size = Vector3.one * (0.11 + 0.13 * (j % 3))
+        if kind == "Hierophant Green" then
+            cube.Size *= V(0.67, 1.61, 0.67)
+        elseif kind == "Silver Chariot" then
+            cube.Size *= V(0.22, 3.2, 0.22)
+        end
         cube.CFrame = cf * CF(d * 1.09) * A(angle, 0, angle)
-        tween(
-            cube,
-            0.45 + 0.07 * (j % 6),
-            { CFrame = cf * CF(d * (4 + j % 5)) * A(angle + 2, 1.1, angle + 2), Size = Vector3.one * 0.025, Transparency = 1 }
-        )
+        tween(cube, 0.45 + 0.07 * (j % 6), {
+            CFrame = cf * CF(d * (4 + j % 5)) * A(angle + 2, 1.1, angle + 2),
+            Size = Vector3.one * 0.025,
+            Transparency = 1,
+        })
     end
     -- Short segmented bolts only at the reveal. Leave the silhouette clear afterwards.
     for j = 1, 7 do

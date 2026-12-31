@@ -170,6 +170,13 @@ local function makeDummy()
     rig.Archivable = true
     return rig
 end
+local function distribute(rig)
+    local template = rig:Clone()
+    template.Name = "StarterCharacter"
+    template.Parent = Starter
+    rig.Name = "StandRig"
+    rig.Parent = Storage
+end
 local dummy
 for attempt = 1, 3 do
     local ok, result = pcall(makeDummy)
@@ -181,9 +188,7 @@ for attempt = 1, 3 do
     task.wait(0.3 * attempt)
 end
 if dummy then
-    local template = dummy:Clone()
-    template.Name = "StarterCharacter"
-    template.Parent = Starter
+    distribute(dummy)
 else
     -- Allow entry during a temporary avatar-service outage and retry in the background.
     task.spawn(function()
@@ -194,9 +199,7 @@ else
                 dummy = result
             end
         until dummy
-        local template = dummy:Clone()
-        template.Name = "StarterCharacter"
-        template.Parent = Starter
+        distribute(dummy)
     end)
 end
 Players.CharacterAutoLoads = true
