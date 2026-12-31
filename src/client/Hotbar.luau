@@ -124,18 +124,14 @@ function Hotbar.new(send)
     local scale = ui("UIScale", row, {})
     local q, caption, litQ, pressQ = slot(row, 1, "Stand", "Q", rgb(202, 149, 255), rgb(69, 32, 119))
     local shield, _, litF, pressF = slot(row, 2, "Defesa", "F", rgb(140, 230, 255), rgb(18, 76, 113), "Guard")
-    local rail = ui(
-        "Frame",
-        shield,
-        {
-            Name = "GuardMeter",
-            Position = px(5, 98),
-            Size = px(84, 5),
-            BackgroundColor3 = ink,
-            BorderSizePixel = 0,
-            Visible = false,
-        }
-    )
+    local rail = ui("Frame", shield, {
+        Name = "GuardMeter",
+        Position = px(5, 98),
+        Size = px(84, 5),
+        BackgroundColor3 = ink,
+        BorderSizePixel = 0,
+        Visible = false,
+    })
     local fill =
         ui("Frame", rail, { Size = rel(1, 1), BackgroundColor3 = rgb(140, 230, 255), BorderSizePixel = 0 })
     local result = label(gui, "", rel(0.055, 0.385), px(160, 28))
@@ -185,6 +181,27 @@ function Hotbar.new(send)
         end
         shape(0.18, 0.41, 0.115, 0.205)
     end
+    local upper
+    if fist then
+        upper = ui("TextButton", gui, {
+            Name = "Uppercut",
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Text = "↑",
+            TextSize = 30,
+            Font = Enum.Font.GothamBold,
+            TextColor3 = white,
+            BackgroundColor3 = ink,
+            BackgroundTransparency = 0.19,
+            BorderSizePixel = 0,
+            Visible = false,
+        })
+        ui("UICorner", upper, { CornerRadius = UDim.new(1, 0) })
+        ui(
+            "UIStroke",
+            upper,
+            { Thickness = 1.6, Color = rgb(133, 226, 255), ApplyStrokeMode = Enum.ApplyStrokeMode.Border }
+        )
+    end
     local abilities, ends = {}, {}
     local active, kind, holding, blocking, striking, current
     local repeatAt = 0
@@ -214,6 +231,8 @@ function Hotbar.new(send)
             else
                 fist.Position = UDim2.new(1, small and -61 or -94, 1, small and -210 or -305)
             end
+            upper.Size = px(d - 6, d - 6)
+            upper.Position = fist.Position - px(d + 6, 0)
         end
     end
     gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
@@ -266,17 +285,24 @@ function Hotbar.new(send)
         end)
     end
     local Kind = Enum.UserInputType
-    local function startPunch(input)
+    local route = "punch"
+    local function startPunch(input, lift)
         if blocking or holding or striking then
             return
         end
         if current == "idle" or current == "jab" then
+            route = lift and "upper" or "punch"
             striking = input
             repeatAt = workspace:GetServerTimeNow() + 0.17
         end
-        send("punch")
+        send(lift and "upper" or "punch")
     end
     if fist then
+        upper.InputBegan:Connect(function(input)
+            if input.UserInputType == Kind.Touch or input.UserInputType == Kind.MouseButton1 then
+                startPunch(input, true)
+            end
+        end)
         fist.InputBegan:Connect(function(input)
             if input.UserInputType == Kind.Touch or input.UserInputType == Kind.MouseButton1 then
                 startPunch(input)
@@ -353,7 +379,7 @@ function Hotbar.new(send)
         if not row.Visible then
             return false
         end
-        for _, b in { row, q, shield, fist } do
+        for _, b in { row, q, shield, fist, upper } do
             local a, v = b.AbsolutePosition, b.AbsoluteSize
             if
                 b.Visible
@@ -373,6 +399,8 @@ function Hotbar.new(send)
         end
         if input.KeyCode == Enum.KeyCode.Q then
             toggle()
+        elseif input.KeyCode == Enum.KeyCode.X then
+            startPunch(input, true)
         elseif input.KeyCode == Enum.KeyCode.F then
             begin("F", input)
         elseif input.UserInputType == Kind.MouseButton1 and not inside(input.Position) then
@@ -398,12 +426,19 @@ function Hotbar.new(send)
     end)
     local function status(mode, name, cast)
         active = mode == "idle" or mode == "rush" or mode == "jab" or mode == "finish" or mode == "skill"
+        if current == "awakening" and mode == "idle" then
+            hint(
+                if UIS.TouchEnabled then "Segure ↑ para o combo aéreo" else "Segure X para o combo aéreo"
+            )
+            untilTime += 1.6
+        end
         current = mode
         if mode ~= "idle" and mode ~= "jab" then
             striking = nil
         end
         if fist then
             fist.Visible = active
+            upper.Visible = active
         end
         if mode == "empty" then
             result.Visible, target, deadline = false, nil, 0
@@ -452,7 +487,7 @@ function Hotbar.new(send)
                 striking = nil
             else
                 repeatAt = t + 0.125
-                send("punch")
+                send(route)
             end
         end
         for key, v in abilities do

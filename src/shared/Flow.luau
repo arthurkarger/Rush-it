@@ -26,6 +26,22 @@ local Flow = {
     perfect = 0.2,
     guardMax = 40,
 }
+-- One beat map for contact, recovery, movement, sound and both R6 rigs.
+-- period, reach, radius, final impulse, lift, leading step, recoil side.
+local patterns = {
+    ["Star Platinum"] = { 0.083, 7.55, 2.85, 49, 25, 1.18, 0 },
+    ["The World"] = { 0.091, 7.75, 3.15, 55, 15, 1.05, -0.12 },
+    ["Hierophant Green"] = { 0.098, 8.45, 2.70, 39, 21, 0.55, 0.19 },
+    ["Silver Chariot"] = { 0.072, 8.00, 2.22, 43, 11, 1.55, 0 },
+    ["King Crimson"] = { 0.088, 7.35, 3.06, 51, 18, 1.32, 0.23 },
+    ["Crazy Diamond"] = { 0.094, 7.60, 3.20, 46, 32, 1.14, -0.18 },
+}
+function Flow.pattern(kind)
+    return patterns[kind] or patterns["Star Platinum"]
+end
+function Flow.rate(kind)
+    return Flow.pattern(kind)[1]
+end
 function Flow.new()
     return { mode = "empty", start = 0, seq = 0, last = -10, combo = 0, hits = 0 }
 end
@@ -49,12 +65,14 @@ function Flow.use(s, t, random)
     switch(s, "awakening", t)
     return true
 end
-local function jab(s, t)
+local function jab(s, t, upper)
     s.combo = if t - s.last <= Flow.comboWindow then s.combo % 4 + 1 else 1
     s.last = t
     switch(s, "jab", t)
-    if s.combo == 4 then
-        s.variant = s.airborne and "Slam" or "Launch"
+    if s.combo == 3 and upper and not s.airborne then
+        s.variant = "Upper"
+    elseif s.combo == 4 then
+        s.variant = (s.airborne or (s.followUntil and t <= s.followUntil)) and "Slam" or "Launch"
     end
 end
 function Flow.input(s, command, t)
@@ -66,11 +84,11 @@ function Flow.input(s, command, t)
         elseif mode == "idle" or mode == "rush" or mode == "jab" or mode == "finish" then
             switch(s, "hide", t)
         end
-    elseif command == "punch" then
+    elseif command == "punch" or command == "upper" then
         if mode == "idle" then
-            jab(s, t)
+            jab(s, t, command == "upper")
         elseif mode == "jab" and s.combo < 4 and t - s.start >= Flow.gap[s.combo] - Flow.buffer then
-            s.queued = true
+            s.queued = command
         end
     elseif command == "press" and mode == "idle" then
         s.combo = 0
@@ -100,8 +118,8 @@ function Flow.advance(s, t, hit)
             end
         end
         if age >= Flow.gap[s.combo] then
-            if s.queued == true then
-                jab(s, t)
+            if s.queued then
+                jab(s, t, s.queued == "upper")
             else
                 switch(s, "idle", t)
             end
@@ -113,7 +131,7 @@ function Flow.advance(s, t, hit)
         if age >= Flow.wind and s.released and s.hits > 0 then
             switch(s, "finish", t)
         else
-            local due = math.floor((age - Flow.wind) / Flow.beat) + 1
+            local due = math.floor((age - Flow.wind) / Flow.rate(s.kind)) + 1
             if due > s.hits then
                 -- Never stack delayed damage if the server missed frames.
                 s.hits = due

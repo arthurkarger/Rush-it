@@ -3,6 +3,7 @@ local Debris = game:GetService("Debris")
 local Tween = game:GetService("TweenService")
 local Input = game:GetService("UserInputService")
 local mobile = Input.TouchEnabled
+local Flow = require(game:GetService("ReplicatedStorage").Stands.Flow)
 local FX = {}
 local V, CF, A = Vector3.new, CFrame.new, CFrame.Angles
 local pi, sin, cos = math.pi, math.sin, math.cos
@@ -96,6 +97,9 @@ local function ring(root, r, w, color, duration, tilt)
     end
 end
 local function shards(root, count, size, color, duration)
+    if mobile then
+        count = math.ceil(count * 0.57)
+    end
     for i = 1, count do
         local a = 2 * pi * i / count + 0.2 * math.sin(i * 31)
         local d = V(cos(a), sin(a), 0.5 * sin(i * 11))
@@ -307,24 +311,73 @@ function FX.summon(cf, recall, kind)
         ring(root, 2.7, 0.21, color, 0.34, A(0.22, 0, 0.5))
     end
 end
+-- Asymmetric swept ribbons. Local -Z is the impulse direction and each
+-- streak has a bright advancing edge and a tapering wake.
+function FX.pressure(cf, kind, length, radius, life)
+    local core, edge, hot = palette(kind)
+    local base = anchor(cf, life + 0.055)
+    local count = mobile and 4 or 7
+    local narrow = kind == "Silver Chariot"
+    local bend = if narrow
+        then 0.03
+        elseif kind == "Hierophant Green" then 0.88
+        elseif kind == "King Crimson" then -0.62
+        else 0.39
+    for j = 1, count do
+        local angle = j * 2 * pi / count + sin(3 * j) * 0.28
+        local path = V(cos(angle), sin(angle), 0)
+        local span = radius * (0.74 + 0.25 * cos(j * 3.1)) * (narrow and 0.63 or 1)
+        local along = V(0, 0, -length * (0.67 + 0.29 * sin(j * 5)))
+        local root = point(base, path * 0.17)
+        local tip = point(base, path * span * 0.29 + along * 0.17)
+        root.Axis, tip.Axis = path, path
+        local ray = line(base, root, tip, 0.04, j % 3 == 0 and hot or j % 2 == 1 and edge or core)
+        ray.Width1 = math.min(0.44, radius * 0.15) * (j % 2 == 0 and 0.54 or 1)
+        ray.Segments = mobile and 4 or 7
+        ray.CurveSize0, ray.CurveSize1 = bend * span, -bend * span * 0.64
+        tween(tip, life * 0.82, { Position = path * span + along })
+        tween(root, life, { Position = path * span * 1.3 + along * 0.74 })
+        tween(ray, life, { Width0 = 0, Width1 = 0, CurveSize0 = 0, CurveSize1 = 0 })
+    end
+end
+function FX.dust(root, wall)
+    local dust = Instance.new("ParticleEmitter")
+    dust.Texture = "rbxasset://textures/particles/smoke_main.dds"
+    dust.Color = ColorSequence.new(rgb(170, 165, 158), rgb(102, 108, 125))
+    dust.Lifetime = NumberRange.new(0.26, 0.61)
+    dust.Transparency = NumberSequence.new(0.58, 1)
+    dust.Size = NumberSequence.new(0.64, wall and 4.7 or 3.65)
+    dust.Speed = NumberRange.new(6, 14)
+    dust.Rotation = NumberRange.new(-180, 180)
+    dust.RotSpeed = NumberRange.new(-80, 80)
+    dust.SpreadAngle = Vector2.new(78, 78)
+    dust.Drag = 3.8
+    dust.Acceleration = V(0, 4, 0)
+    dust.Enabled = false
+    dust.Parent = root
+    dust:Emit(mobile and 6 or 13)
+end
 function FX.contact(cf, heavy, rapid, kind)
     local primary, accent, hot = palette(kind)
     local p = anchor(cf, 0.52)
     local color = heavy and accent or hot
     local size = heavy and 2.9 or (rapid and 1.04 or 1.44)
-    if not rapid or not mobile then
-        ring(p, size, 0.19, color, heavy and 0.23 or 0.15, A(0, 0.15, 0))
+    if not rapid or heavy then
+        FX.pressure(cf, kind, heavy and 5.9 or 2.75, size, heavy and 0.21 or 0.13)
     end
     shards(p, heavy and 13 or (rapid and 4 or 7), size * 1.22, color, heavy and 0.22 or 0.108)
     local mark = kind == "Crazy Diamond" and "heart"
         or kind == "Hierophant Green" and "gem"
         or kind == "Silver Chariot" and "cut"
         or "spark"
-    sparks(p, color, heavy and 17 or 6, 0.68, 0.39, heavy and 23 or 12, mark)
+    local spray = sparks(p, color, 0, 0.68, 0.39, heavy and 27 or 14, mark)
+    spray.EmissionDirection = Enum.NormalId.Front
+    spray.SpreadAngle = Vector2.new(43, 48)
+    spray:Emit(heavy and (mobile and 10 or 17) or (mobile and 3 or 7))
     if kind == "Crazy Diamond" then
         diamond(p, size * 1.19, accent, 0.19, 0)
     elseif kind == "The World" and not rapid then
-        ring(p, size * 0.75, 0.14, primary, 0.18, A(0.1, 0.2, 0))
+        diamond(p, size * 0.89, primary, 0.18, pi / 4)
     elseif kind == "Silver Chariot" then
         local a = point(p, V(0, 0, 0))
         for _, side in { -1, 1 } do
@@ -335,12 +388,8 @@ function FX.contact(cf, heavy, rapid, kind)
     elseif kind == "Hierophant Green" and not rapid then
         diamond(p, size * 0.78, primary, 0.24, 0.13)
     end
-    if heavy then
-        if kind == "King Crimson" then
-            diamond(p, size, primary, 0.24, 0.15)
-        else
-            ring(p, size * 1.18, 0.11, primary, 0.3, A(0.34, -0.14, 0))
-        end
+    if heavy and kind == "King Crimson" then
+        diamond(p, size, primary, 0.21, 0.15)
     end
 end
 function FX.hit(p, heavy, kind)
@@ -374,7 +423,7 @@ local function echoes(s, t)
             copy.pass = nil
             continue
         end
-        local a = (t - 0.135) * (s.kind == "Crazy Diamond" and 6.02 or 4.85) + (i - 1) / #s.copies
+        local a = (t - 0.135) * (beat and 4.5 or 0.51 / Flow.rate(s.kind)) + (i - 1) / #s.copies
         local u = a % 1
         local pass = math.floor(a)
         local side = i % 2 == 1 and 1 or -1

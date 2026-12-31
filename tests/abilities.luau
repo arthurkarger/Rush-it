@@ -527,3 +527,96 @@ a.root.CFrame = CF(0, 3, 22)
 run(5)
 assert(not b.swing and signals.wind == 1)
 print("Training target, defender, sparring, interruption, time stop, sidestep and aggro range verified")
+
+-- X and the up-arrow use the same held M1 clock. Step a ballistic arc
+-- between samples to exercise both sides of the vertical overlap check.
+for _, kind in flow.roster do
+    setup(kind)
+    for i = 1, 3 do
+        input(a, "upper")
+        if i < 3 then
+            run(a.start + flow.gap[i] + 0.001)
+        end
+    end
+    assert(a.combo == 3 and a.variant == "Upper")
+    local contact = a.start + flow.contact[3]
+    run(contact + 0.002)
+    assert(b.liftUntil and b.launcher == a and not b.down and b.stun)
+    assert(a.owned and b.owned and a.forceLog.Y > 40 and b.forceLog.Y > a.forceLog.Y)
+    assert(not sim:hurt(a, b, 99, clock, 9, 0.1, true, false, "Upper"))
+    local pose = motion.solve(a, flow.contact[3], clock, a.root.CFrame, 1 / 60)
+    local tip = pose["Right Arm"] * V(0, kind == "Silver Chariot" and -3.25 or -1, 0)
+    assert(tip.Z < -4 and tip.Y > 2 and tip.Y < 6.2, kind .. tostring(tip))
+    run(contact + 0.06)
+    input(a, "upper")
+    run(contact + 0.20)
+    assert(a.mode == "jab" and a.variant == "Slam")
+    local strike = a.start + flow.contact[4]
+    for _, p in { a, b } do
+        local d = strike - contact
+        p.root.CFrame += p.forceLog * d - V(0, 98.1 * d * d, 0)
+    end
+    run(strike + 0.016)
+    assert(signals.hit == 4 and b.down and b.forceLog.Y <= -55 and b.h.Health == 473)
+    run(strike + 1.2)
+    assert(not a.owned and not b.down and not b.launcher)
+end
+setup("Crazy Diamond", -15)
+for i = 1, 3 do
+    input(a, "upper")
+    run(a.start + flow.gap[i] + 0.002)
+end
+assert(not a.forceLog and not b.forceLog and not a.followUntil)
+input(a, "upper")
+assert(a.variant == "Launch")
+setup("Star Platinum", -12)
+input(a, "R")
+run(0.435)
+assert(not signals.hit)
+b.root.CFrame = CF(0, 3, -6)
+run(0.62)
+assert(signals.hit == 1 and b.ragdoll)
+setup("Silver Chariot", -15)
+local distance, peak = 0, 0
+sim.io.drive = function(p, v)
+    p.vector = v
+    if v then
+        assert(v.Y == 0 and v.Z < 0)
+        peak = math.max(peak, v.Magnitude)
+        distance += v.Magnitude / 60
+    end
+end
+input(a, "R")
+run(0.42)
+assert(distance > 3.3 and distance < 3.9 and peak <= 30 and not a.vector and a.root.Position.Z == 0)
+setup("Silver Chariot")
+sim.io.drive = function(p, v)
+    p.vector = v
+end
+sim.io.wall = function(pos, delta)
+    return { Position = pos + delta.Unit * 1.14, Normal = V(0, 0, 1) }
+end
+input(a, "R")
+run(0.5)
+assert(not signals.hit and not a.vector and a.root.Position.Z == 0)
+print("6 air chains, juggle protection, active arcs, whiffs and wall-limited footwork verified")
+setup("King Crimson")
+input(a, "Y")
+run(0.37)
+input(a, "punch")
+assert(not a.returnPunch)
+run(0.55)
+input(a, "punch")
+assert(a.returnPunch and a.cast and signals.hit == 1)
+run(0.64)
+assert(a.mode == "jab" and a.combo == 1 and not a.returnPunch)
+run(0.84)
+assert(signals.hit == 2)
+setup("King Crimson")
+input(a, "Y")
+run(0.54)
+input(a, "punch")
+sim:hurt(b, a, 1, clock, 0, 0.4, false)
+run(1)
+assert(not a.returnPunch and a.mode == "idle" and signals.hit == 2)
+print("Recovery buffer, anti-cancel timing and interruption verified")

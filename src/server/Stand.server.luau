@@ -15,6 +15,7 @@ local legal = {
     use = true,
     toggle = true,
     punch = true,
+    upper = true,
     press = true,
     held = true,
     release = true,
@@ -75,12 +76,29 @@ function io.crash(a, t)
     local flight = a.crash
     local position, velocity = a.root.Position, a.root.AssemblyLinearVelocity
     local delta = position - flight.pos
-    local sweep = delta + Vector3.new(velocity.X, 0, velocity.Z) * 0.052
-    if not flight.broke and sweep.Magnitude > 0.01 then
-        flight.broke = walls:breakAt(io.wall(flight.pos, sweep), t)
+    -- Predict only the surface clearance of the tumbling torso. Remember
+    -- incoming momentum if the solver has already stopped the root.
+    local incoming = flight.incoming or velocity
+    local flat = Vector3.new(incoming.X, 0, incoming.Z)
+    if not flight.bounced and flat.Magnitude > 16 then
+        local sweep = delta + flat.Unit * 1.46
+        local hit = io.wall(flight.pos, sweep)
+        if hit and math.abs(hit.Normal.Y) < 0.35 and flat:Dot(hit.Normal) < -13 then
+            local normal = hit.Normal
+            local vn = flat:Dot(normal)
+            local burst = -vn >= 38 and walls:breakAt(hit, t)
+            local recoil = math.min(24, -vn * (burst and 0.27 or 0.46))
+            a.root.AssemblyLinearVelocity = (flat - normal * vn) * 0.46
+                + normal * recoil
+                + Vector3.new(0, math.clamp(velocity.Y + 7, 6, 19), 0)
+            a.root.AssemblyAngularVelocity = Vector3.new(-normal.Z, 0, normal.X) * 4.5
+            flight.bounced = true
+            io.fx("rebound", hit.Position, normal, flight.kind, burst)
+        end
     end
+    flight.incoming = velocity
     flight.pos = position
-    if velocity.Y < -4 then
+    if velocity.Y < -4 or incoming.Y < -4 then
         flight.descending = true
     end
     if not flight.landed and (flight.descending or flight.id == "Slam") then
@@ -101,23 +119,31 @@ function io.server(a, enable)
     end
 end
 function io.push(a, force)
+    if not a.down and force.Y >= 40 then
+        a.h:ChangeState(Enum.HumanoidStateType.Freefall)
+    end
     a.root.AssemblyLinearVelocity = force
     if a.down then
         local axis = Vector3.new(force.Z, 0, -force.X)
         if axis.Magnitude > 0.1 then
-            a.root.AssemblyAngularVelocity = axis.Unit * 7 + Vector3.new(0, 1.8, 0)
+            a.root.AssemblyAngularVelocity = axis.Unit * math.clamp(force.Magnitude * 0.14, 4, 9)
+                + Vector3.new(0, 1.8, 0)
         end
     end
 end
 -- The solver handles collisions and gravity. Never teleport the root, add
 -- vertical speed or accept a distance from the client.
-function io.dash(a, dir)
+function io.drive(a, velocity)
+    if velocity and a.dashMotor then
+        a.dashMotor.PlaneVelocity = Vector2.new(velocity.X, velocity.Z)
+        return
+    end
     if a.dashMotor then
         a.dashMotor:Destroy()
         a.dashMount:Destroy()
         a.dashMotor, a.dashMount = nil, nil
     end
-    if not dir then
+    if not velocity then
         return
     end
     local mount = Instance.new("Attachment")
@@ -130,11 +156,27 @@ function io.dash(a, dir)
     motor.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
     motor.PrimaryTangentAxis = Vector3.new(1, 0, 0)
     motor.SecondaryTangentAxis = Vector3.new(0, 0, 1)
-    motor.PlaneVelocity = Vector2.new(dir.X, dir.Z) * 47
+    motor.PlaneVelocity = Vector2.new(velocity.X, velocity.Z)
     motor.ForceLimitsEnabled = true
     motor.MaxForce = a.root.AssemblyMass * 1650
     motor.Parent = a.root
     a.dashMotor, a.dashMount = motor, mount
+end
+function io.dash(a, dir)
+    a.dashHeading = dir
+    io.drive(a, dir and dir * 33)
+end
+function io.coast(a, u)
+    local dir = a.dashHeading
+    if not dir then
+        return
+    end
+    local speed = 12 + 50 * (1 - math.max(0, (u - 0.37) / 0.63) ^ 2) * (0.43 + 0.57 * math.min(1, u * 6))
+    local hit = io.wall(a.root.Position, dir * (1.35 + speed * 0.06))
+    if hit then
+        speed = math.min(speed, math.max(0, hit.Distance - 1.32) * 15)
+    end
+    io.drive(a, dir * speed)
 end
 function io.ragdoll(a, on)
     if on then
@@ -162,7 +204,8 @@ function io.ragdoll(a, on)
             socket.Attachment0, socket.Attachment1 = x, y
             socket.LimitsEnabled = true
             socket.UpperAngle = j.Name:find("Hip") and 43 or 72
-            socket.MaxFrictionTorque = 4
+            socket.MaxFrictionTorque = j.Name:find("Hip") and 7 or 4
+            socket.Restitution = 0.08
             socket.TwistLimitsEnabled = true
             socket.TwistLowerAngle, socket.TwistUpperAngle = -42, 42
             socket.Parent = j.Part0
@@ -198,6 +241,7 @@ function io.ragdoll(a, on)
                 r.CFrame = CFrame.lookAt(p, p + (forward.Magnitude > 0.05 and forward.Unit or Vector3.zAxis))
                 r.AssemblyLinearVelocity = Vector3.zero
             end
+            a.char:SetAttribute("RiseAt", io.now())
             a.h:ChangeState(Enum.HumanoidStateType.GettingUp)
             io.server(a, false)
         end

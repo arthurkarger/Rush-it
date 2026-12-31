@@ -40,10 +40,10 @@ local function sample(name, u)
     }
 end
 -- Keep the point of the rapier aligned with the same hit clock as the unarmed combo.
-local function fencing(mode, t, combo)
+local function fencing(mode, t, combo, kind)
     local u, index, extension
     if mode == "rush" then
-        u = math.max(0, t - Flow.wind) / Flow.beat
+        u = math.max(0, t - Flow.wind) / Flow.rate(kind)
         index = math.floor(u + 0.5) % 4 + 1
         extension = t < Flow.wind and smooth(t / Flow.wind) ^ 3 or (0.5 + 0.5 * math.cos(2 * pi * u))
         return sample("Sword", t < Flow.wind and 0.5 + t / Flow.wind * 0.5 or u % 1), extension, index
@@ -112,9 +112,26 @@ function Motion.solve(s, t, now, root, dt)
                 then 0.5 + 0.45 * (t - m.hit) / (2.12 - m.hit)
                 else 0.95 + 0.05 * (t - 2.12) / 0.36
             pose = sample(id, endU)
+        elseif (id == "Slash" or id == "Kick") and t < m.hit then
+            local from = sample(id == "Slash" and "SilverRest" or "WorldRest", 0)
+            local chamber = sample(id, 0.83)
+            local contact = sample(id, 0)
+            pose = {}
+            for i = 1, 8 do
+                pose[i] = from[i]
+                    :Lerp(chamber[i], smooth(t / m.hit * 1.65))
+                    :Lerp(contact[i], smooth((t / m.hit - 0.58) / 0.42))
+            end
         elseif id == "Slash" or id == "Kick" then
             local interval = if id == "Slash" then 0.16 else 0.128
-            pose = sample(id, ((t - m.hit) / (2 * interval)) % 1)
+            local last = m.hit + interval * (id == "Kick" and 9 or 5)
+            pose = sample(id, ((math.min(last, t) - m.hit) / (2 * interval)) % 1)
+            if t > last then
+                local rest = sample(id == "Kick" and "WorldRest" or "SilverRest", 0)
+                for j = 1, 8 do
+                    pose[j] = pose[j]:Lerp(rest[j], smooth((t - last - 0.055) / (m.length - last - 0.055)))
+                end
+            end
         elseif beat and t > 0.6 then
             pose = if t < 4.16
                 then sample("Ora", ((t - 0.79) / 0.28) % 1)
@@ -134,7 +151,9 @@ function Motion.solve(s, t, now, root, dt)
             -- Retime the baked contact frames to the authoritative damage clock.
             local peak = ({ 10 / 19, 10 / 20, 11 / 22, 17 / 41 })[c]
             local clip = "Jab" .. c
-            if s.variant == "Slam" then
+            if s.variant == "Upper" then
+                peak, clip = 11 / 22, "Upper"
+            elseif s.variant == "Slam" then
                 peak, clip = 15 / 39, "Slam"
             end
             local u = if a <= 1
@@ -152,7 +171,7 @@ function Motion.solve(s, t, now, root, dt)
             if t < Flow.wind then
                 pose = sample("Wind", t / Flow.wind)
             else
-                pose = sample(rushClips[style], ((t - Flow.wind) / (Flow.beat * 2)) % 1)
+                pose = sample(rushClips[style], ((t - Flow.wind) / (Flow.rate(s.kind) * 2)) % 1)
             end
         end
     elseif mode == "finish" then
@@ -171,7 +190,7 @@ function Motion.solve(s, t, now, root, dt)
     end
     local thrust, line
     if blade and (mode == "jab" or mode == "rush" or mode == "finish") then
-        pose, thrust, line = fencing(mode, t, s.combo)
+        pose, thrust, line = fencing(mode, t, s.combo, s.kind)
     end
     -- Sweep around the shoulder, clearing the player's body in both directions.
     local front = V(0.18, 0.49 + 0.035 * sin(cycle * 2), blade and -2.14 or -3.56)
@@ -180,11 +199,22 @@ function Motion.solve(s, t, now, root, dt)
             * (1 - smooth((t - Flow.contact[s.combo] - 0.035) / 0.12))
         local side = s.combo % 2 == 1 and -1 or 1
         front += V(0.24 * side, 0, blade and 0 or -0.28) * reach
-        if s.variant == "Slam" then
+        if s.variant == "Upper" then
+            front += V(0, -0.38 * sin(math.min(1, t / Flow.contact[s.combo]) * pi) + 0.21 * reach, 0)
+        elseif s.variant == "Slam" then
             local lift = smooth(t / 0.12) * (1 - smooth((t - 0.15) / 0.095))
             local drop = smooth((t - 0.15) / 0.095) * (1 - smooth((t - 0.32) / 0.24))
             front += V(0, 1.35 * lift - math.clamp(root.Position.Y - 3, 0, 5.5) * drop, 0)
         end
+    end
+    if mode == "rush" and t >= Flow.wind then
+        local phase = pi * (t - Flow.wind) / Flow.rate(s.kind)
+        local p = Flow.pattern(s.kind)
+        front += V(
+            (0.14 + p[7] * 0.34) * sin(phase),
+            0.13 * sin(phase * 0.5),
+            blade and 0 or -0.16 * math.cos(phase * 2)
+        )
     end
     offset = offset:Lerp(front, travel) + V(1.29, 0.14, 0) * sin(travel * pi)
     if s.recoil and s.recoil > 0.005 and mode == "idle" then
@@ -218,6 +248,8 @@ function Motion.solve(s, t, now, root, dt)
             * V((line % 2 == 0 and -0.95 or -0.18), ({ 0.72, 1.44, 0.23, 1.07 })[line], -6.6)
         if s.variant == "Slam" then
             target -= V(0, math.clamp(root.Position.Y - 3, 0, 5.5) + 1.28, 0)
+        elseif s.variant == "Upper" then
+            target += V(0, -1.8 + 3.75 * smooth((t - 0.06) / 0.16), 0)
         end
         local aim = CFrame.lookAt(shoulder.Position, target) * A(pi / 2, 0, 0)
         pose[3] = pose[3]:Lerp(body.Rotation:ToObjectSpace(aim.Rotation), thrust)

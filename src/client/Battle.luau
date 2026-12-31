@@ -2,6 +2,7 @@
 local T = require(script.Parent.Techniques)
 local FX = require(script.Parent.Effects)
 local Sculpt = require(script.Parent.Sculpt)
+local Flow = require(game:GetService("ReplicatedStorage").Stands.Flow)
 local Moves = require(game:GetService("ReplicatedStorage").Stands.Moves)
 local Debris = game:GetService("Debris")
 local Tween = game:GetService("TweenService")
@@ -238,9 +239,9 @@ local function fracture(position, normal, kind, slam)
     local size = mobile and 7 or 12
     local tangent = wall and CFrame.lookAt(position, position + normal) or CF(position) * A(pi / 2, 0, 0)
     local orientation = tangent.Rotation
-    FX.ring(base, radius * 1.34, 0.31, wall and white or edge, 0.36, orientation)
-    if not mobile or slam then
-        FX.ring(base, radius * 0.8, 0.17, wall and gray or tint, 0.19, orientation)
+    FX.dust(base, wall)
+    if not wall then
+        FX.ring(base, radius * 1.23, 0.2, edge, 0.31, orientation)
     end
     FX.sparks(base, rgb(194, 188, 185), mobile and 7 or 14, 1.7, 0.46, 9)
     sound(base, wall and "shatter" or "boom", slam and 0.71 or 0.94, 0.38)
@@ -303,7 +304,22 @@ local function stepImpacts(dt)
     end
 end
 function Battle.event(event, a, b, c, d, e)
-    if event == "crater" then
+    if event == "rebound" then
+        local cam = workspace.CurrentCamera
+        local dist = cam and (a - cam.CFrame.Position).Magnitude or 0
+        if dist < 80 then
+            local frame = CFrame.lookAt(a, a + b)
+            FX.pressure(frame, c, d and 6 or 3.8, 2.65, 0.27)
+            local at = FX.anchor(frame, 0.7)
+            if not d then
+                FX.dust(at, true)
+            end
+            sound(at, "clash", d and 0.55 or 0.81, 0.37)
+            if dist < 24 then
+                kick(0.1)
+            end
+        end
+    elseif event == "crater" then
         fracture(a, nil, b, c)
     elseif event == "shatter" then
         fracture(a, b, nil, false)
@@ -397,11 +413,22 @@ local function status(char, r, dt, t)
     local f = char:GetAttribute("FrozenAt")
     local erased = char:GetAttribute("Erased")
     local b = char:GetAttribute("Bound")
+    local dash = char:GetAttribute("DashDirection")
     local info = actors[char]
-    if not info and not (f or b or erased) then
+    if not info and not (f or b or erased or dash) then
         return
     end
     info = info or track(char)
+    if dash and not info.dash then
+        local cam = workspace.CurrentCamera
+        if cam and (cam.CFrame.Position - r.Position).Magnitude < (mobile and 34 or 60) then
+            local cast = CFrame.lookAt(r.Position, r.Position - dash)
+            ghost(char, rgb(157, 202, 244), 0.17)
+            FX.pressure(cast, nil, 5.5, 1.8, 0.21)
+            sound(r, "swipe", 1.15, 0.14)
+        end
+    end
+    info.dash = dash
     if f then
         local h = char:FindFirstChildOfClass("Humanoid")
         local animator = h and h:FindFirstChildOfClass("Animator")
@@ -446,7 +473,7 @@ local function status(char, r, dt, t)
         info.snare.release()
         info.snare = nil
     end
-    if not (f or erased or b) and os.clock() >= (info.nextHit or 0) then
+    if not (f or erased or b or dash) and os.clock() >= (info.nextHit or 0) then
         actors[char] = nil
     end
 end
@@ -523,12 +550,15 @@ local function impact(s, cf, heavy, rapid)
         elseif s.kind == "The World" then 0.76
         elseif s.kind == "King Crimson" then 0.87
         else 1
+    Battle.pitch = (Battle.pitch or 0) % 5 + 1
+    tone *= ({ 1.03, 0.95, 1.08, 0.985, 1 })[Battle.pitch]
     local p = FX.anchor(cf, 0.69)
     sound(p, metal and "clash" or "thud", tone * (heavy and 0.68 or 1.28), rapid and 0.18 or 0.48)
     if heavy then
         debris(cf, col, 4.5, 15)
         sound(p, "boom", 0.7, 0.54)
         Battle.frame = cf.Position
+        Battle.flare = col
     end
     if s.char == me.Character then
         kick(heavy and 0.23 or (rapid and 0.042 or 0.095))
@@ -539,6 +569,15 @@ end
 function Battle.confirm(char, position, heavy, kind, id, victim)
     local root = char:FindFirstChild("HumanoidRootPart")
     local cf = CF(position) * (root and root.CFrame.Rotation or CF())
+    if id == "Slam" then
+        cf *= A(-1.18, 0, 0)
+    elseif id == "Upper" then
+        cf *= A(1.19, 0, 0)
+    elseif id == "Launch" then
+        cf *= A(0.53, 0, 0)
+    elseif id == "Chop" then
+        cf *= A(-0.42, 0.26, -0.64)
+    end
     local rapid = id == "rush"
         or id == "Kick"
         or id == "Slash"
@@ -564,18 +603,16 @@ function Battle.confirm(char, position, heavy, kind, id, victim)
         kick(heavy and 0.19 or 0.049)
     end
     local col, accent = FX.palette(kind)
-    if id == "Launch" or id == "Slam" then
+    if id == "Launch" or id == "Upper" or id == "Slam" then
         local sign = id == "Slam" and -1 or 1
-        local wave = FX.anchor(cf, 0.46)
-        local rot = A(pi / 2, 0, 0)
-        FX.ring(wave, 3.2, 0.23, accent, 0.27, rot)
-        tween(wave, 0.29, { CFrame = cf * CF(0, 3 * sign, -1.4) })
-        if not mobile then
-            slash(cf, col, 2.8, sign * 1.31)
+        slash(cf * CF(0, 0, 1.5), col, id == "Upper" and 2.5 or 3.1, sign * 1.32)
+        if id == "Upper" then
+            ghost(char, accent, 0.21)
+            sound(FX.anchor(cf, 0.6), "swipe", 0.83, 0.27)
         end
     elseif id == "Breaker" or id == "Prison" and heavy then
         local node = FX.anchor(cf, 0.68)
-        FX.ring(node, 5.7, 0.47, accent, 0.36, A(0.29, 0.1, 0))
+        slash(cf, accent, 4.3, 0.87)
         debris(cf, accent, 6, 17)
         sound(node, "shatter", 0.84, 0.45)
     elseif id == "Crusher" then
@@ -586,9 +623,7 @@ function Battle.confirm(char, position, heavy, kind, id, victim)
         slash(cf * CF(0, 0, 0.54), accent, 2.4, id == "Chop" and -1.02 or 0.71)
     elseif id == "Impale" or id == "Pierce" or id == "Finger" then
         local node = FX.anchor(cf, 0.5)
-        for j = 1, 2 do
-            FX.ring(node, 1.3 * j, 0.21, j == 1 and col or accent, 0.18 + 0.05 * j, A(0, 0, 0))
-        end
+        FX.pressure(cf * CF(0, 0, 1.75), kind, 8.5, 0.94, 0.19)
         FX.shards(node, 11, 3.1, col, 0.18)
     elseif id == "Bind" then
         FX.sparks(FX.anchor(cf, 0.75), green, 20, 0.69, 0.47, 6)
@@ -705,7 +740,7 @@ function Battle.actor(s, root, now)
     local arm = s.parts["Right Arm"]
     if not cast then
         local i = if s.mode == "rush"
-            then math.floor((t - 0.22) / 0.083)
+            then math.floor((t - Flow.wind) / Flow.rate(s.kind))
             elseif s.mode == "jab" or s.mode == "finish" then s.contact - 1
             else -1
         if i >= 0 and (s.note ~= s.start or s.soundBeat ~= i) then
@@ -762,6 +797,20 @@ function Battle.actor(s, root, now)
         end
         x.shell(x.center, t, cast.finished)
     end
+    if not s.distant and not x.wind and t >= m.hit * 0.54 and t < m.hit then
+        x.wind = true
+        local profile = Moves.style[id]
+        if profile then
+            local shoulder = profile[4] == -1 and s.parts["Left Arm"] or arm
+            local palm = shoulder.CFrame * CF(0, -0.95, 0)
+            local p = FX.anchor(palm, 0.32)
+            FX.sparks(p, accent, 5, 0.38, 0.22, 5)
+            if profile[1] >= 1.75 then
+                ghost(s.char, col, 0.16)
+                sound(p, "swipe", 0.85 + profile[6] * 0.3, 0.15)
+            end
+        end
+    end
     if t >= m.hit and not x.active then
         x.active = true
         if id == "Crusher" or id == "Chop" or id == "Impale" or id == "Pierce" then
@@ -782,7 +831,7 @@ function Battle.actor(s, root, now)
             FX.sparks(node, col, 9, 0.61, 0.38, 4)
             sound(node, id == "Recall" and "shatter" or "pulse", 1.39, 0.35)
         elseif id == "Finger" then
-            FX.ring(FX.anchor(frame, 0.54), 1.5, 0.14, accent, 0.26, A(0, 0, 0))
+            FX.pressure(frame, s.kind, 10.4, 1.28, 0.24)
         elseif id == "Armor" then
             debris(s.parts.Torso.CFrame, accent, 5, 24)
             sound(root, "shatter", 1.19, 0.58)
@@ -820,7 +869,7 @@ function Battle.actor(s, root, now)
                 FX.shards(FX.anchor(point, 0.39), 6, 2.1, col, 0.15)
             elseif id == "Kick" then
                 local foot = s.parts[index % 2 == 0 and "Right Leg" or "Left Leg"]
-                FX.ring(FX.anchor(foot.CFrame * CF(0, -1, 0), 0.3), 1.4, 0.12, accent, 0.17, A(pi / 2, 0, 0))
+                FX.pressure(CF(foot.CFrame * V(0, -1, 0)) * cf.Rotation, s.kind, 2.25, 0.87, 0.12)
             end
         end
         if id == "Beatdown" and t >= 4.59 and not x.finish then
@@ -941,11 +990,14 @@ function Battle.render(live, now, dt, cam, mode)
     if mobile then
         flash *= 0.68
     end
+    if not time and Battle.flare then
+        tint = white:Lerp(Battle.flare, flash * 0.61)
+    end
     local shake = Battle.shake
     Battle.shake *= math.exp(-dt * 19)
     local strength = math.min(1, k * 0.44 + flash + 0.25 * temporal + shake)
     grade.Enabled = strength > 0.001
-    grade.TintColor = Color3.new(1, 1, 1):Lerp(tint, temporal * 0.91)
+    grade.TintColor = Color3.new(1, 1, 1):Lerp(tint, math.max(temporal * 0.91, flash * 0.38))
     grade.Saturation = -(erase and 0.26 or 0.9) * temporal - 0.84 * flash
     grade.Contrast = 0.28 * temporal + 0.12 * k + 0.63 * flash
     grade.Brightness = -0.074 * temporal + 0.23 * flash

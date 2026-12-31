@@ -115,6 +115,9 @@ for _, n in { "Right", "Left" } do
     joint(torso, n .. " Hip", CF(side, -1, 0) * a, CF(side * 0.5, 1, 0) * a)
 end
 local services = {
+    ReplicatedStorage = { Stands = { Flow = require("../src/shared/Flow"), Moves = require(
+        "../src/shared/Moves"
+    ) } },
     CollectionService = {
         GetTagged = function()
             return {}
@@ -167,6 +170,40 @@ assert(base.Transform == CF())
 hum.PlatformStand = false
 tick(2)
 assert(base.Transform ~= CF())
+local stamp = 0
+function env.workspace:GetServerTimeNow()
+    return stamp
+end
+local book = services.ReplicatedStorage.Stands.Moves
+for id, m in book.byId do
+    local rush = m.key == "E"
+    assert(rush or book.style[id], id)
+    movement.state(char, rush and "rush" or "skill", 0, 0, not rush and { id = id } or nil, nil, m.kind)
+    stamp = 0
+    tick(1)
+    local start = relative(right)
+    stamp = m.hit
+    tick(1)
+    assert((relative(right).Position - start.Position).Magnitude > 0.01, id)
+end
+movement.state(char, "jab", 0, 3, nil, "Upper", "Star Platinum")
+stamp = 0.17
+tick(1)
+local lifted = relative(base)
+movement.state(char, "jab", 0, 4, nil, "Slam", "Star Platinum")
+stamp = 0.245
+tick(1)
+assert(lifted.LookVector:Dot(relative(base).LookVector) < 0.87)
+movement.state(char, "idle")
+movement.dodge(char)
+tick(8)
+char.RiseAt = stamp
+tick(1)
+local rising = relative(base)
+stamp += 0.4
+tick(24)
+assert(rising.LookVector:Dot(relative(base).LookVector) < 0.95)
+print("Paired player poses for 30 skills, uppercut, slam, dodge and get-up verified")
 char.Parent = nil
 tick(2)
 print("Motor6D conversion, ritual ownership, time stop and ragdoll handoff verified")

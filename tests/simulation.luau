@@ -129,7 +129,7 @@ for _, mode in { "jab", "rush", "finish" } do
     for combo = 1, (mode == "rush" and 16 or 4) do
         local t = if mode == "jab"
             then Flow.contact[combo]
-            elseif mode == "rush" then Flow.wind + (combo - 1) * Flow.beat
+            elseif mode == "rush" then Flow.wind + (combo - 1) * Flow.rate("Silver Chariot")
             else Flow.finishHit
         local pose = Motion.solve({ mode = mode, kind = "Silver Chariot", combo = combo }, t, t, CF(), 1 / 60)
         local point = pose["Right Arm"] * V(0, -3.25, 0)
@@ -170,6 +170,7 @@ function service:Create(obj, _, props)
         end,
     }
 end
+service.Stands = { Flow = Flow }
 local env = {
     Instance = { new = fake },
     game = {
@@ -557,6 +558,8 @@ do
         battle.event("break", char, char)
         battle.confirm(char, root.Position, true, "Star Platinum", "Slam", char)
         battle.confirm(char, root.Position, true, "Star Platinum", "Launch", char)
+        battle.confirm(char, root.Position, true, "Star Platinum", "Upper", char)
+        battle.event("rebound", V(0, 3, -31), V(0, 0, 1), "The World", true)
         for i = 1, 9 do
             battle.event("crater", V(i, 0, 0), "Star Platinum", i % 2 == 0)
             battle.event("shatter", V(0, 3, -31), V(0, 0, 1))

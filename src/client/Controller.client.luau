@@ -4,13 +4,14 @@ local Storage = game:GetService("ReplicatedStorage")
 local remote = Storage:WaitForChild("Combat")
 Storage:WaitForChild("Stands"):WaitForChild("Flow")
 local Flow = require(Storage.Stands.Flow)
+local Moves = require(Storage.Stands:WaitForChild("Moves"))
 local Ritual = require(script.Parent.Awakening)
 local Locomotion = require(script.Parent.Locomotion)
 Locomotion.start()
 require(script.Parent.TravelInput)(remote)
+local Lock = require(script.Parent.ShoulderLock)
 local Display = require(script.Parent.Display)
 local FX = require(script.Parent.Effects)
-local Moves = require(Storage.Stands:WaitForChild("Moves"))
 local Hotbar = require(script.Parent.Hotbar)
 local Battle = require(script.Parent.Battle)
 local UIS = game:GetService("UserInputService")
@@ -64,7 +65,12 @@ local hud, updateBar, cooldowns, hint, confirm = Hotbar.new(function(command)
     if mode == "empty" or mode == "awakening" then
         return
     end
-    if command == "punch" and mode ~= "idle" and mode ~= "jab" then
+    if
+        (command == "punch" or command == "upper")
+        and mode ~= "idle"
+        and mode ~= "jab"
+        and mode ~= "skill"
+    then
         return
     end
     local point
@@ -72,7 +78,7 @@ local hud, updateBar, cooldowns, hint, confirm = Hotbar.new(function(command)
         local cam = workspace.CurrentCamera
         if cam then
             local touch = UIS.TouchEnabled and UIS:GetLastInputType() == Enum.UserInputType.Touch
-            local cursor = if touch then cam.ViewportSize * 0.5 else UIS:GetMouseLocation()
+            local cursor = if touch or Lock.active then cam.ViewportSize * 0.5 else UIS:GetMouseLocation()
             local ray = cam:ViewportPointToRay(cursor.X, cursor.Y)
             local params = RaycastParams.new()
             params.FilterType = Enum.RaycastFilterType.Exclude
@@ -119,6 +125,9 @@ remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind, cast, vari
                 hint("Guarda rompida!")
             end
         end
+        if char == "evade" then
+            Locomotion.dodge(a)
+        end
         Battle.event(char, a, b, c, d, kind)
         return
     end
@@ -138,15 +147,28 @@ remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind, cast, vari
     if action == "hit" then
         -- Hit packets end with attack ID, victim model and actual health lost.
         local victim, damage = kind, cast
-        Locomotion.hit(victim, b)
+        Locomotion.hit(victim, b, char)
         if char == me.Character and damage then
             confirm(victim, damage, b)
         end
         local attacker = live[char]
-        if attacker and attacker.mode == "jab" and (d == "jab" or d == "Slam" or d == "Launch") then
+        if
+            attacker
+            and (
+                attacker.mode == "jab" and (d == "jab" or d == "Slam" or d == "Launch" or d == "Upper")
+                or attacker.mode == "finish" and d == "finish"
+                or attacker.cast and d == attacker.cast.id and b
+            )
+        then
             local at = workspace:GetServerTimeNow()
-            local peak = Flow.contact[attacker.combo]
-            if at - attacker.start < peak + 0.105 and not attacker.pause then
+            local peak = attacker.cast and attacker.move.hit
+                or attacker.mode == "finish" and Flow.finishHit
+                or Flow.contact[attacker.combo]
+            if
+                at - attacker.start >= peak - 0.04
+                and at - attacker.start < peak + 0.105
+                and not attacker.pause
+            then
                 attacker.pause = { at = at, pose = peak, span = b and 0.065 or 0.03 }
             end
         end
@@ -159,7 +181,7 @@ remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind, cast, vari
     if s and d <= s.seq then
         return
     end
-    Locomotion.state(char, a)
+    Locomotion.state(char, a, b, c, cast, variant, kind)
     Ritual.state(char, a, b, kind)
     if char == me.Character then
         mode = a
@@ -186,6 +208,7 @@ Run:BindToRenderStep("StandDisplay", Enum.RenderPriority.Camera.Value + 1, funct
         return
     end
     Ritual.draw(now)
+    Lock.update(cam, dt, mode, live[me.Character])
     updateBar(now)
     for char, s in live do
         local root = char:FindFirstChild("HumanoidRootPart")

@@ -12,7 +12,7 @@ end
 local env = table.clone(r)
 local controls = {}
 local kinds = r.Enum.UserInputType
-local keys = { Unknown = "Unknown", E = "E", Q = "Q", R = "R", T = "T", Y = "Y", G = "G", F = "F" }
+local keys = { X = "X", Unknown = "Unknown", E = "E", Q = "Q", R = "R", T = "T", Y = "Y", G = "G", F = "F" }
 local made = {}
 env.Enum = setmetatable({ KeyCode = keys }, {
     __index = function(_, k)
@@ -91,9 +91,9 @@ local hotbar = lua.load(fs.readFile("src/client/Hotbar.luau"), { environment = e
 local status, update, ends, hint, confirm = hotbar.new(function(x)
     table.insert(controls, x)
 end)
-assert(#made == 3 and made[1].Name == "Stand" and made[2].Name == "Defesa" and made[3].Name == "M1")
+assert(#made == 4 and made[1].Name == "Stand" and made[2].Name == "Defesa" and made[3].Name == "M1")
 status("idle", "Star Platinum")
-assert(#made == 8 and made[4].Name == "Ora Barrage")
+assert(#made == 9 and made[5].Name == "Ora Barrage")
 local function tap(x, y, blocked)
     input.TouchTapInWorld.fire(r.Vector2.new(x, y), blocked)
 end
@@ -106,7 +106,7 @@ made[1].Activated.fire()
 tap(550, 240, false)
 local first = { UserInputType = kinds.Touch, KeyCode = keys.Unknown }
 local second = { UserInputType = kinds.Touch, KeyCode = keys.Unknown }
-made[4].InputBegan.fire(first)
+made[5].InputBegan.fire(first)
 input.InputEnded.fire(second)
 assert(#controls == 3)
 input.InputEnded.fire(first)
@@ -124,11 +124,11 @@ print("Hotbar, keyboard, UI exclusion, multitouch, focus verified")
 table.clear(controls)
 for i, k in { "R", "T", "Y", "G" } do
     input.InputBegan.fire({ KeyCode = keys[k], UserInputType = kinds.Keyboard }, false)
-    made[4 + i].InputBegan.fire(first)
+    made[5 + i].InputBegan.fire(first)
 end
 ends.R = 2
 update(1.5)
-made[5].InputBegan.fire(first)
+made[6].InputBegan.fire(first)
 local block = { KeyCode = keys.F, UserInputType = kinds.Keyboard }
 input.InputBegan.fire(block, false)
 input.InputEnded.fire(block)
@@ -153,6 +153,18 @@ update(1.21)
 input.WindowFocusReleased.fire()
 update(1.6)
 assert(table.concat(controls, ",") == "punch,punch,punch,punch")
+table.clear(controls)
+local upperKey = { KeyCode = keys.X, UserInputType = kinds.Keyboard }
+input.InputBegan.fire(upperKey, false)
+update(1.22)
+input.InputEnded.fire(upperKey)
+assert(made[4].Name == "Uppercut")
+made[4].InputBegan.fire(first)
+input.InputEnded.fire(second)
+update(1.22)
+input.InputEnded.fire(first)
+update(1.6)
+assert(table.concat(controls, ",") == "upper,upper,upper,upper")
 confirm({}, 11, true)
 status("empty")
 assert(not made[3].Visible)
@@ -227,3 +239,83 @@ beat(0.05)
 input.WindowFocusReleased.fire()
 assert(travel[#travel] == "walk")
 print("Keyboard and mobile sprint, focus and dash inputs verified")
+
+-- Right shoulder, input handoff and obstruction handling. Use fresh camera
+-- transforms to represent the Roblox camera pass each render frame.
+keys.LeftShift, keys.RightShift = "LeftShift", "RightShift"
+local V, CF = r.Vector3.new, r.CFrame.new
+local root = { CFrame = CF(0, 3, 0), Position = V(0, 3, 0) }
+function character:FindFirstChild(name)
+    return name == "HumanoidRootPart" and root
+end
+human.Parent, human.AutoRotate = character, true
+input.WindowFocused = event()
+input.MouseEnabled = true
+input.MouseIconEnabled = true
+input.MouseBehavior = r.Enum.MouseBehavior.Default
+svc.GuiService = { MenuIsOpen = false }
+env.RaycastParams = {
+    new = function()
+        return {}
+    end,
+}
+local distance
+function env.workspace:Raycast()
+    if distance then
+        return { Distance = distance }
+    end
+end
+local chat = false
+function input:GetFocusedTextBox()
+    return chat and {} or nil
+end
+local lock = lua.load(fs.readFile("src/client/ShoulderLock.luau"), { environment = env })()
+local function frame(mode, actor)
+    local cam = { CFrame = CF(0, 4, 12), Focus = CF(0, 4, 0) }
+    lock.update(cam, 0.033, mode or "idle", actor)
+    return cam.CFrame.Position.X
+end
+local shift = { KeyCode = keys.LeftShift }
+assert(button.Name == "ShiftLock")
+input.InputBegan.fire(shift, true)
+assert(frame() == 0 and not lock.active)
+touch = false
+input.InputBegan.fire(shift, false)
+assert(frame() > 0 and lock.active and not human.AutoRotate)
+assert(input.MouseBehavior == r.Enum.MouseBehavior.LockCenter and not input.MouseIconEnabled)
+for i = 1, 20 do
+    frame()
+end
+assert(math.abs(frame() - 1.88) < 0.01)
+distance = 0.56
+assert(math.abs(frame() - 0.22) < 0.01)
+distance = nil
+root.CFrame = CF(0, 3, 0) * r.CFrame.Angles(0, 1, 0)
+local angle = root.CFrame
+character.FacingLocked = true
+frame()
+assert(angle == root.CFrame)
+character.FacingLocked = false
+for i = 1, 9 do
+    frame()
+end
+assert(root.CFrame.LookVector.Z < -0.999)
+chat = true
+assert(frame() == 0 and not lock.active and human.AutoRotate and input.MouseIconEnabled)
+chat = false
+assert(frame() > 0)
+assert(frame("skill", { cast = { id = "Beatdown", target = character } }) == 0)
+assert(frame("skill", { cast = { id = "Roller" } }) == 0 and frame("awakening") == 0)
+assert(frame() > 0)
+input.WindowFocusReleased.fire()
+assert(frame() == 0 and input.MouseBehavior == r.Enum.MouseBehavior.Default)
+input.WindowFocused.fire()
+assert(frame() > 0)
+input.InputBegan.fire(shift, false)
+assert(frame() >= 0 and not lock.active and input.MouseIconEnabled)
+touch = true
+button.Activated.fire()
+assert(frame() > 0 and lock.active and input.MouseIconEnabled)
+svc.Players.LocalPlayer.CharacterRemoving.fire()
+assert(not lock.active and human.AutoRotate)
+print("Shift Lock, shoulder obstruction, focus, mobile, cinematics and respawn verified")

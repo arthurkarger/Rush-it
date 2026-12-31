@@ -42,9 +42,10 @@ function Stride.new()
         release = 0,
     }
 end
-function Stride.hit(s, heavy)
+function Stride.hit(s, heavy, origin)
     s.hit = heavy and 1 or 0.65
-    s.hitSide = -s.hitSide
+    s.hitSide = if origin and abs(origin.X) > 0.3 then -math.sign(origin.X) else -s.hitSide
+    s.back = origin and origin.Z > 0 and -1 or 1
 end
 -- A level hip pivot under a leaning chest keeps both block feet on the floor.
 -- The trailing foot lifts through the passing position instead of clipping.
@@ -121,7 +122,7 @@ function Stride.solve(s, v, dt)
         - 18 * land
         - 3 * jump
         - 26 * df
-        + 12 * s.surge
+        + 18 * s.surge * (s.back or 1)
     local yaw = (key(4) * (f + 0.31 * x) - 14 * x * s.weight) * twist - 9 * ready + 12 * focus + 11 * reaction
     local bank = key(5) - x * s.weight * (9 + 6 * s.run) + s.bank * (10 + 7 * s.run) - 21 * dx + 4 * reaction
     s.stagger = follow(s.stagger, v.stagger and 1 or 0, 16, dt)
@@ -145,6 +146,36 @@ function Stride.solve(s, v, dt)
         yaw += lead * (26 * thrust - 32 * wind)
         bank += lead * (7 * thrust - 6 * wind)
     end
+    -- The player braces on the leg opposite the striking Stand. Anticipate,
+    -- rotate through the contact and ease back without resetting stride.
+    local action = v.action
+    local load, connect, turn, side, quality = 0, 0, 0, 1, 0
+    if action then
+        local age = v.actionAge
+        local u = age / action.at
+        local out = ease((age - action.at - 0.035) / math.min(0.32, action.span - action.at - 0.035))
+        side, turn, quality = action.side, action.turn, action.weight
+        connect = ease((u - 0.59) / 0.41) * (1 - out)
+        load = ease(u / 0.56) * (1 - ease((u - 0.59) / 0.41))
+        if action.beat and age > action.at then
+            local beat = (age - action.at) / action.beat
+            local fade = 1 - ease((age - action.span + 0.27) / 0.26)
+            connect = (0.84 + 0.16 * math.cos(beat * math.pi)) * fade
+            side = math.cos(beat * math.pi)
+            turn *= 0.37
+        end
+    end
+    local axis = side * (connect - 0.78 * load)
+    local duck = quality * load
+    local drive = quality * connect
+    local upper = action and action.variant == "Upper"
+    local slam = action and action.variant == "Slam"
+    local rising = v.rise and 1 - ease(v.rise / 0.285) or 0
+    s.dodge = math.min(1, (s.dodge or 1) + dt)
+    local slip = sin(math.pi * math.min(1, s.dodge / 0.29))
+    pitch += duck * (upper and -22 or 7) + drive * (upper and 12 or slam and -31 or -12) - rising * 42 - 11 * slip
+    yaw += turn * axis - 18 * rising + 23 * slip
+    bank += 7 * axis - 12 * rising - 23 * slip
     local torsoRot = A(rad(pitch), rad(yaw), rad(bank))
     local head = CF(0, 1, 0)
         * A(
@@ -155,11 +186,11 @@ function Stride.solve(s, v, dt)
         * CF(0, 0.5, 0)
     local function limb(side, i)
         local swing = key(8 + i)
-        local drive = key(5 + i)
-        local arm = mix(drive * (f + 0.45 * lateral), side == 1 and 111 or 120, block)
+        local strideArm = key(5 + i)
+        local arm = mix(strideArm * (f + 0.45 * lateral), side == 1 and 111 or 120, block)
             + ready * (side == 1 and 7 or 14)
             + focus * (side == 1 and 23 or 5)
-            + jump * (side == 1 and 169 or 165)
+            + jump * (side == 1 and 169 or 165) * (1 - 0.84 * focus)
             - lift * 27
             - 21 * land
             - 32 * df
@@ -174,6 +205,12 @@ function Stride.solve(s, v, dt)
         else
             arm += 63 * wind + 17 * thrust
         end
+        local hand = 0.5 + 0.5 * side * (action and action.side or 0)
+        arm = mix(arm, 24 + hand * (upper and 112 or 74), connect * 0.77)
+            + load * (52 - 73 * hand)
+            + rising * (side == 1 and 18 or 59)
+        out += duck * 14 + slip * 28 + 9 * rising
+        reach += 0.22 * hand * drive
         local shoulder = CF(side, 0.5, -reach)
             * A(rad(arm), 0, rad(side * out - 10 * dx))
             * CF(side * 0.5, -0.5, 0)
@@ -181,6 +218,7 @@ function Stride.solve(s, v, dt)
         local spread = math.max(-3, side * swing * x * 0.8)
         local forward = swing * f
             + side * (4 * ready + 5 * focus + 4 * block + 2 * jump + 12 * lift + 22 * df)
+        forward += side * (axis * (upper and 31 or 13) + rising * 22 + slip * 15)
         local foot, reach = leg(
             side,
             forward,
@@ -194,7 +232,10 @@ function Stride.solve(s, v, dt)
     local armL, footL, reachL = limb(-1, 2)
     local floor = math.max(-0.105, math.max(reachR, reachL) - 2)
     local y = floor + key(2) + 0.025 * (1 + breath) * (1 - s.weight) - 0.09 * s.dash - 0.1 * land
-    local torso = CF(key(1) + 0.045 * ready + x * s.weight * 0.04, y - 1, 0) * torsoRot * CF(0, 1, 0)
+    y -= duck * 0.095 + rising * 0.14 + slip * 0.08
+    local torso = CF(key(1) + 0.045 * ready + x * s.weight * 0.04 + 0.12 * axis, y - 1, -drive * 0.12)
+        * torsoRot
+        * CF(0, 1, 0)
     local hips = CF(0, -1, 0) * torsoRot:Inverse()
     return { torso, head, armR, armL, hips * footR, hips * footL }
 end

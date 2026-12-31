@@ -14,6 +14,6 @@
     },
     "ReplicatedStorage":{"Stands":{"$path":"src/shared"},"Combat":{"$className":"RemoteEvent"}},
     "ServerScriptService":{"Stands":{"$path":"src/server"}},
-    "StarterPlayer":{"$properties":{"CameraMinZoomDistance":8,"CameraMaxZoomDistance":45},"StarterPlayerScripts":{"Stands":{"$path":"src/client"}}}
+    "StarterPlayer":{"$properties":{"EnableMouseLockOption":false,"CameraMinZoomDistance":8,"CameraMaxZoomDistance":45},"StarterPlayerScripts":{"Stands":{"$path":"src/client"}}}
   }
 }

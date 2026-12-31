@@ -138,6 +138,82 @@ overhead=pose(.29,(12,31,14),(-24,-22,-8),(33,-7,23),(154,8,-17),(-40,8,18),(39,
 drop=pose(-.32,(-34,-26,-10),(19,23,5),(8,2,38),(94,-4,9),(-37,6,15),(13,-2,-14),(0,.53))
 follow=pose(-.39,(-43,-34,-8),(29,19,11),(-24,1,32),(84,4,2),(-39,7,18),(21,-5,-17),(0,.29))
 clips['Slam']=[(0,guard),(8,overhead),(11,overhead),(15,drop),(17,drop),(21,follow),(29,mirror(guard)),(39,idle)]
+# Hip and shoulder accents are independent of the damage clock. The first
+# change of direction loads the back leg, the second carries the free hand
+# and the recovering leg through the contact, then breaks the silhouette.
+def weight(p, height, tilt, twist, lean, knee, stride, trail):
+    y, angles, push = p
+    lead = 1 if twist>=0 else -1
+    add=[(tilt,twist,lean),(-tilt*.62,-twist*.75,-lean*.72),
+         (trail if lead<0 else 0,0,4-lean*.3),(trail if lead>0 else 0,0,-4-lean*.3),
+         (knee, -twist*.5, stride),( -knee*.76,-twist*.34,-stride)]
+    return (y+height,[tuple(x+y for x,y in zip(a,b)) for a,b in zip(angles,add)],push)
+# Independently key the shoulder drag and hip turn for each one-shot action.
+# Keep the impact key (10) except for intentional overshoots.
+arcs = {
+    # hip lead, depth, turn on recoil, trail arm, leg drive
+    'Crusher': (-13,.29, 16,-28,-21),
+    'Finger': (-17,.12, 5,12,11),
+    'Beatdown': (-9,.24,12,27,-12),
+    'StarStop': (19,.18,-13,19,18),
+    'WorldStop': (-12,.33,8,12,-17),
+    'Knives': (16,.13,-21,-36,19),
+    'Roller': (7,.21,-7,11,32),
+    'Splash': (-8,.19,-4,19,-14),
+    'Web': (-15,.30,12,22,24),
+    'Pierce': (-14,.21,6,-14,24),
+    'Blade': (-19,.11,14,-24,14),
+    'Armor': (22,.22,-13,-41,19),
+    'Impale': (-14,.22,8,-35,-21),
+    'Chop': (19,.22,-18,-19,21),
+    'Epitaph': (-6,.05,11,-8,7),
+    'Erase': (19,.29,-22,-28,23),
+    'Breaker': (-16,.27,19,-21,-25),
+    'Restore': (-5,.13,6,17,11),
+    'Recall': (-17,.21,24,-16,19)
+}
+for name,(turn,depth,roll,drag,knee) in arcs.items():
+    a,b,c,d,e=[v for _,v in clips[name]]
+    gather=weight(a,-depth*.62,4,turn,-turn*.37,-knee*.55,3,19)
+    coil2=weight(b,-depth*.43,-3,turn*.34,-3,-knee*.8,2,drag*.3)
+    carry=weight(d,depth*.27,-4,roll,-roll*.51,knee*.83,4,drag)
+    settle=weight(e,-depth*.42,-7,roll*.58,roll*.44,knee*.51,3,14)
+    clips[name]=[(0,a),(3,gather),(6,coil2),(10,c),(12,carry),(16,settle),(20,e)]
+clips['Bind'][1]=(4,weight(mirror(wind),-.18,-3,12,-9,19,6,9))
+clips['Bind'][4]=(13,weight(yank,.08,7,13,-11,18,2,-21))
+clips['Grapple'][1]=(4,weight(wind,-.22,9,-14,6,-21,4,11))
+clips['Grapple'][4]=(15,weight(sail,.12,4,13,-7,18,4,-8))
+clips['Prison'][1]=(6,weight(lift,.26,6,-12,-8,-24,4,13))
+clips['Prison'][4]=(17,weight(coil,-.06,3,-8,4,-11,5,24))
+# Side-on chamber with a tucked knee, then a high cut on the other side.
+chamber=strike((11,23,-7),(62,0,19),(86,0,-19),(.06,.24),.14,(33,7,21),(9,-11,-11))
+highboot=weight(mirror(boot),.07,4,-7,-6,-9,6,17)
+clips['Kick']=[(0,boot),(2,weight(boot,-.14,-5,9,-7,-19,3,9)),(4,mirror(chamber)),(6,highboot),(8,mirror(guard)),(10,chamber),(12,boot)]
+clips['Slash']=[(0,cut),(2,weight(cut,-.14,-13,16,-19,21,6,-23)),(4,parry),(6,riposte),(8,weight(riposte,.13,9,-17,12,-21,4,25)),(10,salute),(12,cut)]
+# Change levels on the off-beat and extend from opposing hips.
+for name,y,knee,roll,arc in [
+    ('Ora',.12,12,-8,6),('Muda',-.17,17,9,-11),('Vine',.20,-13,-11,8),
+    ('Crimson',-.23,-11,-13,-6),('Dora',.16,-17,14,11)]:
+    right,back,left,other,_=[v for _,v in clips[name]]
+    left=weight(left,y,arc*.32,-4,roll*.4,knee,1,9)
+    clips[name]=[(0,right),(2,weight(back,-.06,5,-8,-roll,-knee,2,13)),
+        (5,left),(7,weight(other,.08,-7,8,roll,knee,3,-18)),(10,right)]
+clips['Sword']=[(0,lunge),(3,weight(lunge,.12,3,9,5,14,2,13)),(6,weight(parry,-.09,5,-17,3,-13,1,15)),(10,lunge)]
+# Compact straight, left cross, horizontal hook, rising left finisher.
+clips['Jab1'][1]=(5,weight(guard,-.12,1,-29,-9,-14,2,11))
+clips['Jab1'].insert(-1,(14,weight(snap,-.06,-5,8,-2,9,1,18)))
+clips['Jab2'][1]=(5,weight(mirror(wind),-.14,-4,6,5,16,3,15))
+clips['Jab2'][3]=(12,weight(mirror(cross),-.07,-6,-10,4,-15,2,-18))
+clips['Jab3'][1]=(6,weight(hook,-.14,2,-14,6,-19,3,21))
+clips['Jab3'][4]=(14,weight(swing,-.14,-7,17,-12,19,4,-17))
+clips['Jab4'][1]=(11,weight(mirror(coil),-.05,-3,9,3,18,4,9))
+clips['Jab4'][3]=(22,weight(mirror(high),.14,9,-11,-5,-19,3,-9))
+clips['Finish'][3]=(16,weight(drive,-.11,-6,18,-8,-13,4,-19))
+under=strike((-29,-37,17),(-19,1,26),(101,7,9),(-.18,.24),-.56,(-33,7,12),(44,-6,-14))
+rise=strike((3,26,-8),(115,-4,-14),(14,-4,-29),(.58,-.15),.15,(-15,6,12),(18,-9,-11))
+crest=strike((11,37,-14),(152,0,-17),(-23,4,-31),(.37,-.12),.58,(36,4,11),(-32,-3,-9))
+clips['Upper']=[(0,guard),(5,under),(8,weight(snap,-.32,-16,-21,11,-14,5,14)),(11,rise),(15,crest),(19,weight(guard,.18,5,9,-7,26,3,14)),(22,guard)]
+clips['Slam'][3]=(15,weight(drop,.04,-2,4,7,-16,3,19))
 out=['-- Baked from Blender R6 controls by art/motion.py. Angles in degrees.','return {']
 for name,keys in clips.items():
     for b in bones:b.animation_data_clear()

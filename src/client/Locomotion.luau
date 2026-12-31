@@ -1,12 +1,15 @@
 -- Animate players and sparring partners locally. Never reposition the physical root.
 local trainers = game:GetService("CollectionService")
+local shared = game:GetService("ReplicatedStorage").Stands
+local Flow = require(shared.Flow)
+local Moves = require(shared.Moves)
 local Stride = require(script.Parent.Stride)
 local Players = game:GetService("Players")
 local Run = game:GetService("RunService")
 local localPlayer = Players.LocalPlayer
 local identity = CFrame.new()
 local Locomotion = {}
-local rigs, modes = {}, {}
+local rigs, modes, actions = {}, {}, {}
 local names = { "RootJoint", "Neck", "Right Shoulder", "Left Shoulder", "Right Hip", "Left Hip" }
 local function bind(char)
     local torso = char:FindFirstChild("Torso")
@@ -40,12 +43,50 @@ local function clear(rig)
     end
     rig.facing = nil
 end
-function Locomotion.state(char, mode)
+local jabs = { { 1, 16, 0.52 }, { -1, 27, 0.75 }, { 1, 33, 0.8 }, { -1, 36, 1.08 } }
+function Locomotion.state(char, mode, start, combo, cast, variant, kind)
     modes[char] = mode
+    actions[char] = nil
+    local at, span, side, turn, weight, beat
+    if mode == "jab" then
+        at, span = Flow.contact[combo], Flow.gap[combo]
+        side, turn, weight = table.unpack(jabs[combo])
+    elseif mode == "rush" or mode == "finish" then
+        at, span = Flow.finishHit, Flow.finish
+        local p = Flow.pattern(kind)
+        side, turn, weight = 1, 27 + p[7] * 28, 0.78
+        if mode == "rush" then
+            beat = Flow.rate(kind)
+            span = 2.5
+        end
+    elseif cast then
+        local m, s = Moves.byId[cast.id], Moves.style[cast.id]
+        if not s then
+            return
+        end
+        at, span, side, turn, weight = m.hit, m.length, s[4], s[5], s[6]
+        if cast.id == "Kick" then
+            beat = 0.128
+        elseif cast.id == "Slash" then
+            beat = 0.16
+        end
+    else
+        return
+    end
+    actions[char] =
+        { stamp = start, at = at, span = span, side = side, turn = turn, weight = weight, beat = beat, variant = variant }
 end
-function Locomotion.hit(char, heavy)
+function Locomotion.dodge(char)
     if char and rigs[char] then
-        Stride.hit(rigs[char].pose, heavy)
+        rigs[char].pose.dodge = 0
+    end
+end
+function Locomotion.hit(char, heavy, from)
+    local rig = char and rigs[char]
+    if rig then
+        local root = from and from:FindFirstChild("HumanoidRootPart")
+        local localDir = root and rig.root.CFrame:PointToObjectSpace(root.Position)
+        Stride.hit(rig.pose, heavy, localDir)
     end
 end
 local function apply(rig, mode, pose)
@@ -115,6 +156,15 @@ local function update(char, dt, cam)
     v.guard = char:GetAttribute("Guard")
     v.attack = mode == "skill" or mode == "jab" or mode == "rush" or mode == "finish"
     v.stand = v.attack or mode == "show" or mode == "idle" or char:GetAttribute("Training") == "Duel"
+    v.action = actions[char]
+    local rise = char:GetAttribute("RiseAt")
+    if v.action or rise then
+        local now = workspace:GetServerTimeNow()
+        v.actionAge = v.action and math.max(0, now - v.action.stamp)
+        v.rise = rise and math.max(0, now - rise)
+    else
+        v.rise = nil
+    end
     local started = char:GetAttribute("AttackAt")
     v.swing = started and char:GetAttribute("AttackType")
     v.age = started and workspace:GetServerTimeNow() - started
@@ -150,6 +200,7 @@ function Locomotion.start()
         for char in modes do
             if not char.Parent then
                 modes[char] = nil
+                actions[char] = nil
             end
         end
     end)

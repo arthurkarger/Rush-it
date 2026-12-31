@@ -17,6 +17,7 @@ assert(
 for _, name in { "Practice", "Breakables" } do
     assert(place:GetService("ServerScriptService").Stands:FindFirstChild(name).ClassName == "ModuleScript")
 end
+assert(place:GetService("StarterPlayer").EnableMouseLockOption == false)
 local app = place:GetService("StarterPlayer").StarterPlayerScripts.Stands
 assert(not app.Controller.Disabled and not place:GetService("ServerScriptService").Stands.Stand.Disabled)
 for _, name in
@@ -36,6 +37,7 @@ for _, name in
         "Stride",
         "StrideClips",
         "TravelInput",
+        "ShoulderLock",
     }
 do
     assert(app:FindFirstChild(name).ClassName == "ModuleScript")

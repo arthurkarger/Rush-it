@@ -50,6 +50,8 @@ local function character(x, z)
             end,
             Parent = true,
             Anchored = false,
+            AssemblyMass = 12,
+            AssemblyLinearVelocity = r.Vector3.zero,
             CFrame = cf,
             Position = cf.Position,
         },
@@ -328,3 +330,34 @@ for i = 1, 20 do
     assert(#tree:GetDescendants() == initial and motors[1].Enabled and not motors[1].Part1.CanCollide)
 end
 print("20 R6 ragdolls, joint restoration, impulses and one landing event per slam verified")
+
+local hits = 0
+adapter.wall = function(p, d)
+    if d.Z < 0 then
+        return { Position = p + r.Vector3.new(0, 0, -1.08), Normal = r.Vector3.new(0, 0, 1) }
+    end
+end
+adapter.fx = function(name)
+    if name == "rebound" then
+        hits += 1
+    end
+end
+dummyState.crash = { pos = dummyState.root.Position, id = "Breaker" }
+adapter.push(dummyState, r.Vector3.new(3, 21, -55))
+adapter.crash(dummyState, 30)
+local v = dummyState.root.AssemblyLinearVelocity
+assert(hits == 1 and v.Z > 0 and v.Z <= 24 and v.Y <= 19)
+adapter.push(dummyState, r.Vector3.new(0, 0, -55))
+adapter.crash(dummyState, 30.05)
+assert(hits == 1)
+adapter.wall = function()
+    return nil
+end
+adapter.dash(dummyState, r.Vector3.xAxis)
+adapter.coast(dummyState, 0.37)
+local fast = dummyState.dashMotor.PlaneVelocity.Magnitude
+adapter.coast(dummyState, 0.97)
+assert(fast > 50 and fast < 64 and dummyState.dashMotor.PlaneVelocity.Magnitude < 20)
+adapter.dash(dummyState, nil)
+assert(not dummyState.dashMotor and not dummyState.dashMount)
+print("Single wall rebound, capped impulse and tapered dash verified")

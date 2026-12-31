@@ -61,6 +61,35 @@ moves("Crazy Diamond", 0xFF89B6, {
     { "Recall", "Shard Recall", 12, 0.33, 0.89 },
     { "Prison", "Rock Prison", 42, 0.43, 2.48 },
 })
+-- Advance in studs, contact height velocity, lateral bias, body lead,
+-- torso turn (degrees), anticipation depth. Authored per action, including
+-- non-damaging casts. The server alone applies steps and knockback.
+Moves.style = {
+    Crusher = { 1.84, 9, -0.08, 1, 38, 1.19 },
+    Finger = { 0.68, 2, 0, 1, 19, 0.55 },
+    Beatdown = { 1.34, 23, 0.05, 1, 34, 1.22 },
+    StarStop = { 0, 0, 0, -1, 31, 0.84 },
+    Kick = { 1.5, 26, -0.15, -1, 32, 0.91 },
+    Knives = { 0, 0, 0, -1, 39, 0.68 },
+    Roller = { 0, 32, 0, 0, 12, 1.16 },
+    WorldStop = { 0, 0, 0, 0, 8, 1.25 },
+    Splash = { 0, 0, 0, 0, 11, 0.79 },
+    Bind = { 0, 0, 0, -1, 34, 0.86 },
+    Grapple = { 0, 0, 0, 1, 25, 1.04 },
+    Web = { 0, 0, 0, 0, 17, 1.12 },
+    Pierce = { 3.65, 5, 0, 1, 36, 0.87 },
+    Blade = { 0.52, 12, 0.12, 1, 26, 0.62 },
+    Slash = { 1.77, 18, 0.34, 1, 41, 0.75 },
+    Armor = { 0, 0, 0, 0, 14, 1 },
+    Impale = { 2.15, 19, 0, 1, 43, 1.15 },
+    Epitaph = { 0, 0, 0, 1, 15, 0.39 },
+    Chop = { 1.11, 1, -0.39, 1, 34, 0.88 },
+    Erase = { 0, 0, 0, 1, 42, 0.8 },
+    Breaker = { 1.93, 34, 0.14, 1, 40, 1.28 },
+    Restore = { 0, 0, 0, 0, 7, 0.52 },
+    Recall = { 0, 7, -0.15, 1, 36, 0.82 },
+    Prison = { 1.05, 30, 0, 1, 27, 1.23 },
+}
 -- The visible nodes and the shot origins of the web share this geometry.
 function Moves.node(center, i)
     local a = i * math.pi / 4
