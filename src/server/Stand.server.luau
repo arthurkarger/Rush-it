@@ -27,15 +27,26 @@ local legal = {
     blocking = true,
     unblock = true,
 }
-local io = {}
+local io = { practice = require(script.Parent.Practice) }
 function io.now()
     return workspace:GetServerTimeNow()
 end
 function io.send(s, recipient)
     if recipient then
-        remote:FireClient(recipient, "state", s.char, s.mode, s.start, s.combo, s.seq, s.kind, s.cast)
+        remote:FireClient(
+            recipient,
+            "state",
+            s.char,
+            s.mode,
+            s.start,
+            s.combo,
+            s.seq,
+            s.kind,
+            s.cast,
+            s.variant
+        )
     else
-        remote:FireAllClients("state", s.char, s.mode, s.start, s.combo, s.seq, s.kind, s.cast)
+        remote:FireAllClients("state", s.char, s.mode, s.start, s.combo, s.seq, s.kind, s.cast, s.variant)
     end
 end
 function io.fx(...)
@@ -47,14 +58,38 @@ end
 function io.hint(a, message)
     remote:FireClient(a.user, "hint", a.char, message)
 end
-function io.hit(a, b, heavy, source)
-    remote:FireAllClients("hit", a.char, b.root.Position, heavy, a.kind, source, b.char)
+function io.hit(a, b, heavy, source, damage)
+    remote:FireAllClients("hit", a.char, b.root.Position, heavy, a.kind, source, b.char, damage)
 end
+local walls = require(script.Parent.Breakables).new(workspace, io.fx)
 local surface = RaycastParams.new()
 surface.FilterType = Enum.RaycastFilterType.Include
-surface.FilterDescendantsInstances = { workspace.Baseplate }
+surface.FilterDescendantsInstances = { workspace.Baseplate, walls.folder }
 function io.wall(pos, delta)
     return workspace:Raycast(pos, delta, surface)
+end
+function io.smash(pos, delta, t)
+    walls:breakAt(io.wall(pos, delta), t)
+end
+function io.crash(a, t)
+    local flight = a.crash
+    local position, velocity = a.root.Position, a.root.AssemblyLinearVelocity
+    local delta = position - flight.pos
+    local sweep = delta + Vector3.new(velocity.X, 0, velocity.Z) * 0.052
+    if not flight.broke and sweep.Magnitude > 0.01 then
+        flight.broke = walls:breakAt(io.wall(flight.pos, sweep), t)
+    end
+    flight.pos = position
+    if velocity.Y < -4 then
+        flight.descending = true
+    end
+    if not flight.landed and (flight.descending or flight.id == "Slam") then
+        local floor = io.wall(position, Vector3.new(0, -3.1, 0))
+        if floor and floor.Normal.Y > 0.65 then
+            flight.landed = true
+            io.fx("crater", floor.Position, flight.kind, flight.id == "Slam")
+        end
+    end
 end
 function io.server(a, enable)
     if a.root.Parent and a.root:CanSetNetworkOwnership() then
@@ -67,6 +102,12 @@ function io.server(a, enable)
 end
 function io.push(a, force)
     a.root.AssemblyLinearVelocity = force
+    if a.down then
+        local axis = Vector3.new(force.Z, 0, -force.X)
+        if axis.Magnitude > 0.1 then
+            a.root.AssemblyAngularVelocity = axis.Unit * 7 + Vector3.new(0, 1.8, 0)
+        end
+    end
 end
 -- The solver handles collisions and gravity. Never teleport the root, add
 -- vertical speed or accept a distance from the client.
@@ -97,6 +138,9 @@ function io.dash(a, dir)
 end
 function io.ragdoll(a, on)
     if on then
+        if a.rig then
+            return
+        end
         local record = { joints = {}, items = {}, platform = a.h.PlatformStand }
         a.rig = record
         a.h.PlatformStand = true
@@ -117,7 +161,8 @@ function io.ragdoll(a, on)
             local socket = Instance.new("BallSocketConstraint")
             socket.Attachment0, socket.Attachment1 = x, y
             socket.LimitsEnabled = true
-            socket.UpperAngle = 65
+            socket.UpperAngle = j.Name:find("Hip") and 43 or 72
+            socket.MaxFrictionTorque = 4
             socket.TwistLimitsEnabled = true
             socket.TwistLowerAngle, socket.TwistUpperAngle = -42, 42
             socket.Parent = j.Part0
@@ -143,6 +188,16 @@ function io.ragdoll(a, on)
         end
         a.h.PlatformStand = a.rig.platform
         if a.h.Health > 0 then
+            local r = a.root
+            r.AssemblyAngularVelocity = Vector3.zero
+            local f = r.CFrame.LookVector
+            local forward = Vector3.new(f.X, 0, f.Z)
+            local ground = io.wall(r.Position + Vector3.new(0, 0.1, 0), Vector3.new(0, -3.25, 0))
+            if ground and ground.Normal.Y > 0.6 then
+                local p = ground.Position + Vector3.new(0, 3.05, 0)
+                r.CFrame = CFrame.lookAt(p, p + (forward.Magnitude > 0.05 and forward.Unit or Vector3.zAxis))
+                r.AssemblyLinearVelocity = Vector3.zero
+            end
             a.h:ChangeState(Enum.HumanoidStateType.GettingUp)
             io.server(a, false)
         end
@@ -229,16 +284,30 @@ Run.Heartbeat:Connect(function()
     for _, player in Players:GetPlayers() do
         actor(player)
     end
-    arena:step(io.now())
+    local t = io.now()
+    arena:step(t)
+    walls:repair(t, arena.people)
 end)
 Players.PlayerRemoving:Connect(function(player)
     arena:remove(arena.people[player.Character], io.now())
     requests[player] = nil
 end)
-local function practice(rig, position, spar)
+local titles = { Target = "Alvo livre", Guard = "Defesa", Duel = "Duelo" }
+local function practice(rig, position, role)
     local bot = rig:Clone()
-    bot.Name = spar and "Treino • Contra-ataque" or "Treino"
+    bot.Name = "Treino • " .. titles[role]
+    bot:SetAttribute("Training", role)
+    bot:AddTag("CombatTrainer")
+    local body = bot:FindFirstChildOfClass("BodyColors")
+    if body then
+        body.TorsoColor3 = if role == "Duel"
+            then Color3.fromRGB(212, 74, 54)
+            elseif role == "Guard" then Color3.fromRGB(49, 141, 205)
+            else Color3.fromRGB(85, 104, 136)
+        body.LeftLegColor3, body.RightLegColor3 = Color3.fromRGB(41, 44, 61), Color3.fromRGB(41, 44, 61)
+    end
     local hum = bot.Humanoid
+    hum.WalkSpeed = 10
     hum.MaxHealth = 250
     hum.Health = 250
     hum.BreakJointsOnDeath = false
@@ -247,14 +316,15 @@ local function practice(rig, position, spar)
     bot:PivotTo(CFrame.new(position) * CFrame.Angles(0, math.pi, 0))
     bot.Parent = workspace
     local a = arena:add(bot, nil)
-    a.spar = spar
+    a.role, a.home = role, position
     io.server(a, true)
     task.spawn(function()
         while bot.Parent and hum.Health > 0 do
             task.wait(1)
             if not a.frozen and not a.caught and not a.down and not a.bound and not a.stun then
-                if (a.root.Position - position).Magnitude > 6 then
-                    hum:MoveTo(position)
+                if (a.root.Position - position).Magnitude > 40 then
+                    bot:PivotTo(CFrame.new(position) * CFrame.Angles(0, math.pi, 0))
+                    a.root.AssemblyLinearVelocity = Vector3.zero
                 end
                 if hum.Health > 0 and hum.Health < hum.MaxHealth then
                     hum.Health = math.min(hum.MaxHealth, hum.Health + 4)
@@ -264,7 +334,7 @@ local function practice(rig, position, spar)
         arena:remove(a, io.now())
         bot:Destroy()
         task.wait(2)
-        practice(rig, position, spar)
+        practice(rig, position, role)
     end)
 end
 -- Build the stock block rig once through Roblox. No custom model or asset ID.
@@ -290,8 +360,8 @@ local function distribute(rig)
     template.Parent = Starter
     rig.Name = "StandRig"
     rig.Parent = Storage
-    for i = -1, 1 do
-        practice(rig, Vector3.new(i * 13, 3.15, -19), i == 1)
+    for i, role in { "Guard", "Target", "Duel" } do
+        practice(rig, Vector3.new((i - 2) * 15, 3.15, -19), role)
     end
 end
 local dummy

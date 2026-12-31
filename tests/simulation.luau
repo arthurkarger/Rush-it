@@ -552,6 +552,19 @@ do
         end
         battle.event("clearWeb", char)
         battle.event("block", char, true)
+        battle.event("wind", char, "Wave")
+        battle.event("wave", char)
+        battle.event("break", char, char)
+        battle.confirm(char, root.Position, true, "Star Platinum", "Slam", char)
+        battle.confirm(char, root.Position, true, "Star Platinum", "Launch", char)
+        for i = 1, 9 do
+            battle.event("crater", V(i, 0, 0), "Star Platinum", i % 2 == 0)
+            battle.event("shatter", V(0, 3, -31), V(0, 0, 1))
+        end
+        for i = 1, 54 do
+            tick(10 + i * 0.05)
+        end
+        assert(cam.FieldOfView == 70)
         battle.event("wind", char)
         battle.event("evade", char, root.Position)
         for i = 1, 10 do

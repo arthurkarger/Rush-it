@@ -215,8 +215,99 @@ local function touchTime(char, id, t, duration)
     end
     kick(0.19)
 end
+-- Keep the ground scars visual and bounded. Slabs replicate separately so
+-- collision, aim rays and clearing a hole agree even on a distant client.
+local impacts = {}
+local function fracture(position, normal, kind, slam)
+    local cam = workspace.CurrentCamera
+    if cam and (cam.CFrame.Position - position).Magnitude > (mobile and 72 or 110) then
+        return
+    end
+    local wall = normal ~= nil
+    local limit = mobile and 3 or 6
+    if #impacts >= limit then
+        local oldest = table.remove(impacts, 1)
+        oldest.root:Destroy()
+    end
+    local base = FX.anchor(CF(position), 2.9)
+    local cell = { root = base, age = 0, chips = {}, scars = {} }
+    table.insert(impacts, cell)
+    local tint, edge = FX.palette(kind)
+    local radius = (slam or wall) and 5.4 or 3.65
+    local gray = rgb(107, 109, 130)
+    local size = mobile and 7 or 12
+    local tangent = wall and CFrame.lookAt(position, position + normal) or CF(position) * A(pi / 2, 0, 0)
+    local orientation = tangent.Rotation
+    FX.ring(base, radius * 1.34, 0.31, wall and white or edge, 0.36, orientation)
+    if not mobile or slam then
+        FX.ring(base, radius * 0.8, 0.17, wall and gray or tint, 0.19, orientation)
+    end
+    FX.sparks(base, rgb(194, 188, 185), mobile and 7 or 14, 1.7, 0.46, 9)
+    sound(base, wall and "shatter" or "boom", slam and 0.71 or 0.94, 0.38)
+    for j = 1, size do
+        local theta = (j + 0.21 * sin(j * 11)) * 2 * pi / size
+        local dir = V(cos(theta), 0, sin(theta))
+        local scale = 0.72 + 0.13 * (j % 4)
+        local rock = cube(base, "Concrete", gray:Lerp(white, 0.045 * (j % 4)))
+        rock.Material, rock.Transparency = Enum.Material.Concrete, 0
+        local width = (wall and 0.63 or 0.36) * scale
+        rock.Size = V(width, width * 0.72, width * 1.55)
+        local origin = position + dir * 0.6
+        local velocity = dir * (5 + j % 6) + V(0, 8 + (j * 7) % 11, 0)
+        if wall then
+            origin = tangent * V(cos(theta) * 1.7, sin(theta) * 1.8, 0)
+            velocity = dir * 5 + normal * (7 + j % 5) + V(0, 6 + j % 8, 0)
+        else
+            -- Skew a broken lip around the hit, with tapered radial cracks.
+            local lip = cube(base, "Rim", gray:Lerp(white, 0.047 * (j % 4)))
+            lip.Material, lip.Transparency = Enum.Material.Concrete, 0
+            lip.Size = V(0.9, 0.48, 1.18) * scale
+            local rest = CF(position + dir * radius * scale) * A(0, -theta, 0.31 + 0.13 * (j % 3))
+            lip.CFrame = rest - V(0, 0.61, 0)
+            tween(lip, 0.13, { CFrame = rest })
+            local cut = cube(base, "Crack", rgb(41, 42, 54))
+            cut.Material, cut.Transparency = Enum.Material.SmoothPlastic, 0.06
+            cut.CFrame = CF(position + dir * radius * 0.55 * scale + V(0, 0.018, 0)) * A(0, -theta + 0.13, 0)
+            cut.Size = V(radius * scale, 0.026, 0.056 + 0.022 * (j % 3))
+            table.insert(cell.scars, lip)
+            table.insert(cell.scars, cut)
+        end
+        rock.CFrame = CF(origin)
+        table.insert(cell.chips, { part = rock, pos = origin, velocity = velocity, angle = theta })
+    end
+end
+local function stepImpacts(dt)
+    for i = #impacts, 1, -1 do
+        local cell = impacts[i]
+        cell.age += dt
+        local t = cell.age
+        if t > 2.55 or not cell.root.Parent then
+            cell.root:Destroy()
+            table.remove(impacts, i)
+        elseif t < 0.82 then
+            for _, chip in cell.chips do
+                local p = chip.pos + chip.velocity * t - V(0, 29 * t * t, 0)
+                if p.Y < 0.13 then
+                    chip.part.Transparency = 1
+                else
+                    chip.part.CFrame = CF(p) * A(t * 9, chip.angle + t * 6, t * 4)
+                    chip.part.Transparency = ease((t - 0.36) / 0.39)
+                end
+            end
+        elseif not cell.fading and t >= 1.72 then
+            cell.fading = true
+            for _, scar in cell.scars do
+                tween(scar, 0.68, { Transparency = 1, CFrame = scar.CFrame - V(0, 0.7, 0) })
+            end
+        end
+    end
+end
 function Battle.event(event, a, b, c, d, e)
-    if event == "shot" then
+    if event == "crater" then
+        fracture(a, nil, b, c)
+    elseif event == "shatter" then
+        fracture(a, b, nil, false)
+    elseif event == "shot" then
         createShot(a, b, c, d, e)
     elseif event == "endShot" then
         local p = shots[a]
@@ -265,23 +356,40 @@ function Battle.event(event, a, b, c, d, e)
             if a == me.Character then
                 kick(b and 0.18 or 0.074)
             end
-        elseif event == "wind" then
-            local j = a:FindFirstChild("Right Shoulder", true)
-            if j then
-                local old = j.C0
-                tween(j, 0.39, { C0 = A(0.52, 0, 0.63) * old })
-                task.delay(0.4, function()
-                    if j.Parent then
-                        tween(j, 0.12, { C0 = A(1.64, 0, -0.2) * old })
-                    end
-                end)
-                task.delay(0.57, function()
-                    if j.Parent then
-                        tween(j, 0.23, { C0 = old })
-                    end
-                end)
+            if b then
+                FX.ring(origin, 4.25, 0.095, white, 0.28, A(0, 0.4, 0))
+                if a == me.Character or c == me.Character then
+                    Battle.frame = root.Position
+                end
             end
-            FX.sparks(FX.anchor(root.CFrame, 0.8), rgb(255, 121, 66), 10, 0.43, 0.5, 3)
+        elseif event == "break" then
+            local origin = FX.anchor(root.CFrame * CF(0, 0.6, -1.32), 0.63)
+            local red = rgb(255, 89, 52)
+            FX.shards(origin, mobile and 10 or 20, 4.5, red, 0.31)
+            slash(origin.CFrame, red, 2.8, 0.9)
+            sound(root, "shatter", 1.14, 0.65)
+            if a == me.Character or b == me.Character then
+                kick(0.15)
+            end
+        elseif event == "wind" then
+            local big = b == "Wave"
+            local col = rgb(255, 138, 69)
+            local at = FX.anchor(root.CFrame, 0.8)
+            FX.sparks(at, col, 10, 0.43, 0.5, 3)
+            if big then
+                -- The tell matches the server's 10 x 7 lane; it never follows the target.
+                local zone = cube(at, "Shockwave", col)
+                zone.Size, zone.CFrame = V(7, 0.04, 10), root.CFrame * CF(0, -2.94, -5)
+                zone.Transparency = 0.86
+                tween(zone, 0.72, { Transparency = 0.62 })
+                sound(root, "pulse", 1.22, 0.38)
+            end
+        elseif event == "wave" then
+            local origin = FX.anchor(root.CFrame * CF(0, 0, -1), 0.42)
+            local col = rgb(255, 135, 61)
+            FX.ring(origin, 3, 0.52, col, 0.28, CF())
+            tween(origin, 0.21, { CFrame = root.CFrame * CF(0, 0, -10) })
+            sound(root, "swipe", 0.75, 0.42)
         end
     end
 end
@@ -456,7 +564,16 @@ function Battle.confirm(char, position, heavy, kind, id, victim)
         kick(heavy and 0.19 or 0.049)
     end
     local col, accent = FX.palette(kind)
-    if id == "Breaker" or id == "Prison" and heavy then
+    if id == "Launch" or id == "Slam" then
+        local sign = id == "Slam" and -1 or 1
+        local wave = FX.anchor(cf, 0.46)
+        local rot = A(pi / 2, 0, 0)
+        FX.ring(wave, 3.2, 0.23, accent, 0.27, rot)
+        tween(wave, 0.29, { CFrame = cf * CF(0, 3 * sign, -1.4) })
+        if not mobile then
+            slash(cf, col, 2.8, sign * 1.31)
+        end
+    elseif id == "Breaker" or id == "Prison" and heavy then
         local node = FX.anchor(cf, 0.68)
         FX.ring(node, 5.7, 0.47, accent, 0.36, A(0.29, 0.1, 0))
         debris(cf, accent, 6, 17)
@@ -777,6 +894,7 @@ function Battle.render(live, now, dt, cam, mode)
         Battle.time = nil
     end
     project(dt, now)
+    stepImpacts(dt)
     local time = Battle.time
     local temporal = 0
     local erase = time and time.id == "Erase"
@@ -806,12 +924,23 @@ function Battle.render(live, now, dt, cam, mode)
     if mode ~= "awakening" then
         k, fov = cinematic(localStand, cam, now)
     end
-    if Battle.frame and (Battle.frame - cam.CFrame.Position).Magnitude < 23 then
+    if
+        Battle.frame
+        and (Battle.frame - cam.CFrame.Position).Magnitude < 23
+        and now >= (Battle.nextFrame or 0)
+        and mode ~= "awakening"
+    then
+        Battle.nextFrame = now + 0.32
         Battle.flash = 0.095
     end
     Battle.frame = nil
     local flash = (Battle.flash or 0) / 0.095
     Battle.flash = math.max(0, (Battle.flash or 0) - dt)
+    -- A brief lens pulse, followed by a small damped undershoot.
+    local lens = flash > 0 and flash * cos((1 - flash) * pi * 1.04) or 0
+    if mobile then
+        flash *= 0.68
+    end
     local shake = Battle.shake
     Battle.shake *= math.exp(-dt * 19)
     local strength = math.min(1, k * 0.44 + flash + 0.25 * temporal + shake)
@@ -842,7 +971,8 @@ function Battle.render(live, now, dt, cam, mode)
             restFov = cam.FieldOfView
         end
         local wave = if time then sin((now - time.stamp) * 14) * temporal else 0
-        cam.FieldOfView = math.clamp(restFov + fov + flash * 6 + wave * (erase and 3.1 or 1.14), 26, 103)
+        cam.FieldOfView =
+            math.clamp(restFov + fov + lens * (mobile and 3.5 or 6) + wave * (erase and 3.1 or 1.14), 26, 103)
         cam.CFrame *= CF(shake * sin(now * 108), shake * cos(now * 94), 0) * A(
             0,
             0,

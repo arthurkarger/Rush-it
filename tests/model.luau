@@ -14,6 +14,9 @@ assert(
     storage.Stands.Moves.ClassName == "ModuleScript"
         and place:GetService("ServerScriptService").Stands.Arena.ClassName == "ModuleScript"
 )
+for _, name in { "Practice", "Breakables" } do
+    assert(place:GetService("ServerScriptService").Stands:FindFirstChild(name).ClassName == "ModuleScript")
+end
 local app = place:GetService("StarterPlayer").StarterPlayerScripts.Stands
 assert(not app.Controller.Disabled and not place:GetService("ServerScriptService").Stands.Stand.Disabled)
 for _, name in

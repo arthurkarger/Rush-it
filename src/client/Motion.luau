@@ -131,11 +131,20 @@ function Motion.solve(s, t, now, root, dt)
         local c = s.combo
         local a = t / Flow.contact[c]
         if not blade then
-            pose = sample("Jab" .. c, t / Flow.gap[c])
+            -- Retime the baked contact frames to the authoritative damage clock.
+            local peak = ({ 10 / 19, 10 / 20, 11 / 22, 17 / 41 })[c]
+            local clip = "Jab" .. c
+            if s.variant == "Slam" then
+                peak, clip = 15 / 39, "Slam"
+            end
+            local u = if a <= 1
+                then a * peak
+                else peak + (1 - peak) * (t - Flow.contact[c]) / (Flow.gap[c] - Flow.contact[c])
+            pose = sample(clip, u)
         end
         travel = (s.entry or 0) + (1 - (s.entry or 0)) * smooth(a * 1.19)
         if c == 4 then
-            travel *= 1 - smooth((t - 0.39) / 0.29)
+            travel *= 1 - smooth((t - 0.36) / (Flow.gap[4] - 0.36))
         end
     elseif mode == "rush" then
         travel = math.max(s.entry or 0, smooth(t / Flow.wind * 1.19))
@@ -166,7 +175,22 @@ function Motion.solve(s, t, now, root, dt)
     end
     -- Sweep around the shoulder, clearing the player's body in both directions.
     local front = V(0.18, 0.49 + 0.035 * sin(cycle * 2), blade and -2.14 or -3.56)
+    if mode == "jab" then
+        local reach = smooth(t / Flow.contact[s.combo])
+            * (1 - smooth((t - Flow.contact[s.combo] - 0.035) / 0.12))
+        local side = s.combo % 2 == 1 and -1 or 1
+        front += V(0.24 * side, 0, blade and 0 or -0.28) * reach
+        if s.variant == "Slam" then
+            local lift = smooth(t / 0.12) * (1 - smooth((t - 0.15) / 0.095))
+            local drop = smooth((t - 0.15) / 0.095) * (1 - smooth((t - 0.32) / 0.24))
+            front += V(0, 1.35 * lift - math.clamp(root.Position.Y - 3, 0, 5.5) * drop, 0)
+        end
+    end
     offset = offset:Lerp(front, travel) + V(1.29, 0.14, 0) * sin(travel * pi)
+    if s.recoil and s.recoil > 0.005 and mode == "idle" then
+        offset = offset:Lerp(V(0.42, 0.05, 1.25), s.recoil)
+        pose[1] *= A(0.71 * s.recoil, 0, -0.29 * s.recoil)
+    end
     if s.cast and s.cast.id == "Roller" then
         local rise = smooth(t / 0.74) * (1 - smooth((t - 3.06) / 0.49))
         local goal = root:PointToObjectSpace(s.cast.dest) + V(0, 8.7 + 0.14 * sin(30 * t), 1)
@@ -192,6 +216,9 @@ function Motion.solve(s, t, now, root, dt)
         local shoulder = body * CF(1, 0.5, 0)
         local target = s.base
             * V((line % 2 == 0 and -0.95 or -0.18), ({ 0.72, 1.44, 0.23, 1.07 })[line], -6.6)
+        if s.variant == "Slam" then
+            target -= V(0, math.clamp(root.Position.Y - 3, 0, 5.5) + 1.28, 0)
+        end
         local aim = CFrame.lookAt(shoulder.Position, target) * A(pi / 2, 0, 0)
         pose[3] = pose[3]:Lerp(body.Rotation:ToObjectSpace(aim.Rotation), thrust)
         pose[7] = CF(0, 0, -(line == 4 and 0.46 or 0.18) * thrust)

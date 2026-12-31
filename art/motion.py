@@ -133,6 +133,11 @@ action('Breaker',diamond,coil,strike((-6,33,13),(117,4,-9),(-11,-8,-29),(.67,0),
 action('Restore',diamond,prayer,strike((-11,0,0),(96,2,-17),(96,-2,17),(.36,.36),.13),meditate)
 action('Recall',diamond,mirror(hook),strike((-14,25,7),(101,2,-12),(13,7,-44),(.31,0),-.05),guard)
 clips['Prison']=[(0,diamond),(6,lift),(10,diving),(13,prayer),(17,flex),(19,drive),(20,diamond)]
+# A left overhead slam. Load from the opposite hip and catch the weight low.
+overhead=pose(.29,(12,31,14),(-24,-22,-8),(33,-7,23),(154,8,-17),(-40,8,18),(39,-6,-10),(.18,-.12))
+drop=pose(-.32,(-34,-26,-10),(19,23,5),(8,2,38),(94,-4,9),(-37,6,15),(13,-2,-14),(0,.53))
+follow=pose(-.39,(-43,-34,-8),(29,19,11),(-24,1,32),(84,4,2),(-39,7,18),(21,-5,-17),(0,.29))
+clips['Slam']=[(0,guard),(8,overhead),(11,overhead),(15,drop),(17,drop),(21,follow),(29,mirror(guard)),(39,idle)]
 out=['-- Baked from Blender R6 controls by art/motion.py. Angles in degrees.','return {']
 for name,keys in clips.items():
     for b in bones:b.animation_data_clear()

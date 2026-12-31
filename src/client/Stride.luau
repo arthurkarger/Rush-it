@@ -38,6 +38,8 @@ function Stride.new()
         hitSide = 1,
         dash = 0,
         surge = 0,
+        stagger = 0,
+        release = 0,
     }
 end
 function Stride.hit(s, heavy)
@@ -122,6 +124,27 @@ function Stride.solve(s, v, dt)
         + 12 * s.surge
     local yaw = (key(4) * (f + 0.31 * x) - 14 * x * s.weight) * twist - 9 * ready + 12 * focus + 11 * reaction
     local bank = key(5) - x * s.weight * (9 + 6 * s.run) + s.bank * (10 + 7 * s.run) - 21 * dx + 4 * reaction
+    s.stagger = follow(s.stagger, v.stagger and 1 or 0, 16, dt)
+    pitch -= 13 * s.stagger
+    if v.swing then
+        local wave = v.swing == "Wave"
+        local u = v.age / (wave and 0.75 or 0.42)
+        s.load = ease(u / 0.64)
+        s.release = ease((u - 0.66) / 0.32)
+        s.punch = v.swing
+    else
+        s.release = follow(s.release, 0, 12, dt)
+        s.load = follow(s.load or 0, 0, 12, dt)
+    end
+    local thrust = s.release
+    local wind = (s.load or 0) - thrust
+    local wave = s.punch == "Wave"
+    local lead = s.punch == "Left" and -1 or 1
+    pitch += wind * 8 - thrust * (wave and 23 or 12)
+    if not wave then
+        yaw += lead * (26 * thrust - 32 * wind)
+        bank += lead * (7 * thrust - 6 * wind)
+    end
     local torsoRot = A(rad(pitch), rad(yaw), rad(bank))
     local head = CF(0, 1, 0)
         * A(
@@ -133,7 +156,7 @@ function Stride.solve(s, v, dt)
     local function limb(side, i)
         local swing = key(8 + i)
         local drive = key(5 + i)
-        local arm = mix(drive * (f + 0.45 * lateral), side == 1 and 42 or 58, block)
+        local arm = mix(drive * (f + 0.45 * lateral), side == 1 and 111 or 120, block)
             + ready * (side == 1 and 7 or 14)
             + focus * (side == 1 and 23 or 5)
             + jump * (side == 1 and 169 or 165)
@@ -142,12 +165,22 @@ function Stride.solve(s, v, dt)
             - 32 * df
             + 8 * s.surge
         local out = 2 + key(8) + breath * 0.8 + ready * 3 + land * 16 + 6 * jump + 12 * s.dash + 7 * s.surge
-        local shoulder = CF(side, 0.5, 0)
+        out = mix(out, side == 1 and -29 or -39, block)
+        local reach = 0
+        if wave or side == lead then
+            arm += (wave and 149 or -31) * wind + (wave and 113 or 99) * thrust
+            out += (wave and 24 or 17) * wind - 14 * thrust
+            reach = 0.38 * thrust
+        else
+            arm += 63 * wind + 17 * thrust
+        end
+        local shoulder = CF(side, 0.5, -reach)
             * A(rad(arm), 0, rad(side * out - 10 * dx))
             * CF(side * 0.5, -0.5, 0)
         -- During a strafe the outside leg leads and the inside leg closes the gap.
         local spread = math.max(-3, side * swing * x * 0.8)
-        local forward = swing * f + side * (4 * ready + 5 * focus + 4 * block + 2 * jump + 12 * lift + 22 * df)
+        local forward = swing * f
+            + side * (4 * ready + 5 * focus + 4 * block + 2 * jump + 12 * lift + 22 * df)
         local foot, reach = leg(
             side,
             forward,

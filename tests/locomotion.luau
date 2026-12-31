@@ -114,7 +114,15 @@ for _, n in { "Right", "Left" } do
     joint(torso, n .. " Shoulder", CF(side, 0.5, 0) * a, CF(-side * 0.5, 0.5, 0) * a)
     joint(torso, n .. " Hip", CF(side, -1, 0) * a, CF(side * 0.5, 1, 0) * a)
 end
-local services = { Players = players, RunService = { PreSimulation = signal } }
+local services = {
+    CollectionService = {
+        GetTagged = function()
+            return {}
+        end,
+    },
+    Players = players,
+    RunService = { PreSimulation = signal },
+}
 env.game = {
     GetService = function(_, n)
         return services[n]

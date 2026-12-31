@@ -48,7 +48,9 @@ local function new(class)
 end
 local svc = {
     UserInputService = input,
-    ReplicatedStorage = { Stands = { Moves = require("../src/shared/Moves") } },
+    ReplicatedStorage = {
+        Stands = { Flow = require("../src/shared/Flow"), Moves = require("../src/shared/Moves") },
+    },
     Players = { LocalPlayer = {
         WaitForChild = function()
             return {}
@@ -86,12 +88,12 @@ env.require = function(m)
     return function() end
 end
 local hotbar = lua.load(fs.readFile("src/client/Hotbar.luau"), { environment = env })()
-local status, update, ends = hotbar.new(function(x)
+local status, update, ends, hint, confirm = hotbar.new(function(x)
     table.insert(controls, x)
 end)
-assert(#made == 2 and made[1].Name == "Stand" and made[2].Name == "Defesa")
+assert(#made == 3 and made[1].Name == "Stand" and made[2].Name == "Defesa" and made[3].Name == "M1")
 status("idle", "Star Platinum")
-assert(#made == 7 and made[3].Name == "Ora Barrage")
+assert(#made == 8 and made[4].Name == "Ora Barrage")
 local function tap(x, y, blocked)
     input.TouchTapInWorld.fire(r.Vector2.new(x, y), blocked)
 end
@@ -104,7 +106,7 @@ made[1].Activated.fire()
 tap(550, 240, false)
 local first = { UserInputType = kinds.Touch, KeyCode = keys.Unknown }
 local second = { UserInputType = kinds.Touch, KeyCode = keys.Unknown }
-made[3].InputBegan.fire(first)
+made[4].InputBegan.fire(first)
 input.InputEnded.fire(second)
 assert(#controls == 3)
 input.InputEnded.fire(first)
@@ -112,6 +114,7 @@ local mouse = { UserInputType = kinds.MouseButton1, Position = r.Vector3.new(333
 local key = { KeyCode = keys.E, UserInputType = kinds.Keyboard }
 input.InputBegan.fire(mouse, true)
 input.InputBegan.fire(mouse, false)
+input.InputEnded.fire(mouse)
 input.InputBegan.fire(key, false)
 input.WindowFocusReleased.fire()
 input.InputEnded.fire(key)
@@ -121,11 +124,11 @@ print("Hotbar, keyboard, UI exclusion, multitouch, focus verified")
 table.clear(controls)
 for i, k in { "R", "T", "Y", "G" } do
     input.InputBegan.fire({ KeyCode = keys[k], UserInputType = kinds.Keyboard }, false)
-    made[3 + i].InputBegan.fire(first)
+    made[4 + i].InputBegan.fire(first)
 end
 ends.R = 2
 update(1.5)
-made[4].InputBegan.fire(first)
+made[5].InputBegan.fire(first)
 local block = { KeyCode = keys.F, UserInputType = kinds.Keyboard }
 input.InputBegan.fire(block, false)
 input.InputEnded.fire(block)
@@ -139,6 +142,21 @@ for name, set in svc.ReplicatedStorage.Stands.Moves.sets do
     status("idle", name)
     assert(made[#made].Name == set.G.title)
 end
+table.clear(controls)
+made[3].InputBegan.fire(first)
+input.InputEnded.fire(second)
+update(1.19)
+input.InputEnded.fire(first)
+update(1.6)
+input.InputBegan.fire(mouse, false)
+update(1.21)
+input.WindowFocusReleased.fire()
+update(1.6)
+assert(table.concat(controls, ",") == "punch,punch,punch,punch")
+confirm({}, 11, true)
+status("empty")
+assert(not made[3].Visible)
+print("Touch and mouse hold, multi-touch release and loss of focus verified")
 print("All skill shortcuts, cooldown, guard release and respawns verified")
 
 -- Movement is independent of unlocking a Stand. Keyboard release, focus loss

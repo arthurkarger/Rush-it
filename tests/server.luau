@@ -12,6 +12,9 @@ end
 local clock = 0
 local draws = 0
 local scene = {
+    Raycast = function()
+        return nil
+    end,
     StandArrow = {
         Position = r.Vector3.new(1, 0.25, -6),
         Pickup = {
@@ -106,9 +109,10 @@ function players:CreateHumanoidModelFromDescriptionAsync(_, rig)
         Clone = function()
             return {
                 Humanoid = {},
+                AddTag = emit,
                 PivotTo = function() end,
                 FindFirstChildOfClass = function()
-                    return { Health = 200 }
+                    return { Health = 200, MoveTo = emit }
                 end,
                 FindFirstChild = function()
                     return {
@@ -178,7 +182,12 @@ env.RaycastParams = {
     end,
 }
 env.script = { Parent = { Arena = lua.load(fs.readFile("src/server/Arena.luau"), { environment = env })() } }
-lua.load(fs.readFile("src/server/Stand.server.luau"), { environment = env })()
+for _, module in { "Breakables", "Practice" } do
+    env.script.Parent[module] =
+        lua.load(fs.readFile("src/server/" .. module .. ".luau"), { environment = env })()
+end
+local adapter =
+    lua.load(fs.readFile("src/server/Stand.server.luau") .. "\nreturn io", { environment = env })()
 assert(
     players.CharacterAutoLoads
         and players.rig.Parent == svc.ReplicatedStorage
@@ -240,3 +249,82 @@ caster.hum.Health = 0
 tick(3.25)
 assert(math.abs(target.hum.Health - 83.85) < 0.001)
 print("Server damage, directional bounds, deduplication and death verified")
+-- Exercise real collision parts, per-column damage and safe reassembly.
+local walls = lua.load(fs.readFile("src/server/Breakables.luau"), { environment = table.clone(r) })()
+local f = r.Instance.new("Folder")
+local calls = 0
+local panels = walls.new(f, function(event)
+    assert(event == "shatter")
+    calls += 1
+end)
+assert(#panels.folder:GetChildren() == 60)
+local brick = panels.folder:GetChildren()[10]
+local pos = brick.CFrame.Position
+local crash = { Instance = brick, Position = pos, Normal = r.Vector3.new(0, 0, 1) }
+assert(panels:breakAt(crash, 1))
+assert(not brick.CanCollide and not brick.CanQuery and brick.Transparency == 1)
+assert(not panels:breakAt(crash, 2) and calls == 1)
+panels:repair(9, {})
+assert(not brick.CanCollide)
+panels:repair(11, { { root = { Position = pos } } })
+assert(not brick.CanCollide)
+panels:repair(12, {})
+for _, part in panels.folder:GetChildren() do
+    assert(part.Transparency == 0 and part.CanQuery and part.CanCollide)
+end
+assert(not next(panels.missing))
+print("Breakable walls, duplicate impacts and delayed repair around players verified")
+
+-- Real R6 constraints with a small Humanoid stub (no physics solver in Lune).
+local tree = r.Instance.new("Model")
+local torso = r.Instance.new("Part")
+torso.Name, torso.Parent = "Torso", tree
+local motors = {}
+for _, name in { "Left Shoulder", "Right Shoulder", "Left Hip", "Right Hip", "Neck" } do
+    local limb = r.Instance.new("Part")
+    limb.Parent, limb.CanCollide = tree, false
+    local j = r.Instance.new("Motor6D")
+    j.Name, j.Part0, j.Part1, j.Enabled, j.Parent = name, torso, limb, true, torso
+    j.C0, j.C1 = r.CFrame.new(), r.CFrame.new()
+    table.insert(motors, j)
+end
+local liveEnv = table.clone(r)
+liveEnv.io = adapter
+local scriptBody = fs.readFile("src/server/Stand.server.luau")
+local rigAdapter = lua.load(
+    scriptBody:sub(
+        scriptBody:find("function io.ragdoll", 1, true),
+        scriptBody:find("local arena =", 1, true) - 1
+    ) .. "return io.ragdoll",
+    { environment = liveEnv }
+)()
+local dummyState = { h = target.hum, root = target.root, char = tree, down = 1 }
+dummyState.h.PlatformStand = false
+local initial = #tree:GetDescendants()
+local craters = 0
+adapter.wall = function(p, d)
+    if d.Y <= -3 then
+        return { Position = r.Vector3.new(p.X, 0, p.Z), Normal = r.Vector3.new(0, 1, 0) }
+    end
+end
+adapter.fx = function(key)
+    if key == "crater" then
+        craters += 1
+    end
+end
+for i = 1, 20 do
+    rigAdapter(dummyState, true)
+    rigAdapter(dummyState, true)
+    assert(dummyState.h.PlatformStand and #tree:GetDescendants() == initial + 16)
+    assert(motors[5].Enabled and not motors[1].Enabled and motors[1].Part1.CanCollide)
+    adapter.push(dummyState, r.Vector3.new(0, -56, -9))
+    assert(dummyState.root.AssemblyAngularVelocity.Magnitude > 0)
+    dummyState.crash = { pos = dummyState.root.Position, id = "Slam" }
+    adapter.crash(dummyState, i)
+    adapter.crash(dummyState, i + 0.05)
+    assert(craters == i)
+    rigAdapter(dummyState, false)
+    assert(dummyState.root.AssemblyAngularVelocity.Magnitude == 0 and not dummyState.h.PlatformStand)
+    assert(#tree:GetDescendants() == initial and motors[1].Enabled and not motors[1].Part1.CanCollide)
+end
+print("20 R6 ragdolls, joint restoration, impulses and one landing event per slam verified")

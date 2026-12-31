@@ -1,5 +1,5 @@
--- Render each player's R6 locally from replicated motion. No pose remotes,
--- AnimationIds or changes to the Stand, training dummies or physical root.
+-- Animate players and sparring partners locally. Never reposition the physical root.
+local trainers = game:GetService("CollectionService")
 local Stride = require(script.Parent.Stride)
 local Players = game:GetService("Players")
 local Run = game:GetService("RunService")
@@ -114,7 +114,11 @@ local function update(char, dt, cam)
     v.ground = state ~= Enum.HumanoidStateType.Jumping and state ~= Enum.HumanoidStateType.Freefall
     v.guard = char:GetAttribute("Guard")
     v.attack = mode == "skill" or mode == "jab" or mode == "rush" or mode == "finish"
-    v.stand = v.attack or mode == "show" or mode == "idle"
+    v.stand = v.attack or mode == "show" or mode == "idle" or char:GetAttribute("Training") == "Duel"
+    local started = char:GetAttribute("AttackAt")
+    v.swing = started and char:GetAttribute("AttackType")
+    v.age = started and workspace:GetServerTimeNow() - started
+    v.stagger = char:GetAttribute("Staggered")
     local dash = char:GetAttribute("DashDirection")
     v.dash = dash ~= nil
     if dash then
@@ -130,6 +134,11 @@ function Locomotion.start()
         for _, player in Players:GetPlayers() do
             local char = player.Character
             if char and char.Parent then
+                update(char, dt, cam)
+            end
+        end
+        for _, char in trainers:GetTagged("CombatTrainer") do
+            if char.Parent then
                 update(char, dt, cam)
             end
         end

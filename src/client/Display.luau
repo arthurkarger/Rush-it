@@ -33,15 +33,28 @@ function Display.change(s, mode, stamp, combo, seq, cast, move)
     s.cast, s.move = cast, move
     s.entry, s.blend = s.travel, s.pose
     s.mode, s.start, s.combo, s.seq = mode, stamp, combo, seq
-    s.contact = 0
+    s.contact, s.pause, s.variant = 0, nil, nil
     s.burst = mode == "show" or mode == "hide"
 end
 function Display.draw(s, root, now, dt)
     local t = math.max(0, now - s.start)
+    -- Freeze only the animated wrist/pose. Catch up before the next swing.
+    if s.pause then
+        local dtHit = now - s.pause.at
+        local u = math.clamp((dtHit - s.pause.span) / 0.06, 0, 1)
+        t = s.pause.pose + (t - s.pause.pose) * u
+        if u >= 1 then
+            s.pause = nil
+        end
+    end
     if s.mode == "awakening" and t < Flow.reveal then
         return 0
     end
+    -- Pull the projection back while the physical R6 is tumbling.
+    local target = if s.down then 1 elseif s.staggered then 0.32 else 0
+    s.recoil = target + ((s.recoil or 0) - target) * math.exp(-dt * 20)
     local poses, visibility = Motion.solve(s, t, now, root.CFrame, dt)
+    visibility *= 1 - s.recoil
     if s.erased then
         visibility *= 0.27
     end

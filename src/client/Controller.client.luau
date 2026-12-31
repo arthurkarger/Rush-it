@@ -3,6 +3,7 @@ local Run = game:GetService("RunService")
 local Storage = game:GetService("ReplicatedStorage")
 local remote = Storage:WaitForChild("Combat")
 Storage:WaitForChild("Stands"):WaitForChild("Flow")
+local Flow = require(Storage.Stands.Flow)
 local Ritual = require(script.Parent.Awakening)
 local Locomotion = require(script.Parent.Locomotion)
 Locomotion.start()
@@ -53,7 +54,7 @@ local function touchTarget(cam, id)
     return best
 end
 local mode = "empty"
-local hud, updateBar, cooldowns, hint = Hotbar.new(function(command)
+local hud, updateBar, cooldowns, hint, confirm = Hotbar.new(function(command)
     if mode == "carry" then
         if command == "toggle" or command == "punch" then
             remote:FireServer("use")
@@ -107,8 +108,17 @@ me.CharacterRemoving:Connect(function(char)
 end)
 me.CharacterAdded:Connect(reset)
 reset()
-remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind, cast)
+remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind, cast, variant)
     if action == "fx" then
+        if char == "block" and b and a == me.Character then
+            hint("Defesa perfeita!")
+        elseif char == "break" then
+            if a == me.Character then
+                hint("Sua guarda quebrou")
+            elseif b == me.Character then
+                hint("Guarda rompida!")
+            end
+        end
         Battle.event(char, a, b, c, d, kind)
         return
     end
@@ -126,9 +136,20 @@ remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind, cast)
         return
     end
     if action == "hit" then
-        -- For a hit the last arguments are attack ID and victim model.
-        local victim = kind
+        -- Hit packets end with attack ID, victim model and actual health lost.
+        local victim, damage = kind, cast
         Locomotion.hit(victim, b)
+        if char == me.Character and damage then
+            confirm(victim, damage, b)
+        end
+        local attacker = live[char]
+        if attacker and attacker.mode == "jab" and (d == "jab" or d == "Slam" or d == "Launch") then
+            local at = workspace:GetServerTimeNow()
+            local peak = Flow.contact[attacker.combo]
+            if at - attacker.start < peak + 0.105 and not attacker.pause then
+                attacker.pause = { at = at, pose = peak, span = b and 0.065 or 0.03 }
+            end
+        end
         if workspace.CurrentCamera and (a - workspace.CurrentCamera.CFrame.Position).Magnitude < 150 then
             Battle.confirm(char, a, b, c, d, victim)
         end
@@ -156,6 +177,7 @@ remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind, cast)
         live[char] = s
     end
     Display.change(s, a, b, c, d, cast, cast and Moves.byId[cast.id])
+    s.variant = variant
 end)
 Run:BindToRenderStep("StandDisplay", Enum.RenderPriority.Camera.Value + 1, function(dt)
     local now = workspace:GetServerTimeNow()
@@ -188,7 +210,7 @@ Run:BindToRenderStep("StandDisplay", Enum.RenderPriority.Camera.Value + 1, funct
             if s.light ~= light then
                 local swap = Display.new(char, s.kind, light)
                 Display.change(swap, s.mode, s.start, s.combo, s.seq, s.cast, s.move)
-                swap.action = s.action
+                swap.action, swap.variant = s.action, s.variant
                 if s.action then
                     s.action.folder.Parent = swap.model
                 end
@@ -198,6 +220,8 @@ Run:BindToRenderStep("StandDisplay", Enum.RenderPriority.Camera.Value + 1, funct
                 live[char] = s
             end
             s.guarding = char:GetAttribute("Guard")
+            s.down = hum.PlatformStand
+            s.staggered = char:GetAttribute("Staggered")
             s.erased = char:GetAttribute("Erased")
             s.disarmed = char:GetAttribute("Disarmed")
             s.predicting = char:GetAttribute("Prediction")

@@ -13,15 +13,18 @@ local Flow = {
     show = 0.54,
     hide = 0.40,
     comboWindow = 0.88,
-    gap = { 0.315, 0.325, 0.36, 0.68 },
-    contact = { 0.16, 0.16, 0.19, 0.29 },
+    gap = { 0.29, 0.30, 0.335, 0.64 },
+    contact = { 0.15, 0.15, 0.17, 0.245 },
     damage = { 5, 5, 6, 11 },
     wind = 0.22,
     beat = 0.083,
     holdTimeout = 1.65,
     finishHit = 0.22,
     finish = 0.62,
-    buffer = 0.125,
+    buffer = 0.155,
+    active = 0.075,
+    perfect = 0.2,
+    guardMax = 40,
 }
 function Flow.new()
     return { mode = "empty", start = 0, seq = 0, last = -10, combo = 0, hits = 0 }
@@ -29,7 +32,7 @@ end
 local function switch(s, mode, t)
     s.seq += 1
     s.mode, s.start, s.hits = mode, t, 0
-    s.queued = nil
+    s.queued, s.strike, s.variant = nil, nil, nil
 end
 function Flow.take(s, t)
     if s.mode ~= "empty" then
@@ -50,6 +53,9 @@ local function jab(s, t)
     s.combo = if t - s.last <= Flow.comboWindow then s.combo % 4 + 1 else 1
     s.last = t
     switch(s, "jab", t)
+    if s.combo == 4 then
+        s.variant = s.airborne and "Slam" or "Launch"
+    end
 end
 function Flow.input(s, command, t)
     local mode = s.mode
@@ -94,7 +100,7 @@ function Flow.advance(s, t, hit)
             end
         end
         if age >= Flow.gap[s.combo] then
-            if s.queued then
+            if s.queued == true then
                 jab(s, t)
             else
                 switch(s, "idle", t)
