@@ -1,220 +1,192 @@
-local players = game:GetService("Players")
-local me = players.LocalPlayer
+local RS = game:GetService("ReplicatedStorage")
+local Run = game:GetService("RunService")
 local UIS = game:GetService("UserInputService")
-local run = game:GetService("RunService")
-local remote = game.ReplicatedStorage:WaitForChild("Angling")
-local H = require(script.Parent.HUD)
-local world = require(script.Parent.Scenery)
-local Models = require(script.Parent.Models)
-local weather = require(script.Parent.Weather)
-local camera = require(script.Parent.Camera)
-local audio = require(script.Parent.Audio)
-local life = require(script.Parent.Waterlife)
-local state = { phase = "Ready", rod = false, dir = 0, seq = 0, age = 0 }
-local press, started, sprint = nil, 0, false
-local connect = true
-local function up()
-	if not press then
-		return
+local me = game:GetService("Players").LocalPlayer
+local Party = RS:WaitForChild("Party")
+local D = RS:WaitForChild("Disco")
+local R = require(D:WaitForChild("Rules"))
+local cf, v = CFrame.new, Vector3.new
+local hud = require(script.Parent:WaitForChild("Hud"))
+local audio = require(script.Parent:WaitForChild("Audio"))
+local Moves = require(script.Parent:WaitForChild("Moves"))
+local scene = require(script.Parent:WaitForChild("Scene"))
+local controls
+task.spawn(function()
+	local mod = me:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule", 12)
+	if mod then
+		pcall(function()
+			controls = require(mod):GetControls()
+		end)
 	end
-	press = nil
-	local dir = workspace.CurrentCamera.CFrame.LookVector
-	remote:FireServer("Up", dir.X, -dir.Z)
+end)
+local quality = UIS.TouchEnabled and 2 or 3
+local function options()
+	scene.quality = quality
+	hud.options(quality, audio.muted)
 end
-function H.command(op)
-	if not H.enabled then
-		return
-	end
-	if op == "Sprint" then
-		sprint = not sprint
-		H.run.Text = if sprint then "Andar" else "Correr"
-		remote:FireServer("Sprint", sprint)
-	else
-		press = nil
-		remote:FireServer(op)
-	end
+function hud.changeQuality()
+	quality = quality % 4 + 1
+	options()
 end
-local function down(input, button)
-	if press or H.open or not H.enabled then
-		return
-	end
-	if not state.rod then
-		if button then
-			H.command("Rod")
+function hud.sound()
+	audio.stop()
+	audio.muted = not audio.muted
+	options()
+end
+options()
+local state = { phase = "Lobby", ids = {}, count = 0 }
+local idx, seat, tap, lastSent = nil, nil, nil, 0
+local oldPhase, controlled, focus
+local function handle(kind, a, b, c, d)
+	if kind == "me" then
+		hud.profile(a, b, c, d)
+	elseif kind == "shop" then
+		hud.open(a)
+	elseif kind == "rank" then
+		local lines = { "TOP  •  VITÓRIAS" }
+		for i = 1, math.min(5, #a) do
+			table.insert(lines, i .. ".  " .. a[i].name .. "   " .. a[i].wins)
 		end
-		return
-	end
-	if state.phase == "Wait" or state.phase == "Flight" or state.phase == "Inspect" then
-		if button then
-			H.command("Cancel")
+		scene.board.Text = table.concat(lines, "\n")
+	elseif kind == "state" then
+		local prev = state
+		state = a
+		idx = table.find(a.ids, me.UserId)
+		local old = seat
+		seat = nil
+		for _, chair in ipairs(a.seats or {}) do
+			if chair.id == me.UserId then
+				seat = chair
+			end
 		end
-		return
+		if prev.phase ~= a.phase or prev.start ~= a.start then
+			audio.stop()
+			tap = nil
+			if a.phase == "Result" and idx and not seat then
+				audio.cue("Out")
+				hud.spectate = true
+			elseif a.phase == "Rush" or a.phase == "Win" or a.phase == "Ready" then
+				audio.cue(a.phase)
+			end
+		end
+		if seat and not old then
+			audio.cue("Got")
+		end
+		hud.change(a)
+		scene.update(a)
 	end
-	if state.phase == "Catch" then
-		return
-	end
-	press = input
-	started = time()
-	sprint = false
-	H.run.Text = "Correr"
-	remote:FireServer("Down")
 end
-H.action.InputBegan:Connect(function(input)
-	if
-		input.UserInputType == Enum.UserInputType.Touch
-		or input.UserInputType == Enum.UserInputType.MouseButton1
-	then
-		down(input, true)
+Party.OnClientEvent:Connect(handle)
+scene.update(state)
+Moves.connect(function()
+	return state
+end)
+Party:FireServer("hello")
+local function point(pos)
+	if state.phase ~= "Rush" or not idx or seat then
+		return
+	end
+	local ray = workspace.CurrentCamera:ScreenPointToRay(pos.X, pos.Y)
+	if ray.Direction.Y >= -0.05 then
+		return
+	end
+	local x = ray.Origin + ray.Direction * ((1.7 - ray.Origin.Y) / ray.Direction.Y)
+	tap = v(x.X, 0, x.Z)
+end
+UIS.TouchTap:Connect(function(touches, processed)
+	if not processed and touches[1] then
+		point(touches[1])
 	end
 end)
 UIS.InputBegan:Connect(function(input, processed)
-	if processed or not H.enabled or UIS:GetFocusedTextBox() then
+	if not processed and input.UserInputType == Enum.UserInputType.MouseButton1 then
+		point(input.Position)
+	end
+end)
+local function direction(root, hum)
+	local move = controls and controls:GetMoveVector() or hum.MoveDirection
+	move = v(move.X, 0, move.Z)
+	if move.Magnitude > 0.07 then
+		tap = nil
+		return move.Magnitude > 1 and move.Unit or move
+	end
+	if tap then
+		local d = tap - v(root.Position.X, 0, root.Position.Z)
+		if d.Magnitude > 0.6 then
+			return d.Unit
+		end
+		tap = nil
+	end
+	return Vector3.zero
+end
+local function frame(cam, root, hum, t, dt, watch)
+	local s = state
+	local win = s.phase == "Win"
+	if not watch then
+		if controlled or cam.CameraSubject ~= hum then
+			cam.CameraType = Enum.CameraType.Custom
+			cam.CameraSubject = hum
+			cam.FieldOfView = 70
+			if controlled then
+				cam.CFrame = cf(root.Position + v(0, 6, 13), root.Position)
+			end
+		end
+		controlled = false
+		focus = nil
 		return
 	end
-	local key = input.KeyCode
-	if key == Enum.KeyCode.B or key == Enum.KeyCode.J then
-		local panel = if key == Enum.KeyCode.J then "Diário" else "Cesto"
-		if H.open == panel then
-			H.close()
-		else
-			H.show(panel)
+	cam.CameraType = Enum.CameraType.Scriptable
+	local target, offset
+	local portrait = cam.ViewportSize.X < cam.ViewportSize.Y
+	if win then
+		target = v(0, 5, 0)
+		offset = v(2 * math.sin(t), 4, portrait and 32 or 20)
+	elseif not idx then
+		target = v(0, 1, 0)
+		offset = v(0, 56, 37) * (portrait and 1.55 or 1)
+	elseif #s.ids == 2 then
+		target = v(0, 2, 0)
+		offset = v(0, 24, 17) * (portrait and 1.36 or 1)
+	else
+		local pos = root.Position
+		if s.phase == "Dance" or s.phase == "Ready" then
+			local x, z = R.orbit(s, idx, s.phase == "Dance" and t or 0)
+			pos = v(x, 3, z)
 		end
-	elseif key == Enum.KeyCode.Q then
-		if H.open then
-			H.close()
-		else
-			H.command("Cancel")
-		end
-	elseif not H.open then
-		if key == Enum.KeyCode.One or key == Enum.KeyCode.F then
-			H.command("Rod")
-		elseif key == Enum.KeyCode.LeftShift and not sprint then
-			H.command("Sprint")
-		elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
-			down(input, false)
-		end
-	end
-end)
-UIS.InputEnded:Connect(function(input)
-	if
-		press
-		and (
-			input == press
-			or input.UserInputType == Enum.UserInputType.MouseButton1
-				and press.UserInputType == input.UserInputType
-		)
-	then
-		up()
-	end
-	if input.KeyCode == Enum.KeyCode.LeftShift and sprint then
-		H.command("Sprint")
-	end
-end)
-UIS.WindowFocusReleased:Connect(function()
-	if press then
-		press = nil
-		H.command("Cancel")
-	end
-end)
-local pending = {}
-remote.OnClientEvent:Connect(function(op, id, s)
-	if op == "Bag" then
-		H.bag(id)
-		if connect and s then
-			H.toast("Studio • diário temporário")
-		end
-		connect = false
-	elseif op == "Toast" then
-		H.toast(id)
-	elseif op == "Shop" then
-		H.show("Shop")
-	elseif op == "State" then
-		if id == me.UserId then
-			if s.seq < state.seq then
-				return
-			end
-			state = s
-			if s.phase == "Catch" or s.phase == "Ready" and s.msg then
-				press = nil
-			end
-			H.set(s)
-		end
-		if H.enabled then
-			life.state(id, s)
-		else
-			pending[id] = s
+		target = v(pos.X * 0.76, 1.1, pos.Z * 0.76)
+		offset = v(0, 24, 17) * (portrait and 1.32 or 1)
+		if s.phase == "Ready" then
+			local f = math.max(0, 1 - t / ((s.finish - s.start) * 0.9))
+			offset += v(0, 16 * f, 15 * f)
 		end
 	end
-end)
-players.PlayerRemoving:Connect(function(p)
-	life.remove(p.UserId)
-	pending[p.UserId] = nil
-end)
-me.CharacterRemoving:Connect(function()
-	H.close()
-	press = nil
-	sprint = false
-	life.remove(me.UserId)
-end)
-local function root()
-	return me.Character and me.Character:FindFirstChild("HumanoidRootPart")
+	focus = focus and focus:Lerp(target, 1 - math.exp(-dt * 11)) or target
+	local to = cf(focus + offset, focus)
+	local snap = not controlled or oldPhase ~= s.phase and (win or s.phase == "Rush" or s.phase == "Ready")
+	cam.CFrame = if snap then to else cam.CFrame:Lerp(to, 1 - math.exp(-dt * 18))
+	cam.FieldOfView = win and 53 or 63
+	controlled = true
 end
-local last = 0
-run:BindToRenderStep("LakeFocus", Enum.RenderPriority.Camera.Value + 1, function(dt)
-	local r = root()
-	if r and H.enabled then
-		camera.update(dt, r, state)
-		weather.update(dt, r.Position)
-		if time() > last then
-			audio.update(weather, r, state, press ~= nil)
-			last = time() + 0.1
-			if H.open == "Shop" and (r.Position - Vector3.new(-20, 8.64, 192.6)).Magnitude > 13 then
-				H.close()
-			end
+Run:BindToRenderStep("DiscoCamera", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	local now = workspace:GetServerTimeNow()
+	local t = math.max(0, now - (state.start or 0))
+	local watch = (idx ~= nil or hud.spectate) and state.phase ~= "Lobby"
+	local model = me.Character
+	local cam = workspace.CurrentCamera
+	local root = model and model.PrimaryPart
+	local hum = model and model:FindFirstChildOfClass("Humanoid")
+	if state.phase == "Dance" then
+		audio.play(state, t)
+	end
+	if cam and root and hum then
+		frame(cam, root, hum, t, dt, watch)
+		if state.phase == "Rush" and idx and not seat and now - lastSent >= 0.045 then
+			lastSent = now
+			local dir = direction(root, hum)
+			Party:FireServer("move", dir.X, dir.Z)
 		end
 	end
-	H.update(state, weather.now, press ~= nil, started, time())
-end)
-task.spawn(function()
-	repeat
-		remote:FireServer("Hello")
-		task.wait(1.5)
-	until not connect
-end)
-while not workspace:GetAttribute("BasinReady") or not root() do
-	task.wait(0.1)
-end
-local controls
-pcall(function()
-	controls = require(me.PlayerScripts:WaitForChild("PlayerModule", 3)):GetControls()
-	controls:Disable()
-end)
-local ok, err = pcall(function()
-	world.start()
-	Models.load("Mantle")
-	life.init()
-end)
-if controls then
-	controls:Enable()
-end
-if not ok then
-	warn("Lake startup", err)
-	H.toast("Falha ao carregar o cenário")
-	return
-end
-H.enabled = true
-for id, s in pending do
-	life.state(id, s)
-end
-table.clear(pending)
-remote:FireServer("Hello")
-run.PreSimulation:Connect(function(dt)
-	local r = root()
-	if r and state.phase == "Charge" then
-		local d = workspace.CurrentCamera.CFrame.LookVector * Vector3.new(1, 0, 1)
-		if d.Magnitude > 0.05 then
-			r.CFrame = r.CFrame:Lerp(CFrame.lookAt(r.Position, r.Position + d), math.min(1, dt * 14))
-		end
-	end
-	life.update(dt, workspace:GetServerTimeNow())
+	oldPhase = state.phase
+	scene.step(state, t, dt, watch)
+	hud.step(now, idx ~= nil, seat ~= nil, dt)
 end)

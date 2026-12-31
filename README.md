@@ -1,55 +1,34 @@
-# The Forgotten Lake · 0.1.0
+# Musical Chairs! · 0.1.0
 
-Pescaria em terceira pessoa na antiga enseada de Elias. O ponto inicial fica na trilha ao sul, próximo ao píer. A cabana fica à esquerda de quem olha para o lago. No extremo norte, a Carpa Lunar surge em noites de aurora ou entre 22h30 e 1h45.
+[Roblox](https://www.roblox.com/games/77891325947092) · [Interface no Figma](https://www.figma.com/design/5At9cOw46UHDvFH5Nr265p) · [Cadeiras](art/Cadeiras.jpg)
 
-## Como jogar
+![Disco Dome renderizada no Blender](art/DiscoDome.jpg)
 
-Equipe a vara, oriente a câmera e segure o comando de pesca. Solte para lançar. Aguarde a boia afundar antes de fisgar. Recolha durante as pausas e solte nas arrancadas. A barra dourada acompanha a tensão e a verde acompanha a captura. A linha rompe após 0,55 s acima do limite. Caminhar mais de nove studs cancela o lance. Aproxime-se do balcão de Elias para vender.
+## Jogar
 
-| Ação | PC | Celular |
-| --- | --- | --- |
-| Equipar e guardar | 1 ou F | Vara |
-| Mirar e ajustar distância | Mouse e roda | Arrastar e pinça |
-| Arremessar, fisgar e recolher | Botão esquerdo | Botão de pesca |
-| Cancelar | Q | Cancelar ou Guardar |
-| Cesto e iscas | B | Cesto |
-| Diário | J | Diário |
-| Correr | Shift | Correr |
+Com duas pessoas na fila, a partida começa após 15 segundos. Aguarde a parada de verdade. A pausa falsa não libera os assentos. Ao ver **SIT DOWN!**, use o analógico, WASD ou toque em uma cadeira. Chegar perto basta para sentar. Círculos verdes identificam lugares livres. O servidor aceita apenas a direção do movimento e decide quem chegou primeiro. Em empates no mesmo passo da simulação, vence a menor distância. A ordem de sorteio da rodada desempata distâncias iguais.
 
-As três iscas são reutilizáveis. O cesto leva 80 peixes. A moeda fica guardada após a venda. Esta versão ainda não inclui compras ou melhoria de equipamento.
+Até 20 participantes por partida. A lotação real do servidor também depende da configuração da Place no Creator Hub. Quem entra depois pode assistir. AFK tira você da fila. O botão de qualidade ajusta os efeitos locais e a frequência de atualização visual sem mudar a simulação.
 
-## Projeto
+**Treino** coloca um jogador contra cinco bots. Para Hindraa3, **DEV → 20 • Bots** começa com 19 bots. Durante esse treino, o botão de evento aplica o nome exibido e avança a seleção. **Pular** encerra a fase atual. **Final** leva ao duelo. A fila pública tem prioridade. O treino não gera vitórias, XP ou prêmios da partida.
 
-- Rojo 7.8.1. Execute `rojo build -o ForgottenLake.rbxlx` e abra a Place em modo Jogar. O servidor cria o terreno e os clientes montam o cenário em execução.
-- A única configuração de publicação é o universo 10795145990 e a Place 77891325947092. O fluxo passa por compilação, integridade das malhas e testes antes do envio. O ensaio em uma versão salva requer o escopo adicional de execução Luau. Com o escopo habilitado, defina a variável de repositório ROBLOX_LUAU_EXECUTION como true para testar em uma versão salva antes da publicação. O prefixo [verify-place] no commit executa os testes na versão atual sem publicar novamente.
-- A versão anterior está em `backup/fps-0.3.0-20d1b8f`. O repositório não armazena chaves de publicação.
-- O servidor valida distância, arremesso sobre água, posição do jogador, sessão, peixes, peso, valor e proximidade do comerciante. O diário usa UpdateAsync, trava de sessão com validade e gravação periódica. Sem acesso a DataStores, o Studio permite teste temporário. Em produção a abertura falha de forma segura.
-- [Direção da interface no Figma](https://www.figma.com/design/ch6sk1CSGIZHA6Akse9KOu). A página do diário usa ViewportFrame. Os perfis Baixo, Médio, Alto e Ultra alteram a densidade, distâncias, partículas e frequência das animações locais. Não alteram o limite de quadros do dispositivo.
+## Apresentação e áudio
 
-## Arte e materiais
+- As imagens são renders de produção do Blender. O motor monta o palco ao entrar em Play. O Studio em modo de edição mostra o projeto de scripts. As superfícies, a iluminação e as bordas podem diferir no Roblox.
+- `art/stage.py` modela os objetos, renderiza o catálogo e o cenário e gera os dados em `src/shared/Models.luau`. Execute `blender -b -P art/stage.py` na raiz. Requer a fonte DejaVu Sans Bold no caminho indicado pelo script.
+- `art/audio` contém cinco gravações originais de 16 segundos. O jogo toca arranjos simplificados derivados dessas gravações com amostras nativas. Não há IDs de áudio enviados ao Roblox. Para recalcular a partitura, execute `python art/score.py` com FFmpeg, NumPy e SciPy.
+- As oito danças, poses de preparação, corrida, assento, queda e vitória usam os motores do R6. A eliminação usa impulso físico com pose animada.
+- O ranking é do servidor atual. A loja é cosmética. O perfil usa o DataStore MusicalChairs_01, com bloqueio de sessão e salvamento periódico. A interface avisa se a leitura inicial falhar e a sessão ficar temporária.
 
-O gerador do Blender usa uma unidade por stud, Z vertical e Y norte. O empacotador converte (x,y,z) para (x,z,-y), quantiza posições, cores de vértice e índices, comprime com Zstandard e cria módulos para Rojo. Cada modelo em art/stats.json informa vértices, triângulos e primitivas de substituição exportadas. Os modelos GLB retêm UVs, textura de madeira e materiais. A versão de execução usa cores por vértice e materiais nativos. As colisões são volumes simplificados independentes da malha.
-
-Com Blender 4.3 e zstd no PATH, rode os comandos a partir da raiz. A variável OUT escolhe a pasta de saída.
+## Validação
 
 ```sh
-blender -b -P art/lake.py -- pack
-blender -b -P art/lake.py -- rig
-blender -b -P art/lake.py -- scene full
-blender -b -P art/lake.py -- inspect
-blender -b -P art/lake.py -- tackle
-blender -b -P art/lake.py -- school
-blender -b -P art/lake.py -- revise
+rojo build -o MusicalChairs.rbxlx
+find src -name '*.luau' -print0 | xargs -0 luau-compile --null
+luau tests/cycle.luau tests/session.luau
+lune run tests/model MusicalChairs.rbxlx
 ```
 
-O cliente usa EditableMesh quando disponível. A experiência publicada requer a opção **Enable Mesh / Image APIs** nas configurações do Creator Hub e elegibilidade do titular. Se a opção estiver desligada ou faltar memória, o cliente carrega versões simplificadas. As vistas no Blender são referências de produção. O vento, o material da água, a neblina e a iluminação são recalculados pelo Roblox.
+Os testes usam 30 partidas de 20 participantes simulados, desconexões, empates, modificadores, inatividade e transações. A integração abre o RBXLX e executa scripts com serviços simulados. Controles físicos, renderização, latência de rede, persistência no serviço real e desempenho em aparelho ainda precisam de teste no Roblox.
 
-A vara e os peixes têm animação local. O rig de controle do Blender exporta dez curvas para os ombros, o tronco e a vara. O jogo combina essas curvas com Motor6D e a locomoção padrão R6 ou R15. A natação e a flexão da cauda são procedurais. A vara usa inclinação no modo reduzido. As malhas compartilhadas têm a mesma fase de deformação por espécie.
-
-A versão instalada usa efeitos nativos filtrados, com sons alternativos para aves e insetos. O banco de som original Sons.ogg é uma gravação de produção separada sem ID publicado. Para integrar o banco após envio e aprovação pelo Roblox, configure o atributo RecordingId no módulo Audio com o ID autorizado.
-
-## Testes
-
-Execute os comandos do workflow lake.yml. A suíte de Luau testa 200 sessões de pesca por espécie, seleção ecológica, cancelamento, lotação, venda e registros. O teste de persistência injeta perda de conexão e disputa de sessão. Os dois avisos de gravação são esperados nesse ensaio. O Lune lê o arquivo compilado, executa a construção com WriteVoxels simulado e instancia os modelos alternativos. O teste depende da extração em tests/check.py. O MicroProfiler pode inspecionar os marcadores Basin voxels e Plant distances.
-
-Na bancada local foram avaliados 1.424.896 voxels. Montagem da vegetação e malhas, quantidade de instâncias na rota alternativa, streaming, custo de partículas e conexão com dois jogadores precisam de medição no cliente. Não há teste de FPS do Galaxy S24 Ultra nem confirmação de qualidade em aparelhos de entrada.
+A publicação em main valida os IDs e só envia a Place 77891325947092 do universo 10795145990. O artefato MusicalChairs-Place fica no GitHub Actions.

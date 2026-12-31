@@ -1,12 +1,12 @@
 {
- "name":"The Forgotten Lake",
- "servePlaceIds":[77891325947092],
- "tree":{
-  "$className":"DataModel",
-  "Workspace":{"$className":"Workspace","$properties":{"StreamingEnabled":true,"StreamingMinRadius":128,"StreamingTargetRadius":384,"Gravity":180},"Terrain":{"$className":"Terrain","$properties":{"Decoration":true,"GrassLength":0.92}}},
-  "Lighting":{"$className":"Lighting","$properties":{"GlobalShadows":true,"ClockTime":17.2,"Brightness":2.4,"ShadowSoftness":0.38,"EnvironmentDiffuseScale":0.65,"EnvironmentSpecularScale":0.8}},
-  "ReplicatedStorage":{"$className":"ReplicatedStorage","Lake":{"$path":"src/shared"},"Angling":{"$className":"RemoteEvent"}},
-  "ServerScriptService":{"$className":"ServerScriptService","Lake":{"$path":"src/server"}},
-  "StarterPlayer":{"$className":"StarterPlayer","$properties":{"CameraMinZoomDistance":5,"CameraMaxZoomDistance":22,"EnableMouseLockOption":false},"StarterPlayerScripts":{"$className":"StarterPlayerScripts","Lake":{"$path":"src/client"}}}
- }
+  "name":"MusicalChairs",
+  "servePlaceIds":[77891325947092],
+  "tree":{
+    "$className":"DataModel",
+    "Workspace":{"$className":"Workspace","$properties":{"StreamingEnabled":true,"StreamingMinRadius":128,"StreamingTargetRadius":256,"Gravity":155}},
+    "Lighting":{"$className":"Lighting","$properties":{"ClockTime":0,"Brightness":2,"Ambient":[0.55,0.48,0.69],"OutdoorAmbient":[0.54,0.53,0.76],"GlobalShadows":true},"Glow":{"$className":"BloomEffect","$properties":{"Intensity":0.33,"Size":25,"Threshold":1.45}}},
+    "ReplicatedStorage":{"Disco":{"$path":"src/shared"},"Party":{"$className":"RemoteEvent"}},
+    "ServerScriptService":{"Disco":{"$path":"src/server"}},
+    "StarterPlayer":{"StarterPlayerScripts":{"Disco":{"$path":"src/client"}}}
+  }
 }

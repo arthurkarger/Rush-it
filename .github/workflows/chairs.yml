@@ -1,0 +1,100 @@
+name: MusicalChairs - Build and Publish
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'default.project.json'
+      - 'release.json'
+      - 'art/stage.py'
+      - '.github/workflows/chairs.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: chairs-77891325947092
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned Rojo
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 --max-time 60 https://github.com/rojo-rbx/rojo/releases/download/v7.8.1/rojo-7.8.1-linux-x86_64.zip -o "$RUNNER_TEMP/rojo.zip"
+          echo "4d451aa970f3c5f2bd28382fab7998c4e4e15c2090ba5dbd59b807d6eeacd863  $RUNNER_TEMP/rojo.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/rojo.zip" -d "$RUNNER_TEMP/rojo"
+          chmod +x "$RUNNER_TEMP/rojo/rojo"
+          echo "$RUNNER_TEMP/rojo" >> "$GITHUB_PATH"
+      - name: Build MusicalChairs place
+        run: rojo build default.project.json -o MusicalChairs.rbxlx
+      - name: Validate match, store and place integration
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 --max-time 60 https://github.com/luau-lang/luau/releases/download/0.751/luau-ubuntu.zip -o luau.zip
+          echo "5078ded062b0fbc9a9250974b4bcaa6cd10886c24ca4cefa75ef6ab6bd4af1e9  luau.zip" | sha256sum -c -
+          curl -fsSL --retry 3 --max-time 60 https://github.com/lune-org/lune/releases/download/v0.11.2/lune-0.11.2-linux-x86_64.zip -o lune.zip
+          echo "319d7ffaca3a0c18ce3bea918f05a9c4d92baec66b9dde4b497d528bdead6b7e  lune.zip" | sha256sum -c -
+          unzip -q luau.zip -d cli
+          unzip -q lune.zip -d cli
+          chmod +x cli/*
+          export PATH="$RUNNER_TEMP/cli:$PATH"
+          cd "$GITHUB_WORKSPACE"
+          find src -name '*.luau' -print0 | xargs -0 luau-compile --null
+          luau tests/cycle.luau tests/session.luau
+          lune run tests/model MusicalChairs.rbxlx
+      - name: Validate place and destination
+        id: target
+        run: |
+          python3 - <<'PY'
+          import json, os, xml.etree.ElementTree as ET
+          from pathlib import Path
+          cfg=json.loads(Path('release.json').read_text())
+          assert cfg['universeId']==10795145990 and cfg['placeId']==77891325947092
+          assert isinstance(cfg['publishEnabled'],bool)
+          project=json.loads(Path('default.project.json').read_text())
+          assert project['servePlaceIds']==[77891325947092]
+          root=ET.parse('MusicalChairs.rbxlx').getroot()
+          assert root.tag=='roblox' and root.get('version')=='4'
+          assert any(i.get('class')=='Script' for i in root.iter('Item'))
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f:
+              f.write('publish='+str(cfg['publishEnabled']).lower()+'\n')
+          PY
+      - name: Check secret is configured without exposing its value
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+        run: |
+          if [ -n "$ROBLOX_API_KEY" ]; then
+            echo "ROBLOX_API_KEY is configured" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::ROBLOX_API_KEY is not configured"
+            echo "ROBLOX_API_KEY is missing" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MusicalChairs-Place
+          path: MusicalChairs.rbxlx
+          if-no-files-found: error
+      - name: Publish only to MusicalChairs Place
+        if: steps.target.outputs.publish == 'true'
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$ROBLOX_API_KEY"
+          code=$(curl -sS --max-time 120 -o response.json -w '%{http_code}' -X POST -H "x-api-key: $ROBLOX_API_KEY" -H 'Content-Type: application/xml' --data-binary @MusicalChairs.rbxlx 'https://apis.roblox.com/universes/v1/10795145990/places/77891325947092/versions?versionType=Published')
+          if [[ "$code" != 2* ]]; then
+            echo "::error::Roblox returned HTTP $code"
+            jq -c '{code,message}' response.json || true
+            exit 1
+          fi
+          version=$(jq -er '.versionNumber | select(type=="number" and .>0)' response.json)
+          echo "Published version $version"
+          echo "Published MusicalChairs to Place 77891325947092, version $version" >> "$GITHUB_STEP_SUMMARY"
