@@ -1,4 +1,4 @@
-name: MusicalChairs - Build and Publish
+name: Jutsu - Build and Publish
 on:
   push:
     branches: [main]
@@ -7,13 +7,13 @@ on:
       - 'tests/**'
       - 'default.project.json'
       - 'release.json'
-      - 'art/stage.py'
-      - '.github/workflows/chairs.yml'
+      - 'art/models.py'
+      - '.github/workflows/jutsu.yml'
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: chairs-77891325947092
+  group: jutsu-77891325947092
   cancel-in-progress: false
 jobs:
   build:
@@ -32,9 +32,9 @@ jobs:
           unzip -q "$RUNNER_TEMP/rojo.zip" -d "$RUNNER_TEMP/rojo"
           chmod +x "$RUNNER_TEMP/rojo/rojo"
           echo "$RUNNER_TEMP/rojo" >> "$GITHUB_PATH"
-      - name: Build MusicalChairs place
-        run: rojo build default.project.json -o MusicalChairs.rbxlx
-      - name: Validate match, store and place integration
+      - name: Build Jutsu place
+        run: rojo build default.project.json -o Jutsu.rbxlx
+      - name: Validate casts, VFX geometry and place integration
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
@@ -48,8 +48,8 @@ jobs:
           export PATH="$RUNNER_TEMP/cli:$PATH"
           cd "$GITHUB_WORKSPACE"
           find src -name '*.luau' -print0 | xargs -0 luau-compile --null
-          luau tests/cycle.luau tests/session.luau
-          lune run tests/model MusicalChairs.rbxlx
+          lune run tests/simulation
+          lune run tests/model Jutsu.rbxlx
       - name: Validate place and destination
         id: target
         run: |
@@ -61,7 +61,7 @@ jobs:
           assert isinstance(cfg['publishEnabled'],bool)
           project=json.loads(Path('default.project.json').read_text())
           assert project['servePlaceIds']==[77891325947092]
-          root=ET.parse('MusicalChairs.rbxlx').getroot()
+          root=ET.parse('Jutsu.rbxlx').getroot()
           assert root.tag=='roblox' and root.get('version')=='4'
           assert any(i.get('class')=='Script' for i in root.iter('Item'))
           with open(os.environ['GITHUB_OUTPUT'],'a') as f:
@@ -79,17 +79,17 @@ jobs:
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: MusicalChairs-Place
-          path: MusicalChairs.rbxlx
+          name: Jutsu-Place
+          path: Jutsu.rbxlx
           if-no-files-found: error
-      - name: Publish only to MusicalChairs Place
+      - name: Publish only to Jutsu Place
         if: steps.target.outputs.publish == 'true'
         env:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
         run: |
           set -euo pipefail
           test -n "$ROBLOX_API_KEY"
-          code=$(curl -sS --max-time 120 -o response.json -w '%{http_code}' -X POST -H "x-api-key: $ROBLOX_API_KEY" -H 'Content-Type: application/xml' --data-binary @MusicalChairs.rbxlx 'https://apis.roblox.com/universes/v1/10795145990/places/77891325947092/versions?versionType=Published')
+          code=$(curl -sS --max-time 120 -o response.json -w '%{http_code}' -X POST -H "x-api-key: $ROBLOX_API_KEY" -H 'Content-Type: application/xml' --data-binary @Jutsu.rbxlx 'https://apis.roblox.com/universes/v1/10795145990/places/77891325947092/versions?versionType=Published')
           if [[ "$code" != 2* ]]; then
             echo "::error::Roblox returned HTTP $code"
             jq -c '{code,message}' response.json || true
@@ -97,4 +97,4 @@ jobs:
           fi
           version=$(jq -er '.versionNumber | select(type=="number" and .>0)' response.json)
           echo "Published version $version"
-          echo "Published MusicalChairs to Place 77891325947092, version $version" >> "$GITHUB_STEP_SUMMARY"
+          echo "Published Jutsu to Place 77891325947092, version $version" >> "$GITHUB_STEP_SUMMARY"
