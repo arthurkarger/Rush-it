@@ -204,7 +204,7 @@ function Motion.solve(s, t, now, root, dt)
         elseif s.variant == "Slam" then
             local lift = smooth(t / 0.12) * (1 - smooth((t - 0.15) / 0.095))
             local drop = smooth((t - 0.15) / 0.095) * (1 - smooth((t - 0.32) / 0.24))
-            front += V(0, 1.35 * lift - math.clamp(root.Position.Y - 3, 0, 5.5) * drop, 0)
+            front += V(0, 1.35 * lift - math.clamp(s.airGap or root.Position.Y - 3, 0, 5.5) * drop, 0)
         end
     end
     if mode == "rush" and t >= Flow.wind then
@@ -247,7 +247,7 @@ function Motion.solve(s, t, now, root, dt)
         local target = s.base
             * V((line % 2 == 0 and -0.95 or -0.18), ({ 0.72, 1.44, 0.23, 1.07 })[line], -6.6)
         if s.variant == "Slam" then
-            target -= V(0, math.clamp(root.Position.Y - 3, 0, 5.5) + 1.28, 0)
+            target -= V(0, math.clamp(s.airGap or root.Position.Y - 3, 0, 5.5) + 1.28, 0)
         elseif s.variant == "Upper" then
             target += V(0, -1.8 + 3.75 * smooth((t - 0.06) / 0.16), 0)
         end

@@ -219,7 +219,7 @@ end
 -- Keep the ground scars visual and bounded. Slabs replicate separately so
 -- collision, aim rays and clearing a hole agree even on a distant client.
 local impacts = {}
-local function fracture(position, normal, kind, slam)
+local function fracture(position, normal, kind, slam, groundNormal)
     local cam = workspace.CurrentCamera
     if cam and (cam.CFrame.Position - position).Magnitude > (mobile and 72 or 110) then
         return
@@ -231,13 +231,19 @@ local function fracture(position, normal, kind, slam)
         oldest.root:Destroy()
     end
     local base = FX.anchor(CF(position), 2.9)
-    local cell = { root = base, age = 0, chips = {}, scars = {} }
+    -- Ground hits are reported by the server with a walkable surface normal.
+    -- Keep the rim tangent to the slope and stop chips as they cross it.
+    local up = groundNormal or Vector3.yAxis
+    local surface = CFrame.fromMatrix(position, up:Cross(Vector3.zAxis).Unit, up)
+    local cell =
+        { root = base, age = 0, chips = {}, scars = {}, up = up, floor = (wall and 0 or position:Dot(up))
+            + 0.13 }
     table.insert(impacts, cell)
     local tint, edge = FX.palette(kind)
     local radius = (slam or wall) and 5.4 or 3.65
     local gray = rgb(107, 109, 130)
     local size = mobile and 7 or 12
-    local tangent = wall and CFrame.lookAt(position, position + normal) or CF(position) * A(pi / 2, 0, 0)
+    local tangent = wall and CFrame.lookAt(position, position + normal) or surface * A(pi / 2, 0, 0)
     local orientation = tangent.Rotation
     FX.dust(base, wall)
     if not wall then
@@ -263,12 +269,12 @@ local function fracture(position, normal, kind, slam)
             local lip = cube(base, "Rim", gray:Lerp(white, 0.047 * (j % 4)))
             lip.Material, lip.Transparency = Enum.Material.Concrete, 0
             lip.Size = V(0.9, 0.48, 1.18) * scale
-            local rest = CF(position + dir * radius * scale) * A(0, -theta, 0.31 + 0.13 * (j % 3))
-            lip.CFrame = rest - V(0, 0.61, 0)
+            local rest = surface * CF(dir * radius * scale) * A(0, -theta, 0.31 + 0.13 * (j % 3))
+            lip.CFrame = rest - up * 0.61
             tween(lip, 0.13, { CFrame = rest })
             local cut = cube(base, "Crack", rgb(41, 42, 54))
             cut.Material, cut.Transparency = Enum.Material.SmoothPlastic, 0.06
-            cut.CFrame = CF(position + dir * radius * 0.55 * scale + V(0, 0.018, 0)) * A(0, -theta + 0.13, 0)
+            cut.CFrame = surface * CF(dir * radius * 0.55 * scale + V(0, 0.065, 0)) * A(0, -theta + 0.13, 0)
             cut.Size = V(radius * scale, 0.026, 0.056 + 0.022 * (j % 3))
             table.insert(cell.scars, lip)
             table.insert(cell.scars, cut)
@@ -288,7 +294,7 @@ local function stepImpacts(dt)
         elseif t < 0.82 then
             for _, chip in cell.chips do
                 local p = chip.pos + chip.velocity * t - V(0, 29 * t * t, 0)
-                if p.Y < 0.13 then
+                if p:Dot(cell.up) < cell.floor then
                     chip.part.Transparency = 1
                 else
                     chip.part.CFrame = CF(p) * A(t * 9, chip.angle + t * 6, t * 4)
@@ -320,7 +326,7 @@ function Battle.event(event, a, b, c, d, e)
             end
         end
     elseif event == "crater" then
-        fracture(a, nil, b, c)
+        fracture(a, nil, b, c, d)
     elseif event == "shatter" then
         fracture(a, b, nil, false)
     elseif event == "shot" then

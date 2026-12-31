@@ -17,6 +17,10 @@ local Battle = require(script.Parent.Battle)
 local UIS = game:GetService("UserInputService")
 local me = Players.LocalPlayer
 local live = {}
+local floorParams = RaycastParams.new()
+floorParams.FilterType = Enum.RaycastFilterType.Include
+floorParams.FilterDescendantsInstances =
+    { workspace:WaitForChild("Baseplate"), workspace:WaitForChild("BaiaDoSol") }
 local magnitude = 0
 -- On a phone, the centre ray often hits the floor just behind the avatar.
 -- Prefer a visible torso near the reticle. The server rechecks the choice.
@@ -254,6 +258,11 @@ Run:BindToRenderStep("StandDisplay", Enum.RenderPriority.Camera.Value + 1, funct
                 continue
             end
             s.frozen = frozen
+            -- Measure the local drop on the island, rooftops and sloping path.
+            if s.variant == "Slam" then
+                local floor = workspace:Raycast(root.Position, Vector3.new(0, -11, 0), floorParams)
+                s.airGap = floor and root.Position.Y - floor.Position.Y - 3 or 5.5
+            end
             local shake = Display.draw(s, root, frozen or now, s.elapsed)
             if s.model.Parent then
                 Battle.actor(s, root, frozen or now)

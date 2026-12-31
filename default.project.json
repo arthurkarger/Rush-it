@@ -4,12 +4,12 @@
   "tree":{
     "$className":"DataModel",
     "Workspace":{"$className":"Workspace","$properties":{"StreamingEnabled":false},
-      "Baseplate":{"$className":"Part","$properties":{"Anchored":true,"Size":[1024,8,1024],"CFrame":[0,-4,0,1,0,0,0,1,0,0,0,1],"Color":[0.35,0.35,0.42],"Material":"Concrete","Locked":true}},
+      "Baseplate":{"$className":"Part","$properties":{"Anchored":true,"Size":[344,10,344],"CFrame":[0,-5,0,1,0,0,0,1,0,0,0,1],"Color":[0.238,0.275,0.329],"Material":"Asphalt","Locked":true}},
       "StandArrow":{"$className":"Part","$properties":{"Anchored":true,"CanCollide":false,"CanTouch":false,"CanQuery":false,"Transparency":1,"Size":[0.2,0.2,0.2],"CFrame":[1,0.25,-6,1,0,0,0,1,0,0,0,1]},
         "Pickup":{"$className":"ProximityPrompt","$properties":{"ActionText":"Pegar","ObjectText":"Flecha de Stand","KeyboardKeyCode":"F","MaxActivationDistance":8,"HoldDuration":0.22,"RequiresLineOfSight":false,"UIOffset":[0,-54]}}},
       "Origin":{"$className":"SpawnLocation","$properties":{"Anchored":true,"Size":[1,0.2,1],"CFrame":[0,-0.1,0,1,0,0,0,1,0,0,0,1],"Transparency":1,"CanCollide":false,"Neutral":true,"Duration":0}}
     },
-    "Lighting":{"$className":"Lighting","$properties":{"TimeOfDay":"15:00:00","Brightness":1.75,"Ambient":[0.32,0.39,0.53],"OutdoorAmbient":[0.47,0.52,0.63],"GlobalShadows":true,"ExposureCompensation":-0.25},
+    "Lighting":{"$className":"Lighting","$properties":{"TimeOfDay":"14:20:00","Brightness":2.05,"FogColor":[0.69,0.82,0.91],"FogStart":305,"FogEnd":895,"Ambient":[0.32,0.39,0.53],"OutdoorAmbient":[0.47,0.52,0.63],"GlobalShadows":true,"ExposureCompensation":-0.25},
       "LightBleed":{"$className":"BloomEffect","$properties":{"Intensity":0.46,"Size":30,"Threshold":1.22}}
     },
     "ReplicatedStorage":{"Stands":{"$path":"src/shared"},"Combat":{"$className":"RemoteEvent"}},

@@ -150,6 +150,13 @@ env.Random = {
         }
     end,
 }
+local map = {}
+svc.ReplicatedStorage.Stands.Landscape = {
+    build = function(world, decor)
+        assert(world == scene and not decor)
+        return map
+    end,
+}
 env.game = {
     GetService = function(_, k)
         return svc[k]
@@ -246,6 +253,10 @@ assert(
     rear.hum.Health == 100 and side.hum.Health == 100 and far.hum.Health == 100 and caster.hum.Health == 100
 )
 tick(3)
+side.root.Position = r.Vector3.new(201, -12, 91)
+tick(3.01)
+assert(side.root.CFrame.Position == r.Vector3.new(0, 4, 10))
+side.root.Position = side.root.CFrame.Position
 input("punch")
 caster.hum.Health = 0
 tick(3.25)
@@ -304,17 +315,22 @@ local dummyState = { h = target.hum, root = target.root, char = tree, down = 1 }
 dummyState.h.PlatformStand = false
 local initial = #tree:GetDescendants()
 local craters = 0
+local groundY, groundNormal = 0, r.Vector3.yAxis
 adapter.wall = function(p, d)
     if d.Y <= -3 then
-        return { Position = r.Vector3.new(p.X, 0, p.Z), Normal = r.Vector3.new(0, 1, 0) }
+        return { Position = r.Vector3.new(p.X, groundY, p.Z), Normal = groundNormal }
     end
 end
-adapter.fx = function(key)
+adapter.fx = function(key, point, _, slam, normal)
     if key == "crater" then
+        assert(slam and math.abs(point.Y - groundY) < 0.001 and normal == groundNormal)
         craters += 1
     end
 end
 for i = 1, 20 do
+    groundY = ({ 0, 29.32, 106, 168 })[1 + i % 4]
+    groundNormal = if groundY == 106 then r.Vector3.new(-0.5, 1, 0).Unit else r.Vector3.yAxis
+    dummyState.root.Position = r.Vector3.new(0, groundY + 3, 0)
     rigAdapter(dummyState, true)
     rigAdapter(dummyState, true)
     assert(dummyState.h.PlatformStand and #tree:GetDescendants() == initial + 16)

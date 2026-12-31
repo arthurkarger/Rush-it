@@ -62,10 +62,11 @@ end
 function io.hit(a, b, heavy, source, damage)
     remote:FireAllClients("hit", a.char, b.root.Position, heavy, a.kind, source, b.char, damage)
 end
+local map = require(Storage.Stands.Landscape).build(workspace, false)
 local walls = require(script.Parent.Breakables).new(workspace, io.fx)
 local surface = RaycastParams.new()
 surface.FilterType = Enum.RaycastFilterType.Include
-surface.FilterDescendantsInstances = { workspace.Baseplate, walls.folder }
+surface.FilterDescendantsInstances = { workspace.Baseplate, walls.folder, map }
 function io.wall(pos, delta)
     return workspace:Raycast(pos, delta, surface)
 end
@@ -105,7 +106,7 @@ function io.crash(a, t)
         local floor = io.wall(position, Vector3.new(0, -3.1, 0))
         if floor and floor.Normal.Y > 0.65 then
             flight.landed = true
-            io.fx("crater", floor.Position, flight.kind, flight.id == "Slam")
+            io.fx("crater", floor.Position, flight.kind, flight.id == "Slam", floor.Normal)
         end
     end
 end
@@ -330,6 +331,25 @@ Run.Heartbeat:Connect(function()
     end
     local t = io.now()
     arena:step(t)
+    -- Catch ring-outs below sea level. Leave time stop and scripted captures
+    -- in control until they release their anchors. Keep the player's Stand.
+    for _, a in arena.people do
+        local r = a.root
+        if a.user and r.Position.Y < -9 and not r.Anchored and not a.caught and not a.frozen then
+            arena:interrupt(a, t)
+            if a.down then
+                io.ragdoll(a, false)
+                a.down, a.crash = nil, nil
+            end
+            a.stun = nil
+            a.launcher, a.liftUntil, a.jumpEnd, a.followUntil = nil, nil, nil, nil
+            r.AssemblyAngularVelocity = Vector3.zero
+            r.AssemblyLinearVelocity = Vector3.zero
+            r.CFrame = CFrame.new(0, 4, 10)
+            io.server(a, false)
+            arena:motion(a)
+        end
+    end
     walls:repair(t, arena.people)
 end)
 Players.PlayerRemoving:Connect(function(player)
