@@ -1,0 +1,136 @@
+local fs = require("@lune/fs")
+local lua = require("@lune/luau")
+local r = require("@lune/roblox")
+local Flow = require("../src/shared/Flow")
+local function event()
+    return {
+        Connect = function(self, fn)
+            self.fire = fn
+        end,
+    }
+end
+local clock = 0
+local scene = {
+    GetServerTimeNow = function()
+        return clock
+    end,
+}
+local owner = {}
+local function character(x, z)
+    local cf = r.CFrame.new(x, 3, z)
+    local hum = {
+        Health = 100,
+        TakeDamage = function(self, n)
+            self.Health -= n
+        end,
+    }
+    local char = { root = { CFrame = cf, Position = cf.Position }, hum = hum }
+    function char:FindFirstChildOfClass()
+        return self.hum
+    end
+    function char:FindFirstChild()
+        return self.root
+    end
+    function char:FindFirstAncestorOfClass()
+        return self
+    end
+    owner[char] = { Character = char }
+    return char
+end
+local caster = character(0, 0)
+local target = character(0, -5)
+local side = character(4, -2)
+local rear = character(0, 1)
+local far = character(0, -12)
+local function emit() end
+local remote = { OnServerEvent = event(), FireAllClients = emit, FireClient = emit }
+function scene:GetPartBoundsInBox(cf, size, params)
+    assert(params.FilterDescendantsInstances[1] == caster and cf.Position.Z < 0 and size.Z > 6)
+    return { target, target, target, side, rear, far }
+end
+local heartbeat = event()
+local players = {
+    PlayerRemoving = event(),
+    GetPlayers = function()
+        return {}
+    end,
+    GetPlayerFromCharacter = function(_, c)
+        return owner[c]
+    end,
+}
+function players:CreateHumanoidModelFromDescriptionAsync(_, rig)
+    assert(rig == r.Enum.HumanoidRigType.R6)
+    self.rig = {
+        Clone = function()
+            return {}
+        end,
+    }
+    return self.rig
+end
+local svc = {
+    Players = players,
+    StarterPlayer = {},
+    RunService = { Heartbeat = heartbeat },
+    ReplicatedStorage = { Combat = remote, Stands = { Flow = Flow } },
+}
+local env = table.clone(r)
+env.game = {
+    GetService = function(_, k)
+        return svc[k]
+    end,
+}
+env.workspace = scene
+env.require = function(m)
+    return m
+end
+env.Instance = {
+    new = function()
+        return { Destroy = emit }
+    end,
+}
+env.OverlapParams = {
+    new = function()
+        return {}
+    end,
+}
+env.Enum = setmetatable(
+    { RaycastFilterType = { Exclude = "exclude" }, AssetTypeVerification = { Always = "always" } },
+    {
+        __index = function(_, k)
+            return r.Enum[k]
+        end,
+    }
+)
+lua.load(fs.readFile("src/server/Stand.server.luau"), { environment = env })()
+assert(players.rig.Parent == svc.ReplicatedStorage and players.CharacterAutoLoads)
+local function input(cmd)
+    remote.OnServerEvent.fire(owner[caster], cmd)
+end
+local function tick(t)
+    clock = t
+    heartbeat.fire()
+end
+input("punch")
+input("toggle")
+tick(1)
+input("punch")
+tick(1.14)
+assert(target.hum.Health == 100)
+tick(1.17)
+assert(target.hum.Health == 95)
+tick(1.6)
+input("press")
+tick(1.84)
+input("release")
+tick(1.92)
+tick(2.18)
+assert(math.abs(target.hum.Health - 83.85) < 0.001)
+assert(
+    rear.hum.Health == 100 and side.hum.Health == 100 and far.hum.Health == 100 and caster.hum.Health == 100
+)
+tick(3)
+input("punch")
+caster.hum.Health = 0
+tick(3.25)
+assert(math.abs(target.hum.Health - 83.85) < 0.001)
+print("Server damage, directional bounds, deduplication and death verified")

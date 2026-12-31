@@ -1,0 +1,100 @@
+-- Deterministic timing. Only the server takes input and advances this clock.
+local Flow = {
+    show = 0.54,
+    hide = 0.40,
+    comboWindow = 0.88,
+    gap = { 0.315, 0.325, 0.36, 0.68 },
+    contact = { 0.16, 0.16, 0.19, 0.29 },
+    damage = { 5, 5, 6, 11 },
+    wind = 0.22,
+    beat = 0.083,
+    holdTimeout = 1.65,
+    finishHit = 0.22,
+    finish = 0.62,
+    buffer = 0.125,
+}
+function Flow.new()
+    return { mode = "off", start = 0, seq = 0, last = -10, combo = 0, hits = 0 }
+end
+local function switch(s, mode, t)
+    s.seq += 1
+    s.mode, s.start, s.hits = mode, t, 0
+    s.queued = nil
+end
+local function jab(s, t)
+    s.combo = if t - s.last <= Flow.comboWindow then s.combo % 4 + 1 else 1
+    s.last = t
+    switch(s, "jab", t)
+end
+function Flow.input(s, command, t)
+    local mode = s.mode
+    if command == "toggle" then
+        if mode == "off" then
+            s.combo = 0
+            switch(s, "show", t)
+        elseif mode == "idle" or mode == "rush" or mode == "jab" or mode == "finish" then
+            switch(s, "hide", t)
+        end
+    elseif command == "punch" then
+        if mode == "idle" then
+            jab(s, t)
+        elseif mode == "jab" and s.combo < 4 and t - s.start >= Flow.gap[s.combo] - Flow.buffer then
+            s.queued = true
+        end
+    elseif command == "press" and mode == "idle" then
+        s.combo = 0
+        s.released = false
+        s.heldAt = t
+        switch(s, "rush", t)
+    elseif command == "held" and mode == "rush" then
+        s.heldAt = t
+    elseif command == "release" and mode == "rush" then
+        s.released = true
+    end
+end
+function Flow.advance(s, t, hit)
+    local age, mode = t - s.start, s.mode
+    if mode == "show" and age >= Flow.show then
+        switch(s, "idle", t)
+    elseif mode == "hide" and age >= Flow.hide then
+        switch(s, "off", t)
+    elseif mode == "jab" then
+        if s.hits == 0 and age >= Flow.contact[s.combo] then
+            s.hits = 1
+            hit(Flow.damage[s.combo], s.combo == 4)
+        end
+        if age >= Flow.gap[s.combo] then
+            if s.queued then
+                jab(s, t)
+            else
+                switch(s, "idle", t)
+            end
+        end
+    elseif mode == "rush" then
+        if t - s.heldAt > Flow.holdTimeout then
+            s.released = true
+        end
+        if age >= Flow.wind and s.released and s.hits > 0 then
+            switch(s, "finish", t)
+        else
+            local due = math.floor((age - Flow.wind) / Flow.beat) + 1
+            if due > s.hits then
+                -- Never stack delayed damage if the server missed frames.
+                s.hits = due
+                hit(1.15, false)
+            end
+            if s.hits > 0 and s.released then
+                switch(s, "finish", t)
+            end
+        end
+    elseif mode == "finish" then
+        if age >= Flow.finishHit and s.hits == 0 then
+            s.hits = 1
+            hit(10, true)
+        end
+        if age >= Flow.finish then
+            switch(s, "idle", t)
+        end
+    end
+end
+return Flow

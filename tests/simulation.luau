@@ -1,86 +1,201 @@
--- Execute the real client draw loops using Roblox datatypes and a headless
--- instance sink. This checks math, budgets, fallback geometry and cleanup,
--- not GPU output or Roblox physics.
-local rb=require("@lune/roblox")
-local fs=require("@lune/fs")
-local luau=require("@lune/luau")
-local casts=require("../src/shared/Casts")
-local V,CF=rb.Vector3.new,rb.CFrame.new
-assert(not casts.valid(0) and not casts.valid(0/0) and not casts.valid("1"))
-assert(casts.distance(500,0,1,0,30)==6 and casts.distance(-505,4,-1,0,60)==1)
-assert(casts.distance(0,0,0,-1,62)==62)
-local live,stats={},{}
-local function check(v)
-    if typeof(v)=="Vector3" then assert(v.Magnitude<1e5,"invalid vector")
-    elseif typeof(v)=="CFrame" then assert(v.Position.Magnitude<1e5 and v.LookVector.Magnitude>.95,"invalid frame "..tostring(v))
-    elseif type(v)=="number" then assert(math.abs(v)<1e6,"invalid number") end
+local r = require("@lune/roblox")
+local fs = require("@lune/fs")
+local lua = require("@lune/luau")
+local Flow = require("../src/shared/Flow")
+local clips = require("../src/client/Clips")
+local V, CF = r.Vector3.new, r.CFrame.new
+local function loadMod(name, overrides)
+    local env = table.clone(r)
+    for k, v in overrides do
+        env[k] = v
+    end
+    return lua.load(fs.readFile("src/client/" .. name .. ".luau"), { environment = env, debugName = name })()
 end
-local function instance(kind)
-    local data={ClassName=kind,scale=1}
-    local obj=setmetatable({},{
-        __newindex=function(_,k,v) check(v) data[k]=v end,
-        __index=data,
-    })
-    stats[kind]=(stats[kind] or 0)+1
-    function data:Emit(n) assert(n>0) end
-    function data:GetScale() return data.scale end
-    function data:ScaleTo(n) data.scale=n end
-    function data:Clone() return instance(kind) end
-    function data:Destroy() live[obj]=nil end
-    function data:PivotTo(cf) check(cf) live[obj]=true end
-    return obj
+local Motion = loadMod("Motion", {
+    game = {
+        GetService = function()
+            return { Stands = { Flow = Flow } }
+        end,
+    },
+    script = { Parent = { Clips = clips } },
+    require = function(m)
+        return m
+    end,
+})
+local function nohit()
+    error("unexpected contact")
 end
-local svc={}
-function svc:AddItem() end
-function svc:GetService() return svc end
-local loaded={}
-local function loadModule(key)
-    if loaded[key] then return loaded[key] end
-    local env=table.clone(rb)
-    env.Instance={new=instance}
-    env.require=loadModule
-    env.game=svc
-    env.workspace={}
-    env.task={spawn=function(fn,...) fn(...) end,wait=function() end}
-    env.script={Parent=setmetatable({},{__index=function(_,name) return name end})}
-    env.Random={new=function()
-        return {NextUnitVector=function() return V(1,2,-1).Unit end,NextNumber=function(_,a,b) return (a+b)*.5 end}
-    end}
-    local code=fs.readFile("src/client/"..key..".luau")
-    loaded[key]=luau.load(code,{environment=env,debugName=key})()
-    return loaded[key]
+local function ready()
+    local s = Flow.new()
+    Flow.input(s, "punch", 0)
+    Flow.input(s, "press", 0)
+    assert(s.mode == "off")
+    Flow.input(s, "toggle", 0)
+    Flow.input(s, "press", 0.1)
+    assert(s.mode == "show")
+    Flow.advance(s, 0.6, nohit)
+    assert(s.mode == "idle")
+    return s
 end
-local draw=loadModule("Glyphs")
-assert(stats.WedgePart>300,"missing Blender fallback faces")
-for i=1,3 do
-    local before=stats.WedgePart
-    draw({},i)
-    assert(stats.WedgePart-before>45,"missing illustration")
-    print("Icon",i,stats.WedgePart-before)
-end
-local Stage,Elements,Paths=loadModule("Stage"),loadModule("Elements"),loadModule("Paths")
-for _,side in {-1,1} do
-    local p=Paths.dragon(2.4,side,62,1.28,1.12)
-    assert((p-V(0,-1.25,-62)).Magnitude<.01)
-end
-for _,fps in {24,30,60,120} do
-for _,lite in {true,false} do
-    svc.TouchEnabled=lite
-    for id,spec in ipairs(casts) do
-        local cf=CF(12,3,5)*rb.CFrame.Angles(0,.48,0)
-        local s=table.clone(spec)
-        s.id,s.cf,s.launch,s.target=id,cf,cf*V(0,1,-2),cf*V(0,-1.25,-s.reach)
-        local f=Stage.new(cf)
-        for j=0,math.ceil((s.charge+s.travel+1.05)*fps) do
-            f:begin()
-            Elements.play(f,s,j/fps,nil,nil)
-            f:finish()
-            if id==3 and j==fps then assert(f.models[-1] and f.models[1]) end
+for _, fps in { 24, 30, 60, 120 } do
+    local s = ready()
+    local n, damage, finish = 0, 0, 0
+    local function strike(d, heavy)
+        n += 1
+        damage += d
+        if heavy then
+            finish += 1
         end
-        assert(f.hit and #f.beams<165)
-        f:dispose()
-        assert(next(live)==nil)
-        print("Cast",fps,id,lite and "touch" or "desktop",#f.beams,"ribbons",#f.blobs,"volumes")
+    end
+    Flow.input(s, "punch", 1)
+    for i = 1, 3 * fps do
+        local t = 1 + i / fps
+        if s.mode == "jab" and t - s.start > 0.255 then
+            Flow.input(s, "punch", t)
+        end
+        Flow.advance(s, t, strike)
+    end
+    assert(n == 4 and damage == 27 and finish == 1 and s.mode == "idle")
+    Flow.input(s, "punch", 5)
+    assert(s.combo == 1)
+    Flow.input(s, "toggle", 5.02)
+    Flow.advance(s, 6, nohit)
+    assert(s.mode == "off")
+    s = ready()
+    n, damage, finish = 0, 0, 0
+    Flow.input(s, "press", 1)
+    for i = 1, 3 * fps do
+        local t = 1 + i / fps
+        Flow.advance(s, t, strike)
+        if t >= 2 then
+            Flow.input(s, "release", t)
+        end
+    end
+    assert(n == 11 and finish == 1 and s.mode == "idle")
+    print("Combo, cancellation, barrage release", fps, n, "contacts")
+end
+local s = ready()
+Flow.input(s, "press", 1)
+Flow.input(s, "release", 1.005)
+local taps = 0
+for i = 1, 80 do
+    Flow.advance(s, 1 + i / 60, function()
+        taps += 1
+    end)
+end
+assert(taps == 2 and s.mode == "idle")
+for name, frames in clips do
+    for _, frame in frames do
+        assert(#frame == 21, name)
     end
 end
+for combo = 1, 4 do
+    local item = { mode = "jab", combo = combo }
+    local t = Flow.contact[combo]
+    local p = Motion.solve(item, t, t, CF(), 1 / 60)
+    local wrist = p[combo % 2 == 1 and "Right Arm" or "Left Arm"] * V(0, -1, 0)
+    print("Contact", combo, wrist)
+    assert(wrist.Z < -4.7 and wrist.Z > -7 and math.abs(wrist.X) < 2.1 and math.abs(wrist.Y) < 2.8)
+end
+local idle = Motion.solve({ mode = "idle" }, 2, 2, CF(), 1 / 60)
+assert(idle.Torso.Position.X > 1.5 and idle.Torso.Position.Z > 1)
+local counts = {}
+local function fake(kind)
+    counts[kind] = (counts[kind] or 0) + 1
+    local o = { ClassName = kind }
+    function o:Clear() end
+    function o:ClearAllChildren() end
+    function o:Clone()
+        return fake(self.ClassName)
+    end
+    function o:Emit(n)
+        assert(n > 0)
+    end
+    return o
+end
+local service = { TouchEnabled = false, AddItem = function() end }
+function service:Create(obj, _, props)
+    return {
+        Play = function()
+            for k, v in props do
+                obj[k] = v
+            end
+        end,
+    }
+end
+local env = {
+    Instance = { new = fake },
+    game = {
+        GetService = function()
+            return service
+        end,
+    },
+    workspace = {},
+    TweenInfo = { new = function() end },
+}
+local draw = loadMod("Emblems", env)
+draw({}, 1)
+draw({}, 2)
+assert(counts.Frame >= 138)
+for _, lite in { false, true } do
+    service.TouchEnabled = lite
+    local FX = loadMod("Effects", env)
+    local item =
+        { parts = { Torso = fake("Part"), ["Right Arm"] = fake("Part"), ["Left Arm"] = fake("Part") }, model = {} }
+    FX.bind(item)
+    FX.summon(CF(), false)
+    for _, phase in { "show", "idle", "jab", "rush", "finish", "hide" } do
+        item.mode = phase
+        item.entry, item.blend = item.travel, item.pose
+        item.combo = 1
+        for j = 0, 50 do
+            local t = j / 60
+            local p, a = Motion.solve(item, t, 2 + t, CF(0, 3, -t), 1 / 60)
+            assert(a >= 0 and a <= 1)
+            for _, c in p do
+                assert(c.Position.Magnitude < 24 and c.LookVector.Magnitude > 0.99)
+            end
+            FX.animate(item, t, 2 + t, a)
+            for _, ghost in item.copies do
+                if ghost.arm.CFrame then
+                    assert(ghost.arm.CFrame.Position.Magnitude < 20)
+                end
+            end
+        end
+    end
+    FX.contact(CF(), false, true)
+    FX.contact(CF(), true, false)
+    FX.hit(V(0, 1, 0), true)
+    FX.summon(CF(), true)
+    assert(not item.echoing)
+    print("Pose and draw loop", #item.copies, "arm echoes")
+end
+-- A long hold does not silently expire. Release or loss of focus yields one finisher.
+for _, disconnect in { true, false } do
+    local state = ready()
+    local regular, heavy = 0, 0
+    Flow.input(state, "press", 1)
+    local function contact(_, finisher)
+        if finisher then
+            heavy += 1
+        else
+            regular += 1
+        end
+    end
+    for i = 1, 300 do
+        local t = 1 + i / 60
+        Flow.advance(state, t, contact)
+        if i % 30 == 0 then
+            Flow.input(state, "held", t)
+        end
+    end
+    assert(state.mode == "rush" and regular == 58 and heavy == 0)
+    if not disconnect then
+        Flow.input(state, "release", 6)
+    end
+    for i = 1, 180 do
+        Flow.advance(state, 6 + i / 60, contact)
+    end
+    assert(state.mode == "idle" and heavy == 1)
+    print("Held barrage", regular, heavy)
 end

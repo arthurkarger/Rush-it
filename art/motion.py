@@ -1,0 +1,73 @@
+"""Run blender -b -t 2 -P art/motion.py from repository root.
+Author animation on the stock R6 pivots, then bake the action curves for Roblox.
+The pivot guides are animation controls only. No character geometry is exported.
+"""
+import bpy,math
+from pathlib import Path
+from math import radians as rad,degrees as deg
+bpy.ops.wm.read_factory_settings(use_empty=True)
+sc=bpy.context.scene
+sc.render.fps=60
+def joint(name,parent,loc):
+    ob=bpy.data.objects.new(name,None);sc.collection.objects.link(ob)
+    ob.parent=parent;ob.location=loc
+    ob.empty_display_type='ARROWS';ob.empty_display_size=.42
+    ob.rotation_mode='ZYX'
+    return ob
+base=joint('Rig',None,(0,0,0));base.rotation_euler.x=rad(90)
+torso=joint('Torso',base,(0,0,0))
+bones=[torso,joint('Neck',torso,(0,1,0)),joint('R',torso,(1,.5,0)),joint('L',torso,(-1,.5,0)),joint('HipR',torso,(.5,-1,0)),joint('HipL',torso,(-.5,-1,0))]
+def pose(y,body,head,R,L,r=(-21,1,6),l=(8,0,-6),reach=(0,0)):
+    return (y,[body,head,R,L,r,l],reach)
+def mirror(p):
+    y,angles,push=p
+    def flip(a):return (a[0],-a[1],-a[2])
+    return (y,[flip(angles[i]) for i in (0,1,3,2,5,4)],push[::-1])
+idle=pose(0,(-5,10,3),(1,-10,-3),(17,5,12),(30,3,-9))
+guard=pose(.02,(-11,9,4),(11,-9,-4),(62,4,9),(73,-6,5),(-27,2,7),(11,-6,-7))
+seated=pose(-.48,(23,42,-15),(-29,-26,6),(97,3,-43),(84,8,43),(36,2,4),(44,2,-6))
+unfold=pose(.19,(4,-8,0),(3,9,2),(-16,0,54),(-16,0,-54),(-21,0,8),(-12,0,-8))
+wind=pose(-.08,(-8,-32,-14),(10,29,8),(-37,4,27),(92,8,16),(-48,0,11),(16,0,-4),(-.09,.1))
+drive=pose(.06,(-16,29,8),(17,-26,-6),(106,0,-9),(5,2,-18),(-31,0,12),(-3,2,-8),(.4,0))
+snap=pose(.02,(-10,17,3),(8,-15,-3),(102,0,-10),(50,3,-9),(-26,1,4),(7,1,-10),(.28,0))
+cross=pose(.06,(-13,27,8),(12,-26,-5),(111,0,-18),(25,-8,-10),(-34,2,6),(12,-2,-8),(.35,0))
+hook=pose(-.08,(-18,-28,16),(11,25,-7),(68,1,56),(74,0,5),(-10,1,7),(17,0,-6))
+swing=pose(.08,(-11,35,-10),(8,-36,7),(101,0,-19),(17,6,-19),(-24,2,12),(-7,-2,-12),(.31,0))
+high=pose(.29,(-9,28,-4),(11,-28,4),(124,-5,-10),(0,0,-21),(-36,3,12),(-19,2,-8),(.44,0))
+coil=pose(-.37,(-25,-44,-13),(19,37,8),(-44,0,26),(95,2,23),(-9,0,9),(36,0,-12))
+flurry=pose(.02,(-19,16,7),(18,-16,-6),(112,0,-11),(17,0,-28),(-24,6,6),(-11,-6,-6),(.41,-.11))
+mid=pose(0,(-15,0,0),(14,0,0),(64,-4,14),(68,4,-14),(-16,0,8),(-19,0,-8))
+clips={
+'Idle':[(0,idle),(28,pose(.05,(-3,5,1),(0,-6,-1),(21,3,14),(25,1,-12),(-16,1,7),(3,0,-7))),(60,idle)],
+'Show':[(0,seated),(10,pose(-.16,(0,26,-6),(-16,-22,8),(73,4,-33),(62,2,34))),(20,unfold),(32,idle)],
+'Hide':[(0,idle),(7,unfold),(24,seated)],
+'Jab1':[(0,idle),(5,pose(0,(-6,-13,-6),(5,10,4),(14,0,21),(79,0,5))),(10,snap),(11,snap),(19,guard)],
+'Jab2':[(0,guard),(5,mirror(wind)),(10,mirror(cross)),(12,mirror(cross)),(20,guard)],
+'Jab3':[(0,guard),(6,hook),(9,pose(-.04,(-12,1,7),(11,-3,-2),(97,0,33),(51,0,-9))),(11,swing),(13,swing),(22,guard)],
+'Jab4':[(0,guard),(11,mirror(coil)),(17,mirror(high)),(20,mirror(high)),(29,mirror(guard)),(41,idle)],
+'Wind':[(0,idle),(6,wind),(13,flurry)],
+'Rush':[(0,flurry),(2,mid),(5,mirror(flurry)),(7,mid),(10,flurry)],
+'Finish':[(0,mid),(8,wind),(13,drive),(16,drive),(23,guard),(37,idle)]
+}
+out=['-- Baked from Blender R6 controls by art/motion.py. Angles in degrees.','return {']
+for name,keys in clips.items():
+    for b in bones:b.animation_data_clear()
+    for frame,(y,angles,push) in keys:
+        torso.location.y=y
+        bones[2].location.z=-push[0];bones[3].location.z=-push[1]
+        for b,rot in zip(bones,angles):
+            b.rotation_euler=tuple(map(rad,rot))
+            b.keyframe_insert('rotation_euler',frame=frame)
+            b.keyframe_insert('location',frame=frame)
+    for b in bones:
+        b.animation_data.action.name=name+'_'+b.name
+        for f in b.animation_data.action.fcurves:
+            for key in f.keyframe_points:key.handle_left_type=key.handle_right_type='AUTO_CLAMPED'
+    out.append(name+'={')
+    for i in range(keys[-1][0]+1):
+        sc.frame_set(i)
+        row=[round(torso.location.y,3)]+[round(deg(x),1) for b in bones for x in b.rotation_euler]+[round(-b.location.z,3) for b in bones[2:4]]
+        out.append('{'+','.join('%g'%x if x else '0' for x in row)+'},')
+    out.append('},')
+    print(name,keys[-1][0]+1)
+Path('src/client/Clips.luau').write_text('\n'.join(out+['}'])+'\n')

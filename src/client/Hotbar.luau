@@ -1,79 +1,216 @@
-local input=game:GetService("UserInputService")
-local tween=game:GetService("TweenService")
-local player=game:GetService("Players").LocalPlayer
-local draw=require(script.Parent.Glyphs)
-local scale=UDim2.fromScale
-local offset=UDim2.fromOffset
-local RGB=Color3.fromRGB
-local white=RGB(247,253,255)
-local ink=RGB(6,12,26)
-local accents={RGB(91,168,255),RGB(255,163,66),RGB(52,238,227)}
-local ground={RGB(31,51,127),RGB(114,34,28),RGB(7,82,113)}
-local keys={Enum.KeyCode.One,Enum.KeyCode.Two,Enum.KeyCode.Three}
-local names={"Chidori","Bola de Fogo","Dragões de Água"}
-
-local function ui(kind,parent,properties)
-    local obj=Instance.new(kind)
-    for k,v in properties do obj[k]=v end
-    obj.Parent=parent
+local UIS = game:GetService("UserInputService")
+local Tween = game:GetService("TweenService")
+local player = game:GetService("Players").LocalPlayer
+local draw = require(script.Parent.Emblems)
+local px, rel = UDim2.fromOffset, UDim2.fromScale
+local rgb = Color3.fromRGB
+local ink, white = rgb(11, 8, 24), rgb(255, 249, 255)
+local function ui(class, parent, props)
+    local obj = Instance.new(class)
+    for key, value in props do
+        obj[key] = value
+    end
+    obj.Parent = parent
     return obj
 end
-local function label(button,text,pos,size)
-    local label=ui("TextLabel",button,{Name="Title",BackgroundTransparency=1,Text=text,TextColor3=white,
-        TextScaled=true,Font=Enum.Font.GothamBold,Size=size,Position=pos,ZIndex=4})
-    ui("UIStroke",label,{Color=ink,Thickness=1.4})
-    return label
+local function label(parent, text, position, size)
+    local l = ui(
+        "TextLabel",
+        parent,
+        {
+            Name = "Label",
+            Text = text,
+            Font = Enum.Font.GothamBold,
+            TextScaled = true,
+            TextColor3 = white,
+            Position = position,
+            Size = size,
+            BackgroundTransparency = 1,
+            ZIndex = 4,
+        }
+    )
+    ui("UIStroke", l, { Color = ink, Thickness = 1.45 })
+    return l
 end
-
-return function(cast)
-    local screen=ui("ScreenGui",player:WaitForChild("PlayerGui"),{Name="Jutsu",ResetOnSpawn=false,ZIndexBehavior=Enum.ZIndexBehavior.Sibling})
-    local row=ui("Frame",screen,{BackgroundTransparency=1,AnchorPoint=Vector2.new(.5,1),Position=scale(.5,.954),Size=offset(304,94)})
-    local zoom=ui("UIScale",row,{})
+local function slot(row, i, title, key, tint, shade)
+    local b = ui(
+        "TextButton",
+        row,
+        {
+            Name = title,
+            Text = "",
+            AutoButtonColor = false,
+            BorderSizePixel = 0,
+            BackgroundColor3 = white,
+            AnchorPoint = Vector2.new(0.5, 0.5),
+            Position = px(47 + 106 * (i - 1), 47),
+            Size = px(94, 94),
+        }
+    )
+    ui("UICorner", b, { CornerRadius = UDim.new(0, 11) })
+    ui("UIStroke", b, { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = ink, Thickness = 3.3 })
+    ui(
+        "UIGradient",
+        b,
+        {
+            Rotation = 58,
+            Color = ColorSequence.new({
+                ColorSequenceKeypoint.new(0, ink),
+                ColorSequenceKeypoint.new(0.55, shade),
+                ColorSequenceKeypoint.new(1, ink),
+            }),
+        }
+    )
+    local border = ui(
+        "Frame",
+        b,
+        { Name = "Rim", BackgroundTransparency = 1, Position = px(2, 2), Size = px(90, 90), ZIndex = 2 }
+    )
+    ui("UICorner", border, { CornerRadius = UDim.new(0, 9) })
+    local rim = ui("UIStroke", border, { Color = tint, Thickness = 1.7 })
+    ui("UIGradient", rim, { Rotation = 72, Color = ColorSequence.new(white, rgb(139, 123, 173)) })
+    for _, x in { 7, 87 } do
+        ui(
+            "Frame",
+            b,
+            { BorderSizePixel = 0, BackgroundColor3 = tint, Rotation = 45, Position = px(x - 2, 69), Size = px(
+                4,
+                4
+            ), ZIndex = 3 }
+        )
+    end
+    draw(b, i)
+    label(b, title, px(7, 71), px(80, 16))
+    if UIS.KeyboardEnabled then
+        local cap = label(b, key, px(5, 5), px(18, 18))
+        cap.BackgroundColor3 = ink
+        cap.BackgroundTransparency = 0.09
+        ui("UICorner", cap, { CornerRadius = UDim.new(0, 4) })
+    end
+    local scale = ui("UIScale", b, {})
+    return b,
+        function(on)
+            rim.Color = on and white or tint
+            rim.Thickness = on and 3.1 or 1.7
+        end,
+        function(held)
+            scale.Scale = 0.89
+            if not held then
+                Tween:Create(scale, TweenInfo.new(0.24, Enum.EasingStyle.Back), { Scale = 1 }):Play()
+            end
+        end
+end
+local Hotbar = {}
+function Hotbar.new(send)
+    local gui = ui(
+        "ScreenGui",
+        player:WaitForChild("PlayerGui"),
+        { Name = "StandBar", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }
+    )
+    local row = ui(
+        "Frame",
+        gui,
+        {
+            Name = "Hotbar",
+            Size = px(200, 94),
+            AnchorPoint = Vector2.new(0.5, 1),
+            Position = rel(0.5, 0.951),
+            BackgroundTransparency = 1,
+        }
+    )
+    local scale = ui("UIScale", row, {})
     local function resize()
-        local v=screen.AbsoluteSize
-        zoom.Scale=math.min(1.23,v.X/350,math.clamp(v.Y/545,.63,1.23))
+        local size = gui.AbsoluteSize
+        scale.Scale = math.min(1.18, size.X / 280, math.clamp(size.Y / 522, 0.63, 1.18))
     end
-    screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+    gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
     resize()
-    local feedback={}
-    local function trigger(i)
-        if cast(i) then feedback[i]() end
+    local q, litQ, pressQ = slot(row, 1, "Stand", "Q", rgb(202, 149, 255), rgb(69, 32, 119))
+    local e, litE, pressE = slot(row, 2, "Barragem", "E", rgb(255, 189, 76), rgb(119, 51, 28))
+    local holding
+    local function toggle()
+        pressQ(false)
+        send("toggle")
     end
-    for i,title in names do
-        local accent=accents[i]
-        local b=ui("TextButton",row,{Name=title,Text="",AutoButtonColor=false,Size=offset(94,94),AnchorPoint=Vector2.new(.5,.5),
-            Position=offset(47+105*(i-1),47),BackgroundColor3=white,BorderSizePixel=0})
-        ui("UICorner",b,{CornerRadius=UDim.new(0,11)})
-        ui("UIStroke",b,{ApplyStrokeMode=Enum.ApplyStrokeMode.Border,Thickness=3,Color=ink})
-        ui("UIGradient",b,{Color=ColorSequence.new({ColorSequenceKeypoint.new(0,ink),ColorSequenceKeypoint.new(.55,ground[i]),ColorSequenceKeypoint.new(1,ink)}),Rotation=67})
-        local rim=ui("Frame",b,{BackgroundTransparency=1,Position=offset(2,2),Size=offset(90,90),ZIndex=2})
-        ui("UICorner",rim,{CornerRadius=UDim.new(0,9)})
-        local edge=ui("UIStroke",rim,{Color=accent,Thickness=1.8})
-        ui("UIGradient",edge,{Color=ColorSequence.new(white,RGB(105,134,181)),Rotation=65})
-        for _,x in {7,87} do
-            ui("Frame",b,{BorderSizePixel=0,BackgroundColor3=accent,Rotation=45,Size=offset(4,4),Position=offset(x-2,68),ZIndex=3})
+    local function begin(input)
+        if holding then
+            return
         end
-        draw(b,i)
-        label(b,title,offset(5,71),offset(84,16))
-        if input.KeyboardEnabled then
-            local num=label(b,tostring(i),offset(5,5),offset(18,18))
-            num.BackgroundColor3=ink
-            num.BackgroundTransparency=.1
-            ui("UICorner",num,{CornerRadius=UDim.new(0,5)})
-        end
-        local press=ui("UIScale",b,{})
-        feedback[i]=function()
-            press.Scale=.88
-            edge.Color=white
-            edge.Thickness=4
-            tween:Create(press,TweenInfo.new(.3,Enum.EasingStyle.Back),{Scale=1}):Play()
-            tween:Create(edge,TweenInfo.new(.33),{Color=accent,Thickness=1.8}):Play()
-        end
-        b.Activated:Connect(function() trigger(i) end)
+        holding = input
+        pressE(true)
+        send("press")
+        -- Keep a held cast alive without trusting a permanent latch on the server.
+        task.spawn(function()
+            while holding == input do
+                task.wait(0.48)
+                if holding == input then
+                    send("held")
+                end
+            end
+        end)
     end
-    input.InputBegan:Connect(function(key,used)
-        if used then return end
-        local i=table.find(keys,key.KeyCode)
-        if i then trigger(i) end
+    local function stop()
+        if not holding then
+            return
+        end
+        holding = nil
+        pressE(false)
+        send("release")
+    end
+    q.Activated:Connect(toggle)
+    local Kind = Enum.UserInputType
+    e.InputBegan:Connect(function(input)
+        if input.UserInputType == Kind.Touch or input.UserInputType == Kind.MouseButton1 then
+            begin(input)
+        end
     end)
+    UIS.InputEnded:Connect(function(input)
+        if
+            holding
+            and (
+                holding == input
+                or (input.KeyCode == Enum.KeyCode.E and holding.KeyCode == Enum.KeyCode.E)
+                or (input.UserInputType == Kind.MouseButton1 and holding.UserInputType == Kind.MouseButton1)
+            )
+        then
+            stop()
+        end
+    end)
+    UIS.WindowFocusReleased:Connect(stop)
+    local function inside(p)
+        local a, b = row.AbsolutePosition, row.AbsoluteSize
+        return p.X >= a.X - 5 and p.X <= a.X + b.X + 5 and p.Y >= a.Y - 6 and p.Y <= a.Y + b.Y + 6
+    end
+    UIS.InputBegan:Connect(function(input, processed)
+        if processed or UIS:GetFocusedTextBox() then
+            return
+        end
+        if input.KeyCode == Enum.KeyCode.Q then
+            toggle()
+        elseif input.KeyCode == Enum.KeyCode.E then
+            begin(input)
+        elseif input.UserInputType == Kind.MouseButton1 and not inside(input.Position) then
+            send("punch")
+        end
+    end)
+    -- Roblox's tap recognizer rejects pans and pinch zooms. Also reserve the thumbstick
+    -- and jump areas, including the invisible part of the dynamic movement pad.
+    UIS.TouchTapInWorld:Connect(function(p, processed)
+        if processed or holding or inside(p) or UIS:GetFocusedTextBox() then
+            return
+        end
+        local v = workspace.CurrentCamera.ViewportSize
+        if p.Y > v.Y * 0.51 and (p.X < v.X * 0.34 or p.X > v.X * 0.80) then
+            return
+        end
+        send("punch")
+    end)
+    return function(mode)
+        litQ(mode ~= "off" and mode ~= "hide")
+        litE(mode == "rush" or mode == "finish")
+        if mode == "off" or mode == "hide" or mode == "finish" then
+            stop()
+        end
+    end
 end
+return Hotbar

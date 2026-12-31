@@ -1,16 +1,17 @@
-local fs=require("@lune/fs")
-local rb=require("@lune/roblox")
-local args=require("@lune/process").args
-local place=rb.deserializePlace(fs.readFile(args[1]))
-local ws=place:GetService("Workspace")
-assert(ws.Baseplate.Anchored and ws.Baseplate.CFrame.Position.Y+ws.Baseplate.Size.Y/2==0)
-assert(ws:FindFirstChild("Origin").Duration==0 and ws:FindFirstChild("Origin").Transparency==1)
-local rs=place:GetService("ReplicatedStorage")
-assert(rs.Cast.ClassName=="RemoteEvent" and rs.Jutsu.Casts.ClassName=="ModuleScript")
-local folder=place:GetService("StarterPlayer").StarterPlayerScripts.Jutsu
-assert(folder.Player.ClassName=="LocalScript" and not folder.Player.Disabled)
-assert(place:GetService("ServerScriptService").Jutsu.Cast.ClassName=="Script")
-for _,name in {"Elements","Paths","Stage","Sculpt","Geometry","Hotbar","Glyphs","Ink"} do
-    assert(folder:FindFirstChild(name).ClassName=="ModuleScript")
+local fs = require("@lune/fs")
+local r = require("@lune/roblox")
+local path = require("@lune/process").args[1]
+local place = r.deserializePlace(fs.readFile(path))
+local world = place:GetService("Workspace")
+assert(#world:GetChildren() == 2 and world.Baseplate.Anchored)
+assert(world.Baseplate.CFrame.Position.Y + world.Baseplate.Size.Y * 0.5 == 0)
+local spawn = world:FindFirstChild("Origin")
+assert(spawn.ClassName == "SpawnLocation" and spawn.Transparency == 1)
+local storage = place:GetService("ReplicatedStorage")
+assert(storage.Combat.ClassName == "RemoteEvent" and storage.Stands.Flow.ClassName == "ModuleScript")
+local app = place:GetService("StarterPlayer").StarterPlayerScripts.Stands
+assert(not app.Controller.Disabled and not place:GetService("ServerScriptService").Stands.Stand.Disabled)
+for _, name in { "Clips", "Display", "Effects", "Hotbar", "Emblems", "Motion" } do
+    assert(app:FindFirstChild(name).ClassName == "ModuleScript")
 end
-print("Place verified",#place:GetDescendants())
+print("Place verified", #place:GetDescendants())
