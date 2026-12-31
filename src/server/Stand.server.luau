@@ -9,6 +9,9 @@ local relic = workspace.StandArrow
 local rng = Random.new()
 local requests = {}
 local legal = {
+    sprint = true,
+    walk = true,
+    dash = true,
     use = true,
     toggle = true,
     punch = true,
@@ -64,6 +67,33 @@ function io.server(a, enable)
 end
 function io.push(a, force)
     a.root.AssemblyLinearVelocity = force
+end
+-- The solver handles collisions and gravity. Never teleport the root, add
+-- vertical speed or accept a distance from the client.
+function io.dash(a, dir)
+    if a.dashMotor then
+        a.dashMotor:Destroy()
+        a.dashMount:Destroy()
+        a.dashMotor, a.dashMount = nil, nil
+    end
+    if not dir then
+        return
+    end
+    local mount = Instance.new("Attachment")
+    mount.Name = "DashMount"
+    mount.Parent = a.root
+    local motor = Instance.new("LinearVelocity")
+    motor.Name = "GroundDash"
+    motor.Attachment0 = mount
+    motor.RelativeTo = Enum.ActuatorRelativeTo.World
+    motor.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
+    motor.PrimaryTangentAxis = Vector3.new(1, 0, 0)
+    motor.SecondaryTangentAxis = Vector3.new(0, 0, 1)
+    motor.PlaneVelocity = Vector2.new(dir.X, dir.Z) * 47
+    motor.ForceLimitsEnabled = true
+    motor.MaxForce = a.root.AssemblyMass * 1650
+    motor.Parent = a.root
+    a.dashMotor, a.dashMount = motor, mount
 end
 function io.ragdoll(a, on)
     if on then
@@ -149,7 +179,7 @@ remote.OnServerEvent:Connect(function(player, cmd, point)
     requests[player] = gate
     gate.budget = math.min(16, gate.budget + (t - gate.at) * 15)
     gate.at = t
-    if gate.budget < 1 and cmd ~= "release" and cmd ~= "unblock" then
+    if gate.budget < 1 and cmd ~= "release" and cmd ~= "unblock" and cmd ~= "walk" then
         return
     end
     gate.budget = math.max(0, gate.budget - 1)
@@ -187,7 +217,7 @@ remote.OnServerEvent:Connect(function(player, cmd, point)
         return
     end
     if cmd == "use" then
-        if not s.frozen and Flow.use(s, t, rng) then
+        if not s.dash and not s.frozen and Flow.use(s, t, rng) then
             arena:motion(s)
             io.send(s)
         end

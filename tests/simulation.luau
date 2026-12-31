@@ -659,3 +659,4 @@ for _, limit in { 1, 4.7 } do
     assert(cam.CameraType == "Custom" and cam.FieldOfView == 70 and cam.CFrame.Position.Z == 12)
 end
 print("Pickup, reveal, interruption and camera recovery verified")
+assert(require("./locomotion"))

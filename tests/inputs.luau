@@ -140,3 +140,72 @@ for name, set in svc.ReplicatedStorage.Stands.Moves.sets do
     assert(made[#made].Name == set.G.title)
 end
 print("All skill shortcuts, cooldown, guard release and respawns verified")
+
+-- Movement is independent of unlocking a Stand. Keyboard release, focus loss
+-- and the touch threshold must all end the sprint lease.
+local travel = {}
+local oldNew = env.Instance.new
+local button
+env.Instance.new = function(class)
+    local o = oldNew(class)
+    if class == "TextButton" then
+        button = o
+    end
+    return o
+end
+local character = { Parent = true }
+local human = { Health = 100, MoveDirection = r.Vector3.new(1, 0, 0) }
+function character:FindFirstChildOfClass()
+    return human
+end
+function character:GetAttribute(k)
+    return self[k]
+end
+svc.Players.LocalPlayer.Character = character
+svc.Players.LocalPlayer.CharacterRemoving = event()
+svc.RunService = { Heartbeat = event() }
+input.TextBoxFocused = event()
+local touch = false
+function input:GetLastInputType()
+    return touch and kinds.Touch or kinds.Keyboard
+end
+for _, name in { "LeftControl", "RightControl", "ButtonL3", "ButtonB", "C" } do
+    keys[name] = name
+end
+local install = lua.load(fs.readFile("src/client/TravelInput.luau"), { environment = env })()
+install({
+    FireServer = function(_, name, vector)
+        if name == "dash" then
+            assert(vector == human.MoveDirection)
+        end
+        table.insert(travel, name)
+    end,
+})
+local beat = svc.RunService.Heartbeat.fire
+local ctrl = { KeyCode = keys.LeftControl }
+input.InputBegan.fire(ctrl, true)
+beat(0.05)
+assert(#travel == 0)
+input.InputBegan.fire(ctrl, false)
+beat(0.05)
+beat(0.9)
+input.InputEnded.fire(ctrl)
+beat(0.05)
+input.InputBegan.fire({ KeyCode = keys.C }, false)
+assert(table.concat(travel, ",") == "sprint,sprint,walk,dash")
+touch = true
+table.clear(travel)
+beat(0.16)
+assert(#travel == 0)
+beat(0.18)
+button.Activated.fire()
+character.DashReadyAt = 2
+button.Activated.fire()
+human.MoveDirection = r.Vector3.zero
+beat(0.01)
+assert(table.concat(travel, ",") == "sprint,dash,walk")
+input.InputBegan.fire(ctrl, false)
+beat(0.05)
+input.WindowFocusReleased.fire()
+assert(travel[#travel] == "walk")
+print("Keyboard and mobile sprint, focus and dash inputs verified")

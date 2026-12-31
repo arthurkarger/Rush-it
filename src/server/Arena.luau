@@ -41,6 +41,16 @@ local function idle(a, t)
     a.mode, a.start, a.seq, a.hits = "idle", t, a.seq + 1, 0
     a.queued, a.combo = false, 0
 end
+local function roaming(a)
+    return a.mode == "empty" or a.mode == "carry" or a.mode == "off" or a.mode == "idle"
+end
+function Arena:stopDash(a)
+    if a.dash then
+        self.io.dash(a, nil)
+        a.dash = nil
+        flag(a, "DashDirection", nil)
+    end
+end
 function Arena:motion(a)
     local h, r = a.h, a.root
     local id = a.cast and a.cast.id
@@ -50,6 +60,9 @@ function Arena:motion(a)
         or a.mode == "awakening"
         or id == "Roller"
         or (id == "Beatdown" or id == "Prison") and a.victim
+    if fixed or a.stun or a.down or a.guard or not roaming(a) then
+        self:stopDash(a)
+    end
     if fixed and a.anchor == nil then
         a.anchor = r.Anchored
         a.velocity = r.AssemblyLinearVelocity
@@ -61,8 +74,13 @@ function Arena:motion(a)
         end
         a.anchor = nil
     end
-    local still = fixed or a.stun or a.down or a.pulling
-    local speed = if still then 0 elseif a.guard then 6 elseif a.armor then a.speed * 1.6 else a.speed
+    local still = fixed or a.stun or a.down or a.pulling or a.dash
+    local speed = if still
+        then 0
+        elseif a.guard then 6
+        elseif a.armor then a.speed * 1.6
+        elseif a.sprintUntil and roaming(a) then a.speed * 1.5
+        else a.speed
     if h.WalkSpeed ~= speed then
         h.WalkSpeed = speed
     end
@@ -170,6 +188,7 @@ function Arena:remove(a, t)
     if not a or not self.people[a.char] then
         return
     end
+    self:stopDash(a)
     if self.time and self.time.owner == a then
         self:resume(t)
     end
@@ -216,6 +235,7 @@ local function ahead(a, b, reach, width)
 end
 function Arena:interrupt(a, t)
     local seq = a.seq
+    self:stopDash(a)
     self:release(a, t)
     a.guard = nil
     if seq ~= a.seq and a.user then
@@ -738,6 +758,12 @@ function Arena:releaseVictim(a)
     self:motion(b)
 end
 function Arena:advance(a, t)
+    if a.sprintUntil and t >= a.sprintUntil then
+        a.sprintUntil = nil
+    end
+    if a.dash and t >= a.dash then
+        self:stopDash(a)
+    end
     if a.frozen or not alive(a) then
         return
     end
@@ -799,6 +825,13 @@ function Arena:advance(a, t)
     end
 end
 function Arena:command(a, key, t, point)
+    -- Sprint intent has a short lease. A dropped release never leaves the
+    -- character running after focus loss, respawn or a controller disconnect.
+    if key == "sprint" or key == "walk" then
+        a.sprintUntil = key == "sprint" and t + 1.6 or nil
+        self:motion(a)
+        return
+    end
     if key == "unblock" then
         a.guard = nil
         self:motion(a)
@@ -808,7 +841,37 @@ function Arena:command(a, key, t, point)
         a.released = true
         return
     end
-    if locked(a, t) or not alive(a) then
+    if a.dash or locked(a, t) or not alive(a) then
+        return
+    end
+    if key == "dash" then
+        if
+            not roaming(a)
+            or a.guard
+            or a.root.Anchored
+            or t < (a.nextDash or 0)
+            or a.h.FloorMaterial == Enum.Material.Air
+            or a.h.Sit
+            or a.h.PlatformStand
+        then
+            return
+        end
+        if typeof(point) ~= "Vector3" or not (point.Magnitude <= 1.01) then
+            return
+        end
+        local flat = V(point.X, 0, point.Z)
+        if flat.Magnitude < 0.05 then
+            local f = a.root.CFrame.LookVector
+            flat = V(f.X, 0, f.Z)
+        end
+        if flat.Magnitude < 0.05 then
+            return
+        end
+        a.dash, a.nextDash = t + 0.205, t + 1.65
+        flag(a, "DashReadyAt", a.nextDash)
+        flag(a, "DashDirection", flat.Unit)
+        self.io.dash(a, flat.Unit)
+        self:motion(a)
         return
     end
     local seq = a.seq

@@ -4,6 +4,9 @@ local Storage = game:GetService("ReplicatedStorage")
 local remote = Storage:WaitForChild("Combat")
 Storage:WaitForChild("Stands"):WaitForChild("Flow")
 local Ritual = require(script.Parent.Awakening)
+local Locomotion = require(script.Parent.Locomotion)
+Locomotion.start()
+require(script.Parent.TravelInput)(remote)
 local Display = require(script.Parent.Display)
 local FX = require(script.Parent.Effects)
 local Moves = require(Storage.Stands:WaitForChild("Moves"))
@@ -123,8 +126,11 @@ remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind, cast)
         return
     end
     if action == "hit" then
+        -- For a hit the last arguments are attack ID and victim model.
+        local victim = kind
+        Locomotion.hit(victim, b)
         if workspace.CurrentCamera and (a - workspace.CurrentCamera.CFrame.Position).Magnitude < 150 then
-            Battle.confirm(char, a, b, c, d, kind)
+            Battle.confirm(char, a, b, c, d, victim)
         end
         return
     end
@@ -132,6 +138,7 @@ remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind, cast)
     if s and d <= s.seq then
         return
     end
+    Locomotion.state(char, a)
     Ritual.state(char, a, b, kind)
     if char == me.Character then
         mode = a

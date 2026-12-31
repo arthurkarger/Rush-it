@@ -29,6 +29,10 @@ for _, name in
         "Motion",
         "Battle",
         "Techniques",
+        "Locomotion",
+        "Stride",
+        "StrideClips",
+        "TravelInput",
     }
 do
     assert(app:FindFirstChild(name).ClassName == "ModuleScript")
