@@ -4,9 +4,12 @@ local Storage = game:GetService("ReplicatedStorage")
 local Starter = game:GetService("StarterPlayer")
 local Flow = require(Storage.Stands.Flow)
 local remote = Storage.Combat
+local relic = workspace.StandArrow
+local rng = Random.new()
 local states = {}
 local requests = {}
-local legal = { toggle = true, punch = true, press = true, held = true, release = true, sync = true }
+local legal =
+    { use = true, toggle = true, punch = true, press = true, held = true, release = true, sync = true }
 local function rootOf(char)
     local h = char and char:FindFirstChildOfClass("Humanoid")
     if h and h.Health > 0 then
@@ -14,7 +17,7 @@ local function rootOf(char)
     end
     return nil
 end
-local function strike(char, amount, heavy)
+local function strike(char, amount, heavy, kind)
     local root = rootOf(char)
     if not root then
         return
@@ -44,23 +47,60 @@ local function strike(char, amount, heavy)
         local old = h.Health
         h:TakeDamage(amount)
         if h.Health < old then
-            remote:FireAllClients("hit", char, rival.Position, heavy)
+            remote:FireAllClients("hit", char, rival.Position, heavy, kind)
         end
     end
 end
 local function send(char, s, recipient)
     if recipient then
-        remote:FireClient(recipient, "state", char, s.mode, s.start, s.combo, s.seq)
+        remote:FireClient(recipient, "state", char, s.mode, s.start, s.combo, s.seq, s.kind)
     else
-        remote:FireAllClients("state", char, s.mode, s.start, s.combo, s.seq)
+        remote:FireAllClients("state", char, s.mode, s.start, s.combo, s.seq, s.kind)
+    end
+end
+-- Each character has one pickup. Collecting it does not remove another player's copy.
+local function stateFor(player)
+    local s = states[player]
+    if not s or s.char ~= player.Character then
+        s = Flow.new()
+        s.char = player.Character
+        states[player] = s
+    end
+    return s
+end
+relic.Pickup.Triggered:Connect(function(player)
+    local root = rootOf(player.Character)
+    if not root or (root.Position - relic.Position).Magnitude > relic.Pickup.MaxActivationDistance + 1 then
+        return
+    end
+    local s = stateFor(player)
+    if Flow.take(s, workspace:GetServerTimeNow()) then
+        send(s.char, s)
+    end
+end)
+local function unlock(s)
+    if s.lock then
+        if s.lock.Parent then
+            s.lock.Anchored = s.anchored
+        end
+        s.lock = nil
     end
 end
 local function update(player, s, t, command)
     local prior = s.seq
     Flow.advance(s, t, function(amount, heavy)
-        strike(player.Character, amount, heavy)
+        strike(player.Character, amount, heavy, s.kind)
     end)
-    if command then
+    if s.mode ~= "awakening" then
+        unlock(s)
+    end
+    if command == "use" then
+        local root = rootOf(s.char)
+        if root and Flow.use(s, t, rng) then
+            s.lock, s.anchored = root, root.Anchored
+            root.Anchored = true
+        end
+    elseif command then
         Flow.input(s, command, t)
     end
     if prior ~= s.seq then
@@ -86,7 +126,7 @@ remote.OnServerEvent:Connect(function(player, command)
         end
         gate.sync = t
         for _, state in states do
-            if state.mode ~= "off" then
+            if state.mode ~= "empty" then
                 send(state.char, state, player)
             end
         end
@@ -95,20 +135,16 @@ remote.OnServerEvent:Connect(function(player, command)
     if not rootOf(player.Character) then
         return
     end
-    local s = states[player]
-    if not s or s.char ~= player.Character then
-        s = Flow.new()
-        s.char = player.Character
-        states[player] = s
-    end
+    local s = stateFor(player)
     update(player, s, t, command)
 end)
 Run.Heartbeat:Connect(function()
     local t = workspace:GetServerTimeNow()
     for player, s in states do
         if player.Character ~= s.char or not rootOf(s.char) then
+            unlock(s)
             states[player] = nil
-        elseif s.mode ~= "off" and s.mode ~= "idle" then
+        elseif s.mode ~= "off" and s.mode ~= "idle" and s.mode ~= "carry" and s.mode ~= "empty" then
             update(player, s, t)
         end
     end
@@ -130,7 +166,7 @@ local function makeDummy()
         Enum.AssetTypeVerification.Always
     )
     d:Destroy()
-    rig.Name = "Dummy"
+    rig.Name = "PlayerRig"
     rig.Archivable = true
     return rig
 end
@@ -148,7 +184,6 @@ if dummy then
     local template = dummy:Clone()
     template.Name = "StarterCharacter"
     template.Parent = Starter
-    dummy.Parent = Storage
 else
     -- Allow entry during a temporary avatar-service outage and retry in the background.
     task.spawn(function()
@@ -162,7 +197,6 @@ else
         local template = dummy:Clone()
         template.Name = "StarterCharacter"
         template.Parent = Starter
-        dummy.Parent = Storage
     end)
 end
 Players.CharacterAutoLoads = true

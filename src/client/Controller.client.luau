@@ -3,14 +3,24 @@ local Run = game:GetService("RunService")
 local Storage = game:GetService("ReplicatedStorage")
 local remote = Storage:WaitForChild("Combat")
 Storage:WaitForChild("Stands"):WaitForChild("Flow")
+local Ritual = require(script.Parent.Awakening)
 local Display = require(script.Parent.Display)
 local FX = require(script.Parent.Effects)
 local Hotbar = require(script.Parent.Hotbar)
 local me = Players.LocalPlayer
 local live = {}
 local magnitude = 0
-local mode = "off"
+local mode = "empty"
 local hud = Hotbar.new(function(command)
+    if mode == "carry" then
+        if command == "toggle" or command == "punch" then
+            remote:FireServer("use")
+        end
+        return
+    end
+    if mode == "empty" or mode == "awakening" then
+        return
+    end
     if command == "punch" and mode ~= "idle" and mode ~= "jab" then
         return
     end
@@ -25,21 +35,24 @@ local function clear(char)
 end
 local function reset()
     magnitude = 0
-    mode = "off"
+    mode = "empty"
+    Ritual.ground(true)
     hud(mode)
 end
 me.CharacterRemoving:Connect(function(char)
     clear(char)
+    Ritual.stop(char)
     reset()
 end)
 me.CharacterAdded:Connect(reset)
-remote.OnClientEvent:Connect(function(action, char, a, b, c, d)
+reset()
+remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind)
     if not char or not char.Parent then
         return
     end
     if action == "hit" then
         if workspace.CurrentCamera and (a - workspace.CurrentCamera.CFrame.Position).Magnitude < 150 then
-            FX.hit(a, b)
+            FX.hit(a, b, c)
         end
         return
     end
@@ -47,16 +60,17 @@ remote.OnClientEvent:Connect(function(action, char, a, b, c, d)
     if s and d <= s.seq then
         return
     end
+    Ritual.state(char, a, b, kind)
     if char == me.Character then
         mode = a
         hud(mode)
     end
-    if a == "off" then
+    if a == "off" or a == "carry" then
         clear(char)
         return
     end
     if not s then
-        s = Display.new(char)
+        s = Display.new(char, kind)
         if not s then
             return
         end
@@ -70,6 +84,7 @@ Run:BindToRenderStep("StandDisplay", Enum.RenderPriority.Camera.Value + 1, funct
     if not cam then
         return
     end
+    Ritual.draw(now)
     for char, s in live do
         local root = char:FindFirstChild("HumanoidRootPart")
         local hum = char:FindFirstChildOfClass("Humanoid")
@@ -96,8 +111,4 @@ Run:BindToRenderStep("StandDisplay", Enum.RenderPriority.Camera.Value + 1, funct
         magnitude *= math.exp(-dt * 21)
     end
 end)
-local template = Storage:WaitForChild("Dummy")
-for _, part in { "Torso", "Head", "Right Arm", "Left Arm", "Right Leg", "Left Leg" } do
-    template:WaitForChild(part)
-end
 remote:FireServer("sync")

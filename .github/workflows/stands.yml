@@ -8,6 +8,7 @@ on:
       - 'default.project.json'
       - 'release.json'
       - 'art/motion.py'
+      - 'art/awaken.py'
       - '.github/workflows/stands.yml'
   workflow_dispatch:
 permissions:
@@ -34,7 +35,7 @@ jobs:
           echo "$RUNNER_TEMP/rojo" >> "$GITHUB_PATH"
       - name: Build Stands place
         run: rojo build default.project.json -o Stands.rbxlx
-      - name: Validate combat, animation and place integration
+      - name: Validate arrow, awakening, combat and place integration
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"

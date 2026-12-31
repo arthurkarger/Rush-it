@@ -10,7 +10,12 @@ local function event()
     }
 end
 local clock = 0
+local draws = 0
 local scene = {
+    StandArrow = { Position = r.Vector3.new(1, 0.25, -6), Pickup = {
+        MaxActivationDistance = 8,
+        Triggered = event(),
+    } },
     GetServerTimeNow = function()
         return clock
     end,
@@ -24,7 +29,8 @@ local function character(x, z)
             self.Health -= n
         end,
     }
-    local char = { root = { CFrame = cf, Position = cf.Position }, hum = hum }
+    local char =
+        { root = { Parent = true, Anchored = false, CFrame = cf, Position = cf.Position }, hum = hum }
     function char:FindFirstChildOfClass()
         return self.hum
     end
@@ -74,6 +80,17 @@ local svc = {
     ReplicatedStorage = { Combat = remote, Stands = { Flow = Flow } },
 }
 local env = table.clone(r)
+env.Random = {
+    new = function()
+        return {
+            NextInteger = function(_, a, b)
+                assert(a == 1 and b == 2)
+                draws += 1
+                return 2
+            end,
+        }
+    end,
+}
 env.game = {
     GetService = function(_, k)
         return svc[k]
@@ -102,7 +119,7 @@ env.Enum = setmetatable(
     }
 )
 lua.load(fs.readFile("src/server/Stand.server.luau"), { environment = env })()
-assert(players.rig.Parent == svc.ReplicatedStorage and players.CharacterAutoLoads)
+assert(players.CharacterAutoLoads)
 local function input(cmd)
     remote.OnServerEvent.fire(owner[caster], cmd)
 end
@@ -110,8 +127,33 @@ local function tick(t)
     clock = t
     heartbeat.fire()
 end
-input("punch")
 input("toggle")
+input("use")
+input("punch")
+assert(draws == 0 and target.hum.Health == 100)
+local prompt = scene.StandArrow.Pickup.Triggered
+caster.root.Position = r.Vector3.new(0, 3, -60)
+prompt.fire(owner[caster])
+input("use")
+assert(draws == 0)
+caster.root.Position = caster.root.CFrame.Position
+prompt.fire(owner[caster])
+prompt.fire(owner[caster])
+input("use")
+input("use")
+assert(caster.root.Anchored and draws == 1)
+input("punch")
+tick(2.1)
+assert(target.hum.Health == 100)
+tick(4.7)
+assert(not caster.root.Anchored)
+prompt.fire(owner[caster])
+input("use")
+assert(draws == 1)
+tick = function(t)
+    clock = t + 5
+    heartbeat.fire()
+end
 tick(1)
 input("punch")
 tick(1.14)

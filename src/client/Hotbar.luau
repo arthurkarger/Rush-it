@@ -14,53 +14,41 @@ local function ui(class, parent, props)
     return obj
 end
 local function label(parent, text, position, size)
-    local l = ui(
-        "TextLabel",
-        parent,
-        {
-            Name = "Label",
-            Text = text,
-            Font = Enum.Font.GothamBold,
-            TextScaled = true,
-            TextColor3 = white,
-            Position = position,
-            Size = size,
-            BackgroundTransparency = 1,
-            ZIndex = 4,
-        }
-    )
+    local l = ui("TextLabel", parent, {
+        Name = "Label",
+        Text = text,
+        Font = Enum.Font.GothamBold,
+        TextScaled = true,
+        TextColor3 = white,
+        Position = position,
+        Size = size,
+        BackgroundTransparency = 1,
+        ZIndex = 4,
+    })
     ui("UIStroke", l, { Color = ink, Thickness = 1.45 })
     return l
 end
 local function slot(row, i, title, key, tint, shade)
-    local b = ui(
-        "TextButton",
-        row,
-        {
-            Name = title,
-            Text = "",
-            AutoButtonColor = false,
-            BorderSizePixel = 0,
-            BackgroundColor3 = white,
-            AnchorPoint = Vector2.new(0.5, 0.5),
-            Position = px(47 + 106 * (i - 1), 47),
-            Size = px(94, 94),
-        }
-    )
+    local b = ui("TextButton", row, {
+        Name = title,
+        Text = "",
+        AutoButtonColor = false,
+        BorderSizePixel = 0,
+        BackgroundColor3 = white,
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = px(47 + 106 * (i - 1), 47),
+        Size = px(94, 94),
+    })
     ui("UICorner", b, { CornerRadius = UDim.new(0, 11) })
     ui("UIStroke", b, { ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Color = ink, Thickness = 3.3 })
-    ui(
-        "UIGradient",
-        b,
-        {
-            Rotation = 58,
-            Color = ColorSequence.new({
-                ColorSequenceKeypoint.new(0, ink),
-                ColorSequenceKeypoint.new(0.55, shade),
-                ColorSequenceKeypoint.new(1, ink),
-            }),
-        }
-    )
+    ui("UIGradient", b, {
+        Rotation = 58,
+        Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, ink),
+            ColorSequenceKeypoint.new(0.55, shade),
+            ColorSequenceKeypoint.new(1, ink),
+        }),
+    })
     local border = ui(
         "Frame",
         b,
@@ -73,14 +61,18 @@ local function slot(row, i, title, key, tint, shade)
         ui(
             "Frame",
             b,
-            { BorderSizePixel = 0, BackgroundColor3 = tint, Rotation = 45, Position = px(x - 2, 69), Size = px(
-                4,
-                4
-            ), ZIndex = 3 }
+            {
+                BorderSizePixel = 0,
+                BackgroundColor3 = tint,
+                Rotation = 45,
+                Position = px(x - 2, 69),
+                Size = px(4, 4),
+                ZIndex = 3,
+            }
         )
     end
     draw(b, i)
-    label(b, title, px(7, 71), px(80, 16))
+    local text = label(b, title, px(7, 71), px(80, 16))
     if UIS.KeyboardEnabled then
         local cap = label(b, key, px(5, 5), px(18, 18))
         cap.BackgroundColor3 = ink
@@ -89,6 +81,7 @@ local function slot(row, i, title, key, tint, shade)
     end
     local scale = ui("UIScale", b, {})
     return b,
+        text,
         function(on)
             rim.Color = on and white or tint
             rim.Thickness = on and 3.1 or 1.7
@@ -107,17 +100,13 @@ function Hotbar.new(send)
         player:WaitForChild("PlayerGui"),
         { Name = "StandBar", ResetOnSpawn = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }
     )
-    local row = ui(
-        "Frame",
-        gui,
-        {
-            Name = "Hotbar",
-            Size = px(200, 94),
-            AnchorPoint = Vector2.new(0.5, 1),
-            Position = rel(0.5, 0.951),
-            BackgroundTransparency = 1,
-        }
-    )
+    local row = ui("Frame", gui, {
+        Name = "Hotbar",
+        Size = px(200, 94),
+        AnchorPoint = Vector2.new(0.5, 1),
+        Position = rel(0.5, 0.951),
+        BackgroundTransparency = 1,
+    })
     local scale = ui("UIScale", row, {})
     local function resize()
         local size = gui.AbsoluteSize
@@ -125,15 +114,16 @@ function Hotbar.new(send)
     end
     gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
     resize()
-    local q, litQ, pressQ = slot(row, 1, "Stand", "Q", rgb(202, 149, 255), rgb(69, 32, 119))
-    local e, litE, pressE = slot(row, 2, "Barragem", "E", rgb(255, 189, 76), rgb(119, 51, 28))
+    local q, caption, litQ, pressQ = slot(row, 1, "Stand", "Q", rgb(202, 149, 255), rgb(69, 32, 119))
+    local e, _, litE, pressE = slot(row, 2, "Barragem", "E", rgb(255, 189, 76), rgb(119, 51, 28))
     local holding
+    local unlocked = false
     local function toggle()
         pressQ(false)
         send("toggle")
     end
     local function begin(input)
-        if holding then
+        if holding or not unlocked then
             return
         end
         holding = input
@@ -206,9 +196,14 @@ function Hotbar.new(send)
         send("punch")
     end)
     return function(mode)
-        litQ(mode ~= "off" and mode ~= "hide")
+        unlocked = mode ~= "empty" and mode ~= "carry" and mode ~= "awakening"
+        row.Visible = unlocked or mode == "carry"
+        q.Position = px(unlocked and 47 or 100, 47)
+        caption.Text = unlocked and "Stand" or "Usar flecha"
+        e.Visible = unlocked
+        litQ(mode ~= "off" and mode ~= "hide" and unlocked)
         litE(mode == "rush" or mode == "finish")
-        if mode == "off" or mode == "hide" or mode == "finish" then
+        if not unlocked or mode == "off" or mode == "hide" or mode == "finish" then
             stop()
         end
     end

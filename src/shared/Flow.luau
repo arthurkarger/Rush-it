@@ -1,5 +1,7 @@
 -- Deterministic timing. Only the server takes input and advances this clock.
 local Flow = {
+    duration = 4.65,
+    reveal = 2.33,
     show = 0.54,
     hide = 0.40,
     comboWindow = 0.88,
@@ -14,12 +16,27 @@ local Flow = {
     buffer = 0.125,
 }
 function Flow.new()
-    return { mode = "off", start = 0, seq = 0, last = -10, combo = 0, hits = 0 }
+    return { mode = "empty", start = 0, seq = 0, last = -10, combo = 0, hits = 0 }
 end
 local function switch(s, mode, t)
     s.seq += 1
     s.mode, s.start, s.hits = mode, t, 0
     s.queued = nil
+end
+function Flow.take(s, t)
+    if s.mode ~= "empty" then
+        return false
+    end
+    switch(s, "carry", t)
+    return true
+end
+function Flow.use(s, t, random)
+    if s.mode ~= "carry" then
+        return false
+    end
+    s.kind = if random:NextInteger(1, 2) == 1 then "Star Platinum" else "The World"
+    switch(s, "awakening", t)
+    return true
 end
 local function jab(s, t)
     s.combo = if t - s.last <= Flow.comboWindow then s.combo % 4 + 1 else 1
@@ -54,7 +71,9 @@ function Flow.input(s, command, t)
 end
 function Flow.advance(s, t, hit)
     local age, mode = t - s.start, s.mode
-    if mode == "show" and age >= Flow.show then
+    if mode == "awakening" and age >= Flow.duration then
+        switch(s, "idle", t)
+    elseif mode == "show" and age >= Flow.show then
         switch(s, "idle", t)
     elseif mode == "hide" and age >= Flow.hide then
         switch(s, "off", t)

@@ -29,6 +29,17 @@ local function ready()
     local s = Flow.new()
     Flow.input(s, "punch", 0)
     Flow.input(s, "press", 0)
+    assert(s.mode == "empty")
+    assert(Flow.take(s, -7))
+    assert(Flow.use(s, -6, {
+        NextInteger = function()
+            return 1
+        end,
+    }))
+    assert(s.kind == "Star Platinum")
+    Flow.advance(s, -1.3, nohit)
+    Flow.input(s, "toggle", -1.2)
+    Flow.advance(s, -0.7, nohit)
     assert(s.mode == "off")
     Flow.input(s, "toggle", 0)
     Flow.input(s, "press", 0.1)
@@ -103,6 +114,12 @@ local counts = {}
 local function fake(kind)
     counts[kind] = (counts[kind] or 0) + 1
     local o = { ClassName = kind }
+    function o:PivotTo(cf)
+        self.pivot = cf
+    end
+    function o:Destroy()
+        self.Parent = nil
+    end
     function o:Clear() end
     function o:ClearAllChildren() end
     function o:Clone()
@@ -137,23 +154,40 @@ local draw = loadMod("Emblems", env)
 draw({}, 1)
 draw({}, 2)
 assert(counts.Frame >= 138)
+local atlas = require("../src/client/Reliefs")
+env.script = { Parent = { Reliefs = atlas } }
+env.require = function(m)
+    return m
+end
+local Sculpt = loadMod("Sculpt", env)
+env.script.Parent.Sculpt = Sculpt
 for _, lite in { false, true } do
     service.TouchEnabled = lite
     local FX = loadMod("Effects", env)
-    local item =
-        { parts = { Torso = fake("Part"), ["Right Arm"] = fake("Part"), ["Left Arm"] = fake("Part") }, model = {} }
+    local item = { parts = {}, model = {}, kind = if lite then "The World" else "Star Platinum" }
+    Sculpt.attach(item)
+    assert(#item.segments.Head.blocks == #atlas[item.kind].Head and #item.segments.Head.blocks > 30)
+    FX.gather(CF())
+    FX.burst(CF(), item.kind)
     FX.bind(item)
-    FX.summon(CF(), false)
-    for _, phase in { "show", "idle", "jab", "rush", "finish", "hide" } do
+    FX.summon(CF(), false, item.kind)
+    for _, phase in { "awakening", "show", "idle", "jab", "rush", "finish", "hide" } do
         item.mode = phase
         item.entry, item.blend = item.travel, item.pose
         item.combo = 1
-        for j = 0, 50 do
+        for j = 0, if phase == "awakening" then 279 else 50 do
             local t = j / 60
             local p, a = Motion.solve(item, t, 2 + t, CF(0, 3, -t), 1 / 60)
             assert(a >= 0 and a <= 1)
             for _, c in p do
                 assert(c.Position.Magnitude < 24 and c.LookVector.Magnitude > 0.99)
+            end
+            Sculpt.paint(item, p, a, 2 + t)
+            if phase == "awakening" and t < 2.3 then
+                assert(a == 0)
+            end
+            if phase == "awakening" and t > 3.3 then
+                assert(a == 1)
             end
             FX.animate(item, t, 2 + t, a)
             for _, ghost in item.copies do
@@ -199,3 +233,71 @@ for _, disconnect in { true, false } do
     assert(state.mode == "idle" and heavy == 1)
     print("Held barrage", regular, heavy)
 end
+
+-- Camera takeover and recovery, including reset during the first half of a reveal.
+local me = { Character = { Parent = true } }
+local char = me.Character
+local root = { CFrame = CF(0, 3, 0), Size = V(1, 2, 1) }
+function char:FindFirstChild(name)
+    if name == "HumanoidRootPart" or name == "Right Arm" then
+        return root
+    end
+end
+function char:FindFirstChildOfClass()
+    return { Health = 100 }
+end
+local relic = { Pickup = {}, CFrame = CF(1, 0.25, -6) }
+function relic:WaitForChild()
+    return self.Pickup
+end
+local cam = {
+    CameraType = "Custom",
+    FieldOfView = 70,
+    CFrame = CF(0, 5, 12),
+    Focus = CF(0, 3, 0),
+    ViewportSize = r.Vector2.new(960, 540),
+}
+local scene = {
+    CurrentCamera = cam,
+    WaitForChild = function()
+        return relic
+    end,
+}
+local pre = {}
+function pre:Connect(callback)
+    self.fire = callback
+end
+local clock = 0
+function scene:GetServerTimeNow()
+    return clock
+end
+env.workspace = scene
+service.LocalPlayer = me
+service.PreSimulation = pre
+service.Stands = { Flow = Flow }
+env.script.Parent.Effects = loadMod("Effects", env)
+env.Enum = setmetatable({ CameraType = { Scriptable = "Scriptable" } }, {
+    __index = function(_, k)
+        return r.Enum[k]
+    end,
+})
+local ritual = loadMod("Awakening", env)
+ritual.ground(true)
+assert(relic.Pickup.Enabled)
+for _, limit in { 1, 4.7 } do
+    ritual.state(char, "carry", 0)
+    assert(not relic.Pickup.Enabled)
+    ritual.draw(0)
+    ritual.state(char, "awakening", 0, "The World")
+    for j = 0, math.floor(limit * 30) do
+        clock = j / 30
+        pre.fire()
+        ritual.draw(clock)
+        if clock < Flow.duration then
+            assert(cam.CameraType == "Scriptable" and cam.CFrame.LookVector.Magnitude > 0.99)
+        end
+    end
+    ritual.stop(char)
+    assert(cam.CameraType == "Custom" and cam.FieldOfView == 70 and cam.CFrame.Position.Z == 12)
+end
+print("Pickup, reveal, interruption and camera recovery verified")

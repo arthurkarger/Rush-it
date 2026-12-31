@@ -1,4 +1,4 @@
--- One aura per stock dummy. The summon and recall are independent of the combat clips.
+local Sculpt = require(script.Parent.Sculpt)
 local Debris = game:GetService("Debris")
 local Tween = game:GetService("TweenService")
 local Input = game:GetService("UserInputService")
@@ -9,7 +9,13 @@ local pi, sin, cos = math.pi, math.sin, math.cos
 local rgb = Color3.fromRGB
 local violet, lavender, gold, white =
     rgb(125, 54, 255), rgb(203, 160, 255), rgb(255, 194, 63), rgb(255, 250, 234)
-local streak = ColorSequence.new(white, violet)
+local function palette(kind)
+    if kind == "The World" then
+        return rgb(255, 167, 18), rgb(192, 255, 86), rgb(255, 235, 135)
+    end
+    return violet, rgb(77, 190, 255), lavender
+end
+FX.palette = palette
 local function point(parent, p)
     local a = Instance.new("Attachment")
     a.Position = p
@@ -77,10 +83,51 @@ local function shards(root, count, size, color, duration)
         tween(beam, duration, { Width0 = 0, Width1 = 0 })
     end
 end
+-- Sixteen-frame, nearest-grid glitter atlas. Retain the built-in glint when
+-- editable images are unavailable or the device is out of texture memory.
+local glitter
+local function paint()
+    local size = Vector2.new(128, 128)
+    local texture = assert(game:GetService("AssetService"):CreateEditableImage({ Size = size }))
+    local rgba = buffer.create(128 * 128 * 4)
+    for frame = 0, 15 do
+        local u = frame / 15
+        local r = math.floor(1 + 5 * math.sin(u * pi) ^ 0.72)
+        for i = 0, 15 do
+            for j = 0, 15 do
+                local x, y = math.abs(i - 7), math.abs(j - 7)
+                if
+                    x + y <= r * 0.72
+                    or (x * y == 0 and x + y <= r)
+                    or (x == y and x == r - 1 and frame >= 9)
+                then
+                    local offset = frame % 4 * 32 + i * 2 + (math.floor(frame / 4) * 32 + j * 2) * 128
+                    for _, delta in { 0, 1, 128, 129 } do
+                        buffer.writeu32(rgba, 4 * (offset + delta), 0xffffffff)
+                    end
+                end
+            end
+        end
+    end
+    texture:WritePixelsBuffer(Vector2.zero, size, rgba)
+    glitter = Content.fromObject(texture)
+end
+pcall(paint)
 local function sparks(root, color, count, size, life, speed)
     local e = Instance.new("ParticleEmitter")
     e.Enabled = false
     e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+    if glitter then
+        local ok = pcall(function()
+            e.TextureContent = glitter
+            e.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid4x4
+            e.FlipbookMode = Enum.ParticleFlipbookMode.OneShot
+        end)
+        if not ok then
+            e.FlipbookLayout = Enum.ParticleFlipbookLayout.None
+            e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+        end
+    end
     e.Color = ColorSequence.new(white, color)
     e.SpreadAngle = Vector2.new(180, 180)
     e.LightInfluence = 0
@@ -103,7 +150,7 @@ local function sparks(root, color, count, size, life, speed)
     end
     return e
 end
-local function trail(arm, ghost)
+local function trail(arm, ghost, kind)
     local t = Instance.new("Trail")
     t.Attachment0 = point(arm, V(-0.46, -0.9, 0))
     t.Attachment1 = point(arm, V(0.46, -0.9, 0))
@@ -113,7 +160,8 @@ local function trail(arm, ghost)
     t.MinLength = 0.06
     t.Lifetime = ghost and 0.08 or 0.124
     t.WidthScale = NumberSequence.new(1, 0)
-    t.Color = ghost and ColorSequence.new(gold, lavender) or streak
+    local primary, accent, hot = palette(kind)
+    t.Color = ghost and ColorSequence.new(accent, primary) or ColorSequence.new(hot, primary)
     t.Transparency = NumberSequence.new(ghost and 0.37 or 0.12, 1)
     t.Enabled = false
     t.Parent = arm
@@ -121,47 +169,56 @@ local function trail(arm, ghost)
 end
 function FX.bind(s)
     local torso = s.parts.Torso
+    local primary, accent, hot = palette(s.kind)
     local glow = Instance.new("Highlight")
     glow.DepthMode = Enum.HighlightDepthMode.Occluded
     glow.Adornee = s.model
-    glow.FillColor = violet
-    glow.OutlineColor = lavender
+    glow.FillColor = primary
+    glow.OutlineColor = hot
     glow.Parent = s.model
     local lamp = Instance.new("PointLight")
     lamp.Range = 9
-    lamp.Color = violet
+    lamp.Color = primary
     lamp.Parent = torso
     s.glow, s.lamp = glow, lamp
-    s.aura = sparks(torso, gold, 0, 0.54, 0.86, 2.7)
+    s.aura = sparks(torso, accent, 0, 0.54, 0.86, 2.7)
     s.aura.Rate = 6
-    s.trails = { trail(s.parts["Right Arm"]), trail(s.parts["Left Arm"]) }
+    s.trails = { trail(s.parts["Right Arm"], false, s.kind), trail(s.parts["Left Arm"], false, s.kind) }
     s.copies = {}
-    for j = 1, (mobile and 8 or 12) do
-        local arm = s.parts[j % 2 == 1 and "Right Arm" or "Left Arm"]:Clone()
-        arm:ClearAllChildren()
-        arm.Name = "Echo"
-        arm.Material = Enum.Material.Neon
-        arm.Color = j % 3 == 0 and gold or (j % 2 == 0 and lavender or white)
-        arm.Transparency = 1
-        arm.Parent = s.model
-        s.copies[j] = { arm = arm, trail = trail(arm, true) }
+    s.bits = {}
+    for j = 1, (mobile and 9 or 15) do
+        local p = Sculpt.control(s.model, "Aura")
+        p.Material = Enum.Material.Neon
+        p.Color = if j % 3 == 0 then accent elseif j % 2 == 0 then primary else hot
+        local k = 0.034 + (j % 4) * 0.021
+        p.Size = V(k, k, k)
+        table.insert(s.bits, p)
     end
 end
-function FX.summon(cf, recall)
+local function borrow(s)
+    for j = 1, (mobile and 8 or 12) do
+        local arm = Sculpt.control(s.model, "Echo joint")
+        local piece = Sculpt.make(s.kind, j % 2 == 1 and "Right Arm" or "Left Arm", s.model, true)
+        s.copies[j] = { arm = arm, trail = trail(arm, true, s.kind), shape = piece }
+    end
+end
+function FX.summon(cf, recall, kind)
+    local primary, accent, hot = palette(kind)
     local root = anchor(cf, 1.05)
-    local color = recall and lavender or gold
+    local color = recall and accent or hot
     sparks(root, color, recall and 24 or 48, 1.18, 0.88, 13)
     if not recall then
-        ring(root, 4.1, 0.43, violet, 0.42, A(pi * 0.49, 0, 0))
-        ring(root, 3.74, 0.15, gold, 0.38, A(pi * 0.34, 0.14, 0))
-        shards(root, mobile and 9 or 16, 3.3, lavender, 0.3)
+        ring(root, 4.1, 0.43, primary, 0.42, A(pi * 0.49, 0, 0))
+        ring(root, 3.74, 0.15, accent, 0.38, A(pi * 0.34, 0.14, 0))
+        shards(root, mobile and 9 or 16, 3.3, hot, 0.3)
     else
         ring(root, 2.7, 0.21, color, 0.34, A(0.22, 0, 0.5))
     end
 end
-function FX.contact(cf, heavy, rapid)
+function FX.contact(cf, heavy, rapid, kind)
+    local primary, accent, hot = palette(kind)
     local p = anchor(cf, 0.52)
-    local color = heavy and gold or lavender
+    local color = heavy and accent or hot
     local size = heavy and 2.9 or (rapid and 1.04 or 1.44)
     if not rapid or not mobile then
         ring(p, size, 0.19, color, heavy and 0.23 or 0.15, A(0, 0.15, 0))
@@ -169,14 +226,15 @@ function FX.contact(cf, heavy, rapid)
     shards(p, heavy and 13 or (rapid and 4 or 7), size * 1.22, color, heavy and 0.22 or 0.108)
     sparks(p, color, heavy and 17 or 6, 0.58, 0.39, heavy and 23 or 12)
     if heavy then
-        ring(p, size * 1.18, 0.11, white, 0.3, A(0.34, -0.14, 0))
+        ring(p, size * 1.18, 0.11, primary, 0.3, A(0.34, -0.14, 0))
     end
 end
-function FX.hit(p, heavy)
+function FX.hit(p, heavy, kind)
+    local primary, accent = palette(kind)
     local pulse = anchor(CF(p), 0.49)
-    sparks(pulse, gold, heavy and 26 or 13, 0.9, 0.43, 17)
+    sparks(pulse, accent, heavy and 26 or 13, 0.9, 0.43, 17)
     local light = Instance.new("PointLight")
-    light.Color = gold
+    light.Color = primary
     light.Brightness = 3
     light.Range = 6
     light.Parent = pulse
@@ -189,10 +247,13 @@ local function echoes(s, t)
     if not active and not s.echoing then
         return
     end
+    if active and #s.copies == 0 then
+        borrow(s)
+    end
     s.echoing = active
     for i, copy in s.copies do
         if not active then
-            copy.arm.Transparency = 1
+            Sculpt.place(copy.shape, CF(), 0)
             copy.trail.Enabled = false
             copy.trail:Clear()
             copy.pass = nil
@@ -216,21 +277,104 @@ local function echoes(s, t)
             copy.pass = pass
             copy.trail:Clear()
         end
-        copy.arm.Transparency = 1 - 0.65 * math.sin(pi * u) ^ 0.72
+        Sculpt.place(copy.shape, copy.arm.CFrame, 0.68 * math.sin(pi * u) ^ 0.72)
         copy.trail.Enabled = u < 0.8
     end
 end
 function FX.animate(s, t, now, visible)
-    local casting = s.mode == "show" or s.mode == "hide"
+    local _, accent = palette(s.kind)
+    for i, b in s.bits do
+        local u = (now * 0.62 + i * 0.618) % 1
+        local a = i * 2.4 + u * 2
+        local r = 1.56 + 0.68 * sin(i * 3.6 + u)
+        b.CFrame = s.parts.Torso.CFrame * CF(cos(a) * r, -2.63 + u * 5.8, sin(a) * r * 0.63) * A(a, u * 6, a)
+        b.Transparency = 1 - visible * 0.88 * sin(pi * u)
+    end
+    local casting = s.mode == "awakening" or s.mode == "show" or s.mode == "hide"
     local attacking = s.mode == "jab" or s.mode == "rush" or s.mode == "finish"
     s.glow.FillTransparency = math.clamp(casting and 0.54 + 0.44 * visible or 0.96, 0, 1)
-    s.glow.OutlineTransparency = 1 - visible * (attacking and 0.86 or 0.58)
-    s.glow.OutlineColor = attacking and gold or lavender
-    s.lamp.Brightness = visible * (casting and 4.3 or (0.66 + 0.19 * math.sin(now * 3)))
+    s.glow.OutlineTransparency = 1 - visible * (attacking and 0.86 or 0.91)
+    s.glow.OutlineColor = attacking and accent or rgb(19, 11, 40)
+    s.lamp.Brightness = visible * (casting and 1.6 or (0.66 + 0.19 * math.sin(now * 3)))
     s.aura.Enabled = visible > 0.6
     for _, trailObj in s.trails do
         trailObj.Enabled = attacking
     end
     echoes(s, t)
+end
+function FX.relic(root)
+    local lamp = Instance.new("PointLight")
+    lamp.Color = gold
+    lamp.Range = 5
+    lamp.Parent = root
+    local e = sparks(root, gold, 0, 0.54, 0.92, 1.81)
+    e.Enabled = true
+    e.Rate = 9
+    return lamp, e
+end
+function FX.burst(cf, kind)
+    local primary, accent, hot = palette(kind)
+    local origin = anchor(cf, 1.5)
+    ring(origin, 8, 0.61, primary, 0.57, A(pi * 0.48, 0, 0))
+    ring(origin, 7, 0.24, hot, 0.45, A(pi * 0.35, 0.12, 0.12))
+    ring(origin, 4.2, 0.19, accent, 0.36, A(0, 0.6, 0))
+    shards(origin, 18, 5.6, hot, 0.26)
+    sparks(origin, accent, 36, 0.74, 1.04, 18)
+    for j = 1, (mobile and 20 or 37) do
+        local angle = j * 2.4
+        local d = V(cos(angle), 0.3 + sin(7 * j) * 0.84, sin(angle))
+        local cube = Sculpt.control(origin, "Shard")
+        cube.Color = if j % 3 == 0 then accent else primary
+        cube.Material = Enum.Material.Neon
+        cube.Transparency = 0.12
+        cube.Size = Vector3.one * (0.11 + 0.13 * (j % 3))
+        cube.CFrame = cf * CF(d * 1.09) * A(angle, 0, angle)
+        tween(
+            cube,
+            0.45 + 0.07 * (j % 6),
+            { CFrame = cf * CF(d * (4 + j % 5)) * A(angle + 2, 1.1, angle + 2), Size = Vector3.one * 0.025, Transparency = 1 }
+        )
+    end
+    -- Short segmented bolts only at the reveal. Leave the silhouette clear afterwards.
+    for j = 1, 7 do
+        local dir = V(cos(j * 0.898), sin(j * 0.898), sin(j * 7.14) * 0.61)
+        local a = point(origin, dir * 0.28)
+        for i = 1, 6 do
+            local pos = dir * (i * 0.74) + V(sin(i * 21 + j), cos(i * 16 - j), 0) * 0.38
+            local b = point(origin, pos)
+            local ray = line(origin, a, b, 0.18 - i * 0.016, accent)
+            ray.Width1 = ray.Width0 * 0.91
+            tween(ray, 0.16 + j * 0.016, { Width0 = 0, Width1 = 0 })
+            a = b
+        end
+    end
+end
+function FX.gather(cf)
+    local center = anchor(cf, 1.35)
+    local lamp = Instance.new("PointLight")
+    lamp.Range = 13
+    lamp.Color = gold
+    lamp.Brightness = 0
+    lamp.Parent = center
+    tween(lamp, 0.96, { Brightness = 3 })
+    for i = 1, (mobile and 18 or 32) do
+        local d = V(cos(i * 2.4) * 4, sin(i * 13) * 2.6, sin(i * 2.4) * 4)
+        local b = Sculpt.control(center, "Ember")
+        b.Material = Enum.Material.Neon
+        b.Color = i % 2 == 0 and gold or white
+        b.Size = V(0.09, 0.09, 0.09) * (1 + i % 3 * 0.55)
+        b.Transparency = 0.04
+        b.CFrame = cf * CF(d) * A(i, 0, i)
+        local t = trail(b, true, "The World")
+        t.Attachment0.Position = V(0.052, 0, 0)
+        t.Attachment1.Position = V(-0.052, 0, 0)
+        t.Lifetime = 0.17
+        t.Enabled = true
+        Tween:Create(
+            b,
+            TweenInfo.new(0.68 + (i % 8) * 0.055, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+            { CFrame = cf, Transparency = 0.45 }
+        ):Play()
+    end
 end
 return FX

@@ -35,7 +35,13 @@ function Motion.solve(s, t, now, root, dt)
     local travel = s.travel or 0
     local pose, visibility = nil, 1
     local offset = V(2.12 + 0.1 * sin(cycle * 0.5), 0.91 + 0.18 * sin(cycle), 1.68 + 0.11 * sin(cycle))
-    if mode == "show" then
+    if mode == "awakening" then
+        local u = math.clamp((t - Flow.reveal) / (Flow.duration - Flow.reveal), 0, 1)
+        pose = sample(s.kind == "The World" and "WorldReveal" or "StarReveal", u)
+        visibility = smooth(u * 3.3)
+        offset = V(0.5, -0.8, 1.42):Lerp(offset, smooth(u * 2.5)) + V(0.35, 0.51, 0) * sin(pi * u)
+        travel = 0
+    elseif mode == "show" then
         local a = t / Flow.show
         visibility = smooth(a * 1.37)
         pose = sample("Show", a)
@@ -67,7 +73,7 @@ function Motion.solve(s, t, now, root, dt)
         travel = 1 - smooth((t - 0.32) / 0.30)
         pose = sample("Finish", t / Flow.finish)
     else
-        pose = sample("Idle", (now / 2.26) % 1)
+        pose = sample(s.kind == "The World" and "WorldRest" or "StarRest", (now / 2.26) % 1)
         travel = (s.entry or 0) * (1 - smooth((t - 0.035) / 0.21))
     end
     -- Sweep around the shoulder, clearing the player's body in both directions.
