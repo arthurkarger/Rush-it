@@ -9,7 +9,7 @@ local Ritual = require(script.Parent.Awakening)
 local Locomotion = require(script.Parent.Locomotion)
 Locomotion.start()
 local Lock = require(script.Parent.ShoulderLock)
-require(script.Parent.TravelInput)(remote, Lock)
+require(script.Parent.TravelInput)(remote, Lock, Locomotion.dash)
 local Display = require(script.Parent.Display)
 local Hotbar = require(script.Parent.Hotbar)
 local Battle = require(script.Parent.Battle)
@@ -23,6 +23,7 @@ floorParams.FilterDescendantsInstances = {
     workspace:WaitForChild("BaiaDoSol"),
     workspace:WaitForChild("PracticeWalls"),
 }
+Lock.surfaces = floorParams
 local magnitude = 0
 local linkedTarget
 -- On a phone, the centre ray often hits the floor just behind the avatar.
@@ -32,6 +33,16 @@ local function touchTarget(cam, id)
     local root = char and char:FindFirstChild("HumanoidRootPart")
     if not root then
         return
+    end
+    if id ~= "Restore" then
+        local follow = Lock.target(cam, root)
+        if follow then
+            local screen, visible = cam:WorldToViewportPoint(follow.Position)
+            local radius = math.min(cam.ViewportSize.X, cam.ViewportSize.Y) * 0.275
+            if visible and (Vector2.new(screen.X, screen.Y) - cam.ViewportSize * 0.5).Magnitude < radius then
+                return follow.Position
+            end
+        end
     end
     local center = cam.ViewportSize * 0.5
     local limit = math.min(center.X, center.Y) * 0.42
@@ -142,6 +153,38 @@ local hud, updateBar, cooldowns, hint, confirm, suspend, indicate = Hotbar.new(f
         end
     end
     remote:FireServer(command, point)
+    local char = me.Character
+    local s = live[char]
+    if
+        s
+        and mode == "idle"
+        and not char:GetAttribute("Guard")
+        and not char:GetAttribute("FrozenAt")
+        and not char:GetAttribute("Downed")
+        and not char:GetAttribute("Staggered")
+        and not char:GetAttribute("Bound")
+        and not char:GetAttribute("Disarmed")
+        and (not char:GetAttribute("DashDirection") or char:GetAttribute("SideDash"))
+    then
+        local move = Moves.sets[s.kind][command == "press" and "E" or command]
+        local root = char:FindFirstChild("HumanoidRootPart")
+        local hum = char:FindFirstChildOfClass("Humanoid")
+        if root and hum and (command == "punch" or command == "upper" or move) then
+            local p = Display.preview(
+                s,
+                command,
+                workspace:GetServerTimeNow(),
+                move,
+                root.CFrame,
+                point,
+                hum.FloorMaterial == Enum.Material.Air,
+                move and Moves.air[move.id]
+            )
+            if p then
+                Locomotion.preview(char, p)
+            end
+        end
+    end
 end)
 local askFruit = require(script.Parent:WaitForChild("FruitDialog"))(remote, Lock, suspend)
 task.spawn(require(script.Parent:WaitForChild("WitnessDialog")), Lock, suspend)
@@ -216,7 +259,7 @@ remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind, cast, vari
         if char == "rise" and a == me.Character then
             hint(UIS.TouchEnabled and "Soco ↓" or "M1 ↓", 0.38)
         end
-        if char == "evade" then
+        if char == "evade" or char == "wallKick" then
             Locomotion.dodge(a)
         end
         Battle.event(char, a, b, c, d, kind)
@@ -241,6 +284,9 @@ remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind, cast, vari
         Locomotion.hit(victim, b, char)
         if char == me.Character and damage then
             confirm(victim, damage, b)
+            if damage > 0 then
+                Lock.contact(victim)
+            end
         end
         local attacker = live[char]
         if
@@ -260,7 +306,7 @@ remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind, cast, vari
                 and at - attacker.start < peak + 0.105
                 and not attacker.pause
             then
-                attacker.pause = { at = at, pose = peak, span = b and 0.065 or 0.03 }
+                attacker.pause = { at = at, pose = peak, span = b and 0.06 or 0.033 }
             end
         end
         if workspace.CurrentCamera and (a - workspace.CurrentCamera.CFrame.Position).Magnitude < 150 then
@@ -337,7 +383,12 @@ Run:BindToRenderStep("StandDisplay", Enum.RenderPriority.Camera.Value + 1, funct
                 live[char] = s
             end
             local dash = char:GetAttribute("DashDirection")
-            if dash and not s.dashing and dash:Dot(root.CFrame.LookVector) > 0.72 then
+            if
+                dash
+                and not s.dashing
+                and not char:GetAttribute("SideDash")
+                and dash:Dot(root.CFrame.LookVector) > 0.72
+            then
                 s.dashAt = now
             end
             s.dashing = dash

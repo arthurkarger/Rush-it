@@ -215,6 +215,16 @@ svc.Players.LocalPlayer.Character = character
 svc.Players.LocalPlayer.CharacterRemoving = event()
 svc.RunService = { Heartbeat = event() }
 input.TextBoxFocused = event()
+input.JumpRequest = event()
+local travelRoot = { CFrame = r.CFrame.new() }
+function character:FindFirstChild()
+    return travelRoot
+end
+env.workspace.CurrentCamera.CFrame = r.CFrame.new()
+local travelTime = 1
+env.workspace.GetServerTimeNow = function()
+    return travelTime
+end
 local touch = false
 function input:GetLastInputType()
     return touch and kinds.Touch or kinds.Keyboard
@@ -248,9 +258,10 @@ table.clear(travel)
 beat(0.16)
 assert(#travel == 0)
 beat(0.18)
-button.Activated.fire()
+button.InputBegan.fire(first)
+assert(travel[#travel] == "dash" and not button.Activated.fire)
 character.DashReadyAt = 2
-button.Activated.fire()
+button.InputBegan.fire(second)
 human.MoveDirection = r.Vector3.zero
 beat(0.01)
 assert(table.concat(travel, ",") == "sprint,dash,walk")
@@ -258,7 +269,30 @@ input.InputBegan.fire(ctrl, false)
 beat(0.05)
 input.WindowFocusReleased.fire()
 assert(travel[#travel] == "walk")
-print("Keyboard and mobile sprint, focus and dash inputs verified")
+table.clear(travel)
+character.PursueUntil = 1.29
+button.InputBegan.fire(second)
+assert(travel[1] == "dash")
+character.DashReadyAt, character.PursueUntil = nil, nil
+button.InputBegan.fire(first)
+for i = 1, 10 do
+    env.workspace.CurrentCamera.CFrame = r.CFrame.Angles(0, i * 0.16, 0)
+    beat(0.04)
+end
+assert(travel[2] == "dash" and travel[3] == "steer" and #travel <= 6)
+input.JumpRequest.fire()
+human.FloorMaterial = r.Enum.Material.Air
+travelTime = 1.05
+input.JumpRequest.fire()
+assert(travel[#travel] ~= "wallJump")
+travelTime = 1.22
+input.JumpRequest.fire()
+assert(travel[#travel] == "wallJump")
+human.FloorMaterial = nil
+env.workspace.GetServerTimeNow = function()
+    return 1
+end
+print("Keyboard and touch-down dash, camera steering, air follow and wall jump inputs verified")
 
 -- Right shoulder, input handoff and obstruction handling. Use fresh camera
 -- transforms to represent the Roblox camera pass each render frame.
@@ -336,8 +370,40 @@ assert(frame() >= 0 and not lock.active and input.MouseIconEnabled)
 touch = true
 button.Activated.fire()
 assert(frame() > 0 and lock.active and input.MouseIconEnabled)
+local foeRoot = { Position = V(1.7, 3, -6) }
+local foe = {
+    Parent = true,
+    FindFirstChild = function()
+        return foeRoot
+    end,
+    FindFirstChildOfClass = function()
+        return { Health = 90 }
+    end,
+    GetAttribute = function() end,
+}
+lock.surfaces = {}
+lock.contact(foe)
+local cam = { CFrame = CF(0, 3, 12) }
+assert(lock.target(cam, root) == foeRoot)
+distance = 2
+assert(not lock.target(cam, root))
+distance = nil
+foeRoot.Position = V(0, 3, 6)
+assert(not lock.target(cam, root))
+foeRoot.Position = V(0, 3, -6)
+touch = false
+assert(not lock.target(cam, root))
+touch = true
+env.workspace.GetServerTimeNow = function()
+    return 1.65
+end
+assert(not lock.target(cam, root))
+env.workspace.GetServerTimeNow = function()
+    return 1
+end
 svc.Players.LocalPlayer.CharacterRemoving.fire()
 assert(not lock.active and human.AutoRotate)
+print("Touch aim assist rejects blocked, rear, expired and mouse targets")
 print("Shift Lock, shoulder obstruction, focus, mobile, cinematics and respawn verified")
 
 -- The real dialogue on a simulated phone. Walk away mid-line, try each

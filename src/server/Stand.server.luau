@@ -12,6 +12,8 @@ local legal = {
     sprint = true,
     walk = true,
     dash = true,
+    steer = true,
+    wallJump = true,
     use = true,
     eat = true,
     decline = true,
@@ -199,11 +201,15 @@ function io.dash(a, dir)
     io.drive(a, dir and dir * 33)
 end
 function io.coast(a, u)
-    local dir = a.dashHeading
+    local dir = a.steering and a.steering.heading or a.dashHeading
     if not dir then
         return
     end
     local speed = 12 + 50 * (1 - math.max(0, (u - 0.37) / 0.63) ^ 2) * (0.43 + 0.57 * math.min(1, u * 6))
+    -- Ease back toward the moving character's stride instead of braking to a standstill.
+    if a.sprintUntil and u > 0.74 then
+        speed += 8 * ((u - 0.74) / 0.26) ^ 2
+    end
     if a.rushHit then
         for _, other in arena.people do
             if

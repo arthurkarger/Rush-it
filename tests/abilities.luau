@@ -24,6 +24,7 @@ env.script.Parent.Fates = load("server/Fates")
 env.script.Parent.Links = load("server/Links")
 env.script.Parent.Duels = load("server/Duels")
 env.script.Parent.Chains = load("server/Chains")
+env.script.Parent.Mobility = load("server/Mobility")
 local arena = load("server/Arena")
 local motion = load("client/Motion")
 local a, b, sim, clock, signals
@@ -1578,3 +1579,158 @@ for _, hz in { 24, 30, 60, 120 } do
     bounceChecks()
 end
 print("Wall conversions, expiry, third-party protection, escape and repeat lockout verified")
+
+-- Exercise the real command order in both directions. The dash and attack
+-- must never fight over the same planar actuator.
+local function mobilityChecks(hz)
+    local x, z = V(1, 0, 0), V(0, 0, -1)
+    local function prepare(kind, distance)
+        setup(kind, distance)
+        a.h.FloorMaterial = r.Enum.Material.Concrete
+        sim.io.dash = function(p, dir)
+            p.motor = dir
+        end
+        sim.io.drive = function(p, dir)
+            assert(not p.dash, "footwork stole the dash")
+            p.foot = dir
+        end
+    end
+    for _, kind in flow.roster do
+        for _, punchFirst in { true, false } do
+            prepare(kind)
+            if punchFirst then
+                input(a, "punch")
+            end
+            run(0.04)
+            input(a, "dash", x)
+            if not punchFirst then
+                input(a, "punch")
+            end
+            assert(a.sideDash and a.mode == "jab" and a.motor and not a.foot and not a.rushHit)
+            input(a, "steer", V(0 / 0, 0, 0))
+            input(a, "steer", x * 100)
+            assert(a.steering.samples == 0)
+            input(a, "steer", z)
+            run(0.06)
+            assert(a.char.DashDirection.X > 0.98 and a.char.DashDirection.Z < 0)
+            run(0.208)
+            local d = a.char.DashDirection
+            assert(
+                d and math.abs(d.X - math.cos(flow.dashBend)) < 0.002 and math.abs(d.Magnitude - 1) < 0.001
+            )
+            assert(signals.hit == 1 and b.h.Health == 495 and not a.foot)
+            run(0.28)
+            assert(not a.motor and not a.steering and not a.sideDash and not a.char.DashDirection)
+        end
+        prepare(kind)
+        input(a, "punch")
+        run(0.116)
+        input(a, "dash", x)
+        assert(not a.dash and a.buffered)
+        run(0.26)
+        assert(a.dash and a.combo == 1 and signals.hit == 1)
+        input(a, "punch")
+        assert(a.combo == 2 and a.mode == "jab" and a.sideDash)
+        run(0.52)
+        assert(signals.hit == 2 and b.h.Health == 490)
+
+        prepare(kind)
+        for i = 1, 3 do
+            input(a, "upper")
+            if i < 3 then
+                run(a.start + flow.gap[i] + 0.001)
+            end
+        end
+        run(a.start + flow.contact[3] + 0.02)
+        assert(a.jumpEnd and b.launcher == a and a.char.PursueUntil)
+        a.h.FloorMaterial = r.Enum.Material.Air
+        a.root.AssemblyLinearVelocity = V(0, 19, -4)
+        local finish, window = a.jumpEnd, b.liftUntil
+        local wall = sim.io.wall
+        sim.io.wall = function()
+            return true
+        end
+        input(a, "dash", x)
+        assert(not a.pursued)
+        sim.io.wall = wall
+        input(a, "dash", x)
+        assert(
+            a.pursued and signals.evade == 1 and a.forceLog.Y == 19 and a.forceLog.X > 0 and a.forceLog.Z < 0
+        )
+        input(a, "dash", z)
+        assert(
+            not a.char.PursueUntil and signals.evade == 1 and a.jumpEnd == finish and b.liftUntil == window
+        )
+        input(a, "punch")
+        run(a.start + flow.gap[3] + 0.03)
+        assert(a.variant == "Slam")
+        run(a.start + flow.contact[4] + 0.03)
+        assert(signals.hit == 4 and b.down and not b.launcher)
+    end
+
+    prepare("Star Platinum", -22)
+    input(a, "punch")
+    run(0.125)
+    input(a, "dash", x)
+    run(0.38)
+    assert(not a.dash and not a.nextDash and not a.buffered)
+    prepare("The World", -5)
+    b.root.CFrame = CF(4.6, 3, -4.6)
+    input(a, "dash", z)
+    input(a, "steer", x)
+    input(a, "punch")
+    run(0.185)
+    assert(signals.hit == 1 and a.dash and a.dashFollow and a.mode == "idle")
+    run(0.25)
+    assert(not a.dash and a.mode == "jab")
+    prepare("Star Platinum")
+    input(a, "punch")
+    run(0.11)
+    input(a, "R")
+    assert(a.buffered and not a.cast)
+    run(0.26)
+    assert(a.cast and a.cast.id == "Crusher" and signals.hit == 1)
+
+    prepare("The World")
+    local ceiling = true
+    sim.io.wall = function(pos, d)
+        if d.X > 2 then
+            return { Position = pos + x * 2, Normal = -x }
+        end
+        if ceiling and d.Y > 2 then
+            return { Position = pos + V(0, 2, 0), Normal = V(0, -1, 0) }
+        end
+    end
+    input(a, "wallJump", x)
+    assert(not a.jumpEnd)
+    a.h.FloorMaterial = r.Enum.Material.Air
+    run(0.14)
+    input(a, "wallJump", x)
+    assert(not a.jumpEnd)
+    ceiling = false
+    run(0.27)
+    input(a, "wallJump", x)
+    assert(a.wallUsed and signals.wallKick == 1 and a.forceLog.Y == 47 and a.forceLog.X < 0 and a.owned)
+    run(0.84)
+    input(a, "wallJump", x)
+    assert(not a.owned and not a.jumpEnd and signals.wallKick == 1)
+    a.h.FloorMaterial = r.Enum.Material.Concrete
+    run(0.90)
+    a.h.FloorMaterial = r.Enum.Material.Air
+    run(1.04)
+    a.stun = 1.1
+    input(a, "wallJump", x)
+    assert(signals.wallKick == 1)
+    run(1.15)
+    input(a, "wallJump", x)
+    assert(signals.wallKick == 2)
+    print(
+        "Six kits: lateral M1, curved dash, confirm-only cancel, launch pursuit and wall jump verified",
+        hz,
+        "Hz"
+    )
+end
+for _, hz in { 24, 30, 60, 120 } do
+    step = 1 / hz
+    mobilityChecks(hz)
+end

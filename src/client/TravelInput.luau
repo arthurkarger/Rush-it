@@ -2,6 +2,18 @@ local UIS = game:GetService("UserInputService")
 local Run = game:GetService("RunService")
 local player = game:GetService("Players").LocalPlayer
 local keys = Enum.KeyCode
+local Flow = require(game:GetService("ReplicatedStorage").Stands.Flow)
+local function viewDirection()
+    local cam = workspace.CurrentCamera
+    if not cam then
+        return
+    end
+    local look = cam.CFrame.LookVector
+    local dir = Vector3.new(look.X, 0, look.Z)
+    if dir.Magnitude > 0.01 then
+        return dir.Unit
+    end
+end
 local function button()
     local gui = Instance.new("ScreenGui")
     gui.Name = "GroundControls"
@@ -65,7 +77,30 @@ local function button()
     layout()
     return tap, icon, timer
 end
-return function(remote, lock)
+return function(remote, lock, preview)
+    local curve, lastJump
+    local function steer(dt)
+        if not curve then
+            return
+        end
+        curve.elapsed += dt
+        if curve.elapsed >= Flow.dashTime or curve.remaining <= 0 then
+            curve = nil
+            return
+        end
+        local view = viewDirection()
+        if curve.elapsed < curve.next or not view then
+            return
+        end
+        local yaw = math.atan2(curve.view:Cross(view).Y, curve.view:Dot(view))
+        yaw = math.clamp(yaw, -Flow.dashBend, Flow.dashBend)
+        if math.abs(yaw - curve.angle) < math.rad(2) then
+            return
+        end
+        curve.next, curve.angle = curve.elapsed + 0.037, yaw
+        curve.remaining -= 1
+        remote:FireServer("steer", CFrame.Angles(0, yaw, 0):VectorToWorldSpace(curve.dir))
+    end
     local held, touchTime, running, refresh = {}, 0, false, 0
     local tap, icon, timer
     local function sprint(on)
@@ -76,28 +111,86 @@ return function(remote, lock)
         end
     end
     local function stop()
+        curve, lastJump = nil, nil
         table.clear(held)
         touchTime = 0
         sprint(false)
     end
     local function delayLeft(char)
+        if
+            not char:GetAttribute("Downed")
+            and (char:GetAttribute("PursueUntil") or 0) > workspace:GetServerTimeNow()
+        then
+            return 0
+        end
         local key = char:GetAttribute("Downed") and "EscapeReadyAt" or "DashReadyAt"
         return (char:GetAttribute(key) or 0) - workspace:GetServerTimeNow()
     end
     local function dash()
-        if lock and lock.talking then
+        if (lock and lock.talking) or UIS:GetFocusedTextBox() then
             return
         end
         local char = player.Character
         local h = char and char:FindFirstChildOfClass("Humanoid")
-        if h and h.Health > 0 and delayLeft(char) <= 0 then
-            remote:FireServer("dash", h.MoveDirection)
+        if not h or h.Health <= 0 or delayLeft(char) > 0 or char:GetAttribute("FrozenAt") then
+            return
+        end
+        local down = char:GetAttribute("Downed")
+        if
+            not down
+            and (char:GetAttribute("Staggered") or char:GetAttribute("Guard") or char:GetAttribute("Bound"))
+        then
+            return
+        end
+        local dir = h.MoveDirection
+        remote:FireServer("dash", dir)
+        curve = nil
+        if down or h.FloorMaterial == Enum.Material.Air or char:GetAttribute("PursueUntil") then
+            return
+        end
+        local view = viewDirection()
+        local root = char:FindFirstChild("HumanoidRootPart")
+        if not view or not root then
+            return
+        end
+        local flat = Vector3.new(dir.X, 0, dir.Z)
+        local heading = if flat.Magnitude > 0.05 then flat.Unit else root.CFrame.LookVector
+        curve = { dir = heading, view = view, angle = 0, elapsed = 0, next = 0.025, remaining = 4 }
+        if preview then
+            preview(char, heading)
         end
     end
     if UIS.TouchEnabled then
         tap, icon, timer = button()
-        tap.Activated:Connect(dash)
+        tap.InputBegan:Connect(function(input)
+            if
+                input.UserInputType == Enum.UserInputType.Touch
+                or input.UserInputType == Enum.UserInputType.MouseButton1
+            then
+                dash()
+            end
+        end)
     end
+    -- JumpRequest also repeats while held. Require a fresh press in the air.
+    UIS.JumpRequest:Connect(function()
+        local now = workspace:GetServerTimeNow()
+        local repeated = lastJump and now - lastJump < 0.105
+        lastJump = now
+        if repeated or (lock and lock.talking) or UIS:GetFocusedTextBox() then
+            return
+        end
+        local char = player.Character
+        local h = char and char:FindFirstChildOfClass("Humanoid")
+        if
+            h
+            and h.Health > 0
+            and h.FloorMaterial == Enum.Material.Air
+            and not h.PlatformStand
+            and not h.Sit
+        then
+            remote:FireServer("wallJump", h.MoveDirection)
+        end
+    end)
     UIS.InputBegan:Connect(function(input, processed)
         if processed or UIS:GetFocusedTextBox() then
             return
@@ -119,6 +212,11 @@ return function(remote, lock)
         local char = player.Character
         local h = char and char:FindFirstChildOfClass("Humanoid")
         local active = not (lock and lock.talking) and h and h.Health > 0 and not UIS:GetFocusedTextBox()
+        if active then
+            steer(dt)
+        else
+            curve = nil
+        end
         refresh -= dt
         local touch = UIS.TouchEnabled and UIS:GetLastInputType() == Enum.UserInputType.Touch
         if active and touch and h.MoveDirection.Magnitude > (running and 0.78 or 0.93) then
@@ -131,7 +229,7 @@ return function(remote, lock)
             tap.Visible = active == true and not char:GetAttribute("FrozenAt")
             if tap.Visible then
                 local left = delayLeft(char)
-                tap.BackgroundColor3 = char:GetAttribute("Downed")
+                tap.BackgroundColor3 = (char:GetAttribute("Downed") or char:GetAttribute("PursueUntil"))
                         and left <= 0
                         and Color3.fromRGB(33, 132, 141)
                     or Color3.fromRGB(19, 15, 37)

@@ -6,6 +6,7 @@ local Links = require(script.Parent.Links)
 local Duels = require(script.Parent.Duels)
 local Fates = require(script.Parent.Fates)
 local Chains = require(script.Parent.Chains)
+local Mobility = require(script.Parent.Mobility)
 local V, CF = Vector3.new, CFrame.new
 local zero = V(0, 0, 0)
 local Arena = {}
@@ -59,7 +60,9 @@ function Arena:stopDash(a)
     if a.dash then
         self.io.dash(a, nil)
         a.dash, a.rushHit, a.dashFollow = nil, nil, nil
+        a.steering, a.sideDash = nil, nil
         flag(a, "DashDirection", nil)
+        flag(a, "SideDash", nil)
     end
 end
 function Arena:motion(a)
@@ -73,7 +76,7 @@ function Arena:motion(a)
         or id == "Roller"
         or id == "Clutch" and a.victim
         or (id == "Beatdown" or id == "Prison") and a.victim
-    if fixed or a.stun or a.down or a.guard or not roaming(a) then
+    if fixed or a.stun or a.down or a.guard or (not roaming(a) and not (a.sideDash and a.mode == "jab")) then
         self:stopDash(a)
     end
     if fixed or a.stun or a.down or a.guard or a.dash or roaming(a) then
@@ -109,6 +112,7 @@ function Arena:motion(a)
         flag(a, "AttackAt", a.started)
     end
     flag(a, "SpecialEnergy", math.floor(a.energy))
+    flag(a, "PursueUntil", if a.jumpEnd and not a.pursued then a.followUntil else nil)
     flag(a, "Downed", a.down ~= nil)
     flag(a, "Guard", a.guard ~= nil)
     flag(a, "GuardHP", a.guardHP)
@@ -301,6 +305,7 @@ function Arena:forget(a, t)
     local fresh = self:add(a.char, a.user)
     fresh.seq, fresh.start = a.seq + 1, t
     fresh.nextDash, fresh.nextEscape = a.nextDash, a.nextEscape
+    fresh.wallUsed, fresh.nextWall = a.wallUsed, a.nextWall
     self:motion(fresh)
     self.io.send(fresh)
 end
@@ -316,8 +321,12 @@ local function canHit(a, b)
         and (not b.caught or b.caught == a)
         and b.mode ~= "awakening"
 end
-local function ahead(a, b, reach, width, slam)
-    local v = a.root.CFrame:PointToObjectSpace(b.root.Position)
+local function ahead(a, b, reach, width, slam, heading)
+    local frame = a.root.CFrame
+    if heading then
+        frame = CFrame.lookAt(frame.Position, frame.Position + heading)
+    end
+    local v = frame:PointToObjectSpace(b.root.Position)
     return v.Z < 0 and v.Z >= -reach and math.abs(v.X) < width and v.Y < 3.5 and v.Y > (slam and -9 or -3.5)
 end
 function Arena:interrupt(a, t)
@@ -526,9 +535,10 @@ function Arena:hurt(a, b, dmg, t, push, stun, fall, unblockable, source, epicent
         b.launcher, b.liftUntil = a, bt + 0.54
         self.io.server(b, true)
         if not a.followUntil or a.followUntil <= t then
-            a.followUntil = t + 0.29
+            a.followUntil, a.pursued = t + 0.29, nil
             a.jumpEnd = t + 0.49
             self.io.server(a, true)
+            self:stopDash(a)
             self:stopStep(a)
             self.io.push(a, dir * 5 + V(0, 43, 0))
         end
@@ -583,7 +593,12 @@ function Arena:hurt(a, b, dmg, t, push, stun, fall, unblockable, source, epicent
         if not fall and not pop and id ~= "Upper" and b.h.FloorMaterial == Enum.Material.Air then
             lift = math.clamp(carry.Y, -48, 18) + lift
         end
-        local force = along.Unit * math.min(72, push) + horizontal * (fall and 0.19 or 0.11)
+        -- Carry a fraction of the attacker's approach only into close finishers.
+        local transfer = 0
+        if fall and not epicenter and not spike and id ~= "Slam" and delta.Magnitude < 9 then
+            transfer = math.clamp(a.root.AssemblyLinearVelocity:Dot(dir), 0, 26) * 0.21
+        end
+        local force = along.Unit * math.min(72, push + transfer) + horizontal * (fall and 0.23 or 0.11)
         force = V(force.X, lift, force.Z)
         if b.crash then
             b.crash.incoming = force
@@ -607,7 +622,14 @@ function Arena:melee(a, t, dmg, reach, width, push, stun, fall, seen, source)
             canHit(a, b)
             and (a.user or b.user)
             and (not seen or not seen[b])
-            and ahead(a, b, reach, width, source == "Slam" or (a.cast and a.cast.air))
+            and ahead(
+                a,
+                b,
+                reach,
+                width,
+                source == "Slam" or (a.cast and a.cast.air),
+                source == "Dash" and a.steering and a.steering.heading
+            )
             and not self.io.wall(a.root.Position, b.root.Position - a.root.Position)
         then
             if seen then
@@ -1417,7 +1439,7 @@ end
 -- A short, tapered velocity envelope. Stop at contact distance, keep
 -- gravity and never teleport a thrust across the opponent or a panel.
 function Arena:footwork(a, t)
-    if not self.io.drive then
+    if not self.io.drive or a.dash then
         return
     end
     local age = t - a.start
@@ -1450,9 +1472,18 @@ function Arena:footwork(a, t)
     if a.stepDrive ~= a.start then
         self:stopStep(a)
         a.stepDrive = a.start
+        local v = a.root.AssemblyLinearVelocity
+        local carry = V(v.X, 0, v.Z)
+        a.entryVelocity = if carry.Magnitude > 24 then carry.Unit * 24 else carry
     end
     local speed = math.min(30, dist * 6 * u * (1 - u) / duration)
     local pos, dir = a.root.Position, a.root.CFrame.LookVector
+    if a.mode == "jab" or a.mode == "rush" then
+        local velocity = dir * speed + a.entryVelocity * (1 - u) * 0.62
+        if velocity.Magnitude > 0.05 then
+            speed, dir = math.min(30, velocity.Magnitude), velocity.Unit
+        end
+    end
     local hit = self.io.wall(pos, dir * (1.6 + speed * 0.05))
     if hit then
         speed = math.min(speed, math.max(0, (hit.Position - pos).Magnitude - 1.55) * 16)
@@ -1472,6 +1503,12 @@ function Arena:advance(a, t)
     if a.sprintUntil and t >= a.sprintUntil then
         a.sprintUntil = nil
     end
+    if a.user and not a.frozen then
+        Mobility.air(a, t)
+        if a.steering then
+            Mobility.turn(a, t)
+        end
+    end
     if a.rushHit and t >= a.rushHit and not a.frozen and alive(a) then
         a.rushHit = nil
         self:melee(a, t, 5, 6.75, 2.95, 3, 0.39, false, nil, "Dash")
@@ -1479,11 +1516,11 @@ function Arena:advance(a, t)
     if a.dash and t >= a.dash then
         local follow = a.dashFollow
         self:stopDash(a)
-        if follow and not locked(a, t) and alive(a) and t - follow.at < 0.18 then
+        if follow and not locked(a, t) and alive(a) and t - follow.at < Flow.dashTime + 0.06 then
             self:command(a, follow.key, t, follow.point)
         end
     elseif a.dash and self.io.coast then
-        self.io.coast(a, 1 - (a.dash - t) / 0.205)
+        self.io.coast(a, 1 - (a.dash - t) / Flow.dashTime)
     end
     if a.frozen or not alive(a) then
         return
@@ -1493,6 +1530,9 @@ function Arena:advance(a, t)
     end
     Fates.seam(self, a, t)
     Links.tick(self, a, t, canHit)
+    if a.followUntil and t >= a.followUntil then
+        a.followUntil = nil
+    end
     if a.jumpEnd and t >= a.jumpEnd then
         a.jumpEnd = nil
         if not a.down and not a.pulling and not a.liftUntil then
@@ -1574,6 +1614,15 @@ function Arena:advance(a, t)
                 a.strike = nil
             end
         end
+        -- An early dash can spend recovery only on contact. Going airborne
+        -- before handoff must not turn a rejected dash into a free cancel.
+        if
+            a.buffered
+            and a.buffered.key == "dash"
+            and (a.airborne or not Mobility.available(a) or a.jumpEnd)
+        then
+            a.buffered = nil
+        end
         -- A confirmed jab can hand control to a buffered skill after its active frames.
         if
             a.buffered
@@ -1581,9 +1630,14 @@ function Arena:advance(a, t)
             and a.confirmed == a.seq
             and t - a.start >= Flow.contact[a.combo] + Flow.active
         then
-            local pending = a.buffered
+            local pending, chain = a.buffered, a.combo
             idle(a, t)
-            a.buffered = pending
+            if pending.key == "dash" then
+                a.combo = chain
+                self:command(a, "dash", t, pending.point)
+            else
+                a.buffered = pending
+            end
         end
         Flow.advance(a, t, function(amount, heavy)
             if a.mode == "jab" then
@@ -1631,7 +1685,7 @@ function Arena:advance(a, t)
         if a.buffered and a.mode == "idle" then
             local buffer = a.buffered
             a.buffered = nil
-            if not locked(a, t) and t - buffer.at < 0.38 then
+            if buffer.key ~= "dash" and not locked(a, t) and t - buffer.at < 0.38 then
                 self:begin(a, buffer.key, t, buffer.point)
             end
         end
@@ -1684,10 +1738,23 @@ function Arena:command(a, key, t, point)
         self:motion(a)
         return
     end
+    if key == "steer" then
+        if a.dash and not locked(a, t) then
+            Mobility.steer(a, t, point)
+        end
+        return
+    end
+    if key == "wallJump" then
+        if roaming(a) and alive(a) and not locked(a, t) then
+            Mobility.wallJump(self, a, t, point)
+        end
+        return
+    end
+    local slidingPunch = a.sideDash and (key == "punch" or key == "upper")
     if
         a.dash
+        and not slidingPunch
         and a.mode == "idle"
-        and a.dash - t < 0.135
         and not a.dashFollow
         and (
             key == "punch"
@@ -1711,11 +1778,17 @@ function Arena:command(a, key, t, point)
     then
         self:resume(t)
     end
-    if a.dash or locked(a, t) or not alive(a) then
+    if (a.dash and not slidingPunch) or locked(a, t) or not alive(a) then
+        return
+    end
+    if key == "dash" and a.jumpEnd and a.followUntil and a.followUntil > t then
+        Mobility.pursue(self, a, t, point)
+        self:motion(a)
         return
     end
     if a.mode == "finish" and key ~= "toggle" then
-        local move = Moves.sets[a.kind][key]
+        local slot = key == "press" and "E" or key
+        local move = Moves.sets[a.kind][slot]
         if
             not a.followInput
             and t - a.start >= 0.115
@@ -1723,10 +1796,10 @@ function Arena:command(a, key, t, point)
                 key == "punch"
                 or key == "upper"
                 or key == "dash"
-                or (move and (a.cd[key] or 0) <= t and (key ~= "G" or a.energy >= 100))
+                or (move and (a.cd[slot] or 0) <= t and (slot ~= "G" or a.energy >= 100))
             )
         then
-            a.followInput = { key = key, at = t, point = typeof(point) == "Vector3" and point or nil }
+            a.followInput = { key = slot, at = t, point = typeof(point) == "Vector3" and point or nil }
         end
         return
     end
@@ -1753,37 +1826,25 @@ function Arena:command(a, key, t, point)
         return
     end
     if key == "dash" then
-        if
-            not roaming(a)
-            or a.guard
-            or a.root.Anchored
-            or t < (a.nextDash or 0)
-            or a.h.FloorMaterial == Enum.Material.Air
-            or a.h.Sit
-            or a.h.PlatformStand
+        local opening = a.mode == "jab" and a.combo < 4 and t - a.start < 0.09 and a.variant ~= "Upper"
+        if roaming(a) or opening then
+            Mobility.dash(self, a, t, point, opening)
+        elseif
+            a.mode == "jab"
+            and a.combo < 4
+            and not a.variant
+            and not a.buffered
+            and t - a.start >= Flow.contact[a.combo] - Flow.preContact
+            and t >= (a.nextDash or 0)
+            and Mobility.available(a)
+            and a.h.FloorMaterial ~= Enum.Material.Air
+            and typeof(point) == "Vector3"
+            and point.Magnitude <= 1.01
         then
-            return
+            -- A miss keeps the original recovery. A hit can spend its recovery on movement.
+            a.queued = nil
+            a.buffered = { key = "dash", point = point, at = t }
         end
-        if typeof(point) ~= "Vector3" or not (point.Magnitude <= 1.01) then
-            return
-        end
-        local flat = V(point.X, 0, point.Z)
-        if flat.Magnitude < 0.05 then
-            local f = a.root.CFrame.LookVector
-            flat = V(f.X, 0, f.Z)
-        end
-        if flat.Magnitude < 0.05 then
-            return
-        end
-        local forward = flat.Unit:Dot(a.root.CFrame.LookVector)
-        if forward > 0.72 and a.mode == "idle" and not a.blade then
-            a.rushHit = t + 0.155
-        end
-        a.dash, a.nextDash = t + 0.205, t + (forward > 0.72 and 2.2 or 1.5)
-        flag(a, "DashReadyAt", a.nextDash)
-        flag(a, "DashDirection", flat.Unit)
-        self.io.dash(a, flat.Unit)
-        self:motion(a)
         return
     end
     local seq = a.seq
@@ -1805,7 +1866,7 @@ function Arena:command(a, key, t, point)
                     and (a.variant ~= "Upper" or Moves.sets[a.kind][slot].id == "Knives" or Moves.air[Moves.sets[a.kind][slot].id])
                     and t >= (a.cd[slot] or 0)
                     and (slot ~= "G" or a.energy >= 100)
-                    and t - a.start >= Flow.contact[a.combo]
+                    and t - a.start >= Flow.contact[a.combo] - Flow.preContact
                 then
                     a.buffered = { key = slot, point = typeof(point) == "Vector3" and point or nil, at = t }
                     a.queued = nil

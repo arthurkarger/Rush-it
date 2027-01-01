@@ -195,6 +195,7 @@ env.script.Parent.Fates = lua.load(fs.readFile("src/server/Fates.luau"), { envir
 env.script.Parent.Links = lua.load(fs.readFile("src/server/Links.luau"), { environment = env })()
 env.script.Parent.Duels = lua.load(fs.readFile("src/server/Duels.luau"), { environment = env })()
 env.script.Parent.Chains = lua.load(fs.readFile("src/server/Chains.luau"), { environment = env })()
+env.script.Parent.Mobility = lua.load(fs.readFile("src/server/Mobility.luau"), { environment = env })()
 env.script.Parent.Arena = lua.load(fs.readFile("src/server/Arena.luau"), { environment = env })()
 for _, module in { "Breakables", "Practice", "Finds" } do
     env.script.Parent[module] =
@@ -389,6 +390,23 @@ adapter.coast(dummyState, 0.37)
 local fast = dummyState.dashMotor.PlaneVelocity.Magnitude
 adapter.coast(dummyState, 0.97)
 assert(fast > 50 and fast < 64 and dummyState.dashMotor.PlaneVelocity.Magnitude < 20)
+local motor = dummyState.dashMotor
+local turn = r.Vector3.new(1, 0, -1).Unit
+dummyState.steering = { heading = turn }
+adapter.coast(dummyState, 0.42)
+assert(
+    dummyState.dashMotor == motor
+        and motor.PlaneVelocity.Y < 0
+        and motor.PlaneVelocity.X > 0
+        and motor.PlaneVelocity.Magnitude <= 62.01
+)
+adapter.wall = function(_, dir)
+    assert(dir.Unit:Dot(turn) > 0.999)
+    return { Distance = 1.19 }
+end
+adapter.coast(dummyState, 0.52)
+assert(motor.PlaneVelocity.Magnitude == 0)
+dummyState.steering = nil
 adapter.dash(dummyState, nil)
 assert(not dummyState.dashMotor and not dummyState.dashMount)
 print("Single wall rebound, capped impulse and tapered dash verified")

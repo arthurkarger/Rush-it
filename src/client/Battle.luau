@@ -614,6 +614,14 @@ function Battle.event(event, a, b, c, d, e)
         if event == "heal" then
             T.rebuild(root.CFrame, b)
             sound(root, "pulse", 1.56, 0.52)
+        elseif event == "wallKick" then
+            local cam = workspace.CurrentCamera
+            if cam and (cam.CFrame.Position - b).Magnitude < 85 then
+                local pad = FX.anchor(CFrame.lookAt(b + c * 0.07, b + c), 0.68)
+                FX.dust(pad, true)
+                FX.ring(pad, 2.3, 0.12, white, 0.16, CF())
+                sound(pad, "swipe", 1.48, 0.25)
+            end
         elseif event == "evade" then
             ghost(a, rgb(245, 31, 84), 0.32)
             slash(CF(b) * root.CFrame.Rotation, rgb(255, 42, 71), 3, 0.2)
@@ -1248,6 +1256,7 @@ function Battle.actor(s, root, now)
     end
 end
 local activeCamera, restFov
+local speedFov = 0
 local grade, blur, overlay
 local streaks = {}
 local function optics()
@@ -1434,14 +1443,38 @@ function Battle.render(live, now, dt, cam, mode)
             streak.BackgroundTransparency = 1 - strength * sin(pi * u) * 0.86
         end
     end
-    if mode ~= "awakening" and (k > 0 or temporal > 0 or shake > 0.002 or flash > 0) then
+    local actor = me.Character
+    local root = actor and actor:FindFirstChild("HumanoidRootPart")
+    local goal = 0
+    if
+        root
+        and mode ~= "awakening"
+        and k == 0
+        and cam.CameraType ~= Enum.CameraType.Scriptable
+        and not actor:GetAttribute("FrozenAt")
+        and not actor:GetAttribute("Downed")
+        and not actor:GetAttribute("Staggered")
+    then
+        local v = root.AssemblyLinearVelocity
+        local horizontal = if v then math.sqrt(v.X ^ 2 + v.Z ^ 2) else 0
+        goal = (actor:GetAttribute("DashDirection") and 5 or math.clamp((horizontal - 16) * 0.28, 0, 2.25))
+            * (mobile and 0.55 or 1)
+    end
+    speedFov = goal + (speedFov - goal) * math.exp(-dt * (goal > speedFov and 17 or 12))
+    if mode == "awakening" or cam.CameraType == Enum.CameraType.Scriptable then
+        speedFov = 0
+    end
+    if mode ~= "awakening" and (k > 0 or temporal > 0 or shake > 0.002 or flash > 0 or speedFov > 0.015) then
         if not activeCamera or activeCamera ~= cam then
             activeCamera = cam
             restFov = cam.FieldOfView
         end
         local wave = if time then sin((now - time.stamp) * 14) * temporal else 0
-        cam.FieldOfView =
-            math.clamp(restFov + fov + lens * (mobile and 3.5 or 6) + wave * (erase and 3.1 or 1.14), 26, 103)
+        cam.FieldOfView = math.clamp(
+            restFov + speedFov + fov + lens * (mobile and 3.5 or 6) + wave * (erase and 3.1 or 1.14),
+            26,
+            103
+        )
         cam.CFrame *= CF(shake * sin(now * 108), shake * cos(now * 94), 0) * A(
             0,
             0,

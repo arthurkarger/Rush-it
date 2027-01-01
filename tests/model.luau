@@ -14,7 +14,7 @@ assert(
     storage.Stands.Moves.ClassName == "ModuleScript"
         and place:GetService("ServerScriptService").Stands.Arena.ClassName == "ModuleScript"
 )
-for _, name in { "Practice", "Breakables", "Links", "Duels", "Fates" } do
+for _, name in { "Practice", "Breakables", "Links", "Duels", "Fates", "Mobility" } do
     assert(place:GetService("ServerScriptService").Stands:FindFirstChild(name).ClassName == "ModuleScript")
 end
 assert(place:GetService("StarterPlayer").EnableMouseLockOption == false)

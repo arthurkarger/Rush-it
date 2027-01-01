@@ -6,6 +6,53 @@ local V, px, rel = Vector3.new, UDim2.fromOffset, UDim2.fromScale
 local ink, ice, white =
     Color3.fromRGB(21, 16, 37), Color3.fromRGB(116, 230, 255), Color3.fromRGB(250, 246, 255)
 local Lock = { active = false }
+local recent, expires
+-- A short correction on touch follows only someone the server says we hit.
+-- No target search, automatic camera rotation or tracking through cover.
+function Lock.contact(target)
+    recent, expires = target, workspace:GetServerTimeNow() + 0.64
+end
+function Lock.target(cam, root)
+    if not recent then
+        return
+    end
+    if not recent.Parent or workspace:GetServerTimeNow() > expires then
+        recent = nil
+        return
+    end
+    if not UIS.TouchEnabled or UIS:GetLastInputType() ~= Enum.UserInputType.Touch then
+        return
+    end
+    local target = recent:FindFirstChild("HumanoidRootPart")
+    local hum = recent:FindFirstChildOfClass("Humanoid")
+    if
+        not target
+        or not hum
+        or hum.Health <= 0
+        or recent:GetAttribute("Downed")
+        or recent:GetAttribute("Erased")
+    then
+        recent = nil
+        return
+    end
+    local d = target.Position - root.Position
+    local flat = V(d.X, 0, d.Z)
+    local forward = cam.CFrame.LookVector
+    local view = V(forward.X, 0, forward.Z)
+    if
+        d.Magnitude > 14
+        or flat.Magnitude < 0.6
+        or view.Magnitude < 0.1
+        or view.Unit:Dot(flat.Unit) < 0.90
+        or root.CFrame.LookVector:Dot(flat.Unit) < 0.65
+    then
+        return
+    end
+    if Lock.surfaces and workspace:Raycast(root.Position, d, Lock.surfaces) then
+        return
+    end
+    return target
+end
 local function tile(parent, kind, name, pos, size, color, corner)
     local node = Instance.new(kind)
     node.Name = name
@@ -87,6 +134,7 @@ UIS.WindowFocused:Connect(function()
 end)
 player.CharacterRemoving:Connect(function()
     release()
+    recent = nil
     weight, Lock.active, sight.Visible = 0, false, false
 end)
 local cast = RaycastParams.new()
@@ -120,7 +168,8 @@ function Lock.update(cam, dt, mode, actor)
         weight = 0
         return
     end
-    local target = Lock.active and 1 or 0
+    local movingSide = char:GetAttribute("SideDash")
+    local target = Lock.active and (movingSide and 0.80 or 1) or 0
     weight = target + (weight - target) * math.exp(-dt * 17)
     if Lock.active then
         if UIS.MouseEnabled and UIS:GetLastInputType() ~= Enum.UserInputType.Touch then
@@ -134,11 +183,18 @@ function Lock.update(cam, dt, mode, actor)
         end
         local look = cam.CFrame.LookVector
         local dir = V(look.X, 0, look.Z)
+        local follow = (mode == "jab" or mode == "idle" or mode == "rush") and Lock.target(cam, root)
+        if follow then
+            local d = follow.Position - root.Position
+            dir = dir:Lerp(V(d.X, 0, d.Z).Unit * dir.Magnitude, 0.34)
+        end
         if
             not root.Anchored
             and not h.Sit
             and not h.PlatformStand
-            and not char:GetAttribute("FacingLocked")
+            and (not char:GetAttribute("FacingLocked") or movingSide)
+            and not char:GetAttribute("FrozenAt")
+            and not char:GetAttribute("Staggered")
             and not c
             and dir.Magnitude > 0.001
         then
@@ -147,7 +203,7 @@ function Lock.update(cam, dt, mode, actor)
                 h.AutoRotate = false
             end
             local to = CFrame.lookAt(root.Position, root.Position + dir.Unit)
-            root.CFrame = root.CFrame:Lerp(to, 1 - math.exp(-dt * 34))
+            root.CFrame = root.CFrame:Lerp(to, 1 - math.exp(-dt * (movingSide and 42 or 34)))
         end
     end
     if weight < 0.001 then

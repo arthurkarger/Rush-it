@@ -44,9 +44,7 @@ local function clear(rig)
     rig.facing = nil
 end
 local jabs = { { 1, 16, 0.52 }, { -1, 27, 0.75 }, { 1, 33, 0.8 }, { -1, 36, 1.08 } }
-function Locomotion.state(char, mode, start, combo, cast, variant, kind)
-    modes[char] = mode
-    actions[char] = nil
+local function buildAction(mode, start, combo, cast, variant, kind)
     local at, span, side, turn, weight, beat
     if mode == "jab" then
         at, span = Flow.contact[combo], Flow.gap[combo]
@@ -84,7 +82,7 @@ function Locomotion.state(char, mode, start, combo, cast, variant, kind)
     else
         return
     end
-    actions[char] = {
+    return {
         stamp = start,
         at = at,
         span = span,
@@ -94,6 +92,51 @@ function Locomotion.state(char, mode, start, combo, cast, variant, kind)
         beat = beat,
         variant = variant,
     }
+end
+function Locomotion.state(char, mode, start, combo, cast, variant, kind)
+    local rig = rigs[char]
+    if rig and rig.preview then
+        rig.preview, rig.smooth = nil, 0.05
+    end
+    modes[char] = mode
+    actions[char] = buildAction(mode, start, combo, cast, variant, kind)
+end
+function Locomotion.preview(char, p)
+    local rig = rigs[char]
+    if rig then
+        local action = buildAction(p.mode, p.start, p.combo, p.cast, p.variant, p.kind)
+        if action then
+            action.cap = p.cap
+            rig.preview = action
+        end
+    end
+end
+function Locomotion.dash(char, dir)
+    local rig = rigs[char]
+    if not rig then
+        return
+    end
+    local attack = actions[char]
+    if
+        modes[char] == "jab"
+        and attack
+        and (
+            workspace:GetServerTimeNow() - attack.stamp >= 0.09
+            or attack.variant
+            or math.abs(dir:Dot(rig.root.CFrame.LookVector)) > 0.72
+        )
+    then
+        return
+    end
+    if
+        not modes[char]
+        or modes[char] == "idle"
+        or modes[char] == "jab"
+        or modes[char] == "off"
+        or modes[char] == "empty"
+    then
+        rig.slide, rig.slideFor = dir, 0.14
+    end
 end
 function Locomotion.dodge(char)
     if char and rigs[char] then
@@ -116,7 +159,8 @@ local function apply(rig, mode, pose)
             continue
         end
         if pose then
-            m.last = m.offset * pose[i] * m.grip
+            local target = m.offset * pose[i] * m.grip
+            m.last = if rig.smooth and m.last then m.last:Lerp(target, 1 - rig.smooth / 0.05) else target
         end
         if m.last then
             m.joint.Transform = m.last
@@ -149,6 +193,7 @@ local function update(char, dt, cam)
         return
     end
     if rig.suspended then
+        rig.preview, rig.slide = nil, nil
         rig.pose = Stride.new()
         rig.suspended = false
     end
@@ -176,10 +221,30 @@ local function update(char, dt, cam)
     v.attack = mode == "skill" or mode == "jab" or mode == "rush" or mode == "finish"
     v.stand = v.attack or mode == "show" or mode == "idle" or char:GetAttribute("Training") == "Duel"
     v.action = actions[char]
+    if rig.preview then
+        if
+            workspace:GetServerTimeNow() - rig.preview.stamp > Flow.previewLife
+            or v.guard
+            or char:GetAttribute("Staggered")
+        then
+            rig.preview, rig.smooth = nil, 0.05
+        else
+            v.attack, v.action = true, rig.preview
+        end
+    end
+    if rig.smooth then
+        rig.smooth -= dt
+        if rig.smooth <= 0 then
+            rig.smooth = nil
+        end
+    end
     local rise = char:GetAttribute("RiseAt")
     if v.action or rise then
         local now = workspace:GetServerTimeNow()
         v.actionAge = v.action and math.max(0, now - v.action.stamp)
+        if v.action and v.action.cap then
+            v.actionAge = math.min(v.actionAge, v.action.cap)
+        end
         v.rise = rise and math.max(0, now - rise)
     else
         v.rise = nil
@@ -189,6 +254,13 @@ local function update(char, dt, cam)
     v.age = started and workspace:GetServerTimeNow() - started
     v.stagger = char:GetAttribute("Staggered")
     local dash = char:GetAttribute("DashDirection")
+    if rig.slide then
+        rig.slideFor -= dt
+        if dash or rig.slideFor <= 0 or v.stagger or v.guard then
+            rig.slide = nil
+        end
+        dash = dash or rig.slide
+    end
     v.dash = dash ~= nil
     if dash then
         local dir = frame:VectorToObjectSpace(dash)

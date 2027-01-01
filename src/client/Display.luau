@@ -26,9 +26,61 @@ function Display.new(char, kind, light)
     FX.bind(s)
     return s
 end
+-- Play only the wind-up on the local rig. This independent pose never
+-- advances a sequence number, spends energy or triggers contact FX.
+function Display.preview(s, command, now, move, root, point, airborne, airMove)
+    if s.mode ~= "idle" or s.preview then
+        return
+    end
+    local p = {
+        kind = s.kind,
+        light = s.light,
+        start = now,
+        base = s.base,
+        entry = s.travel,
+        blend = s.pose,
+        travel = s.travel,
+        combo = 0,
+    }
+    if move then
+        if move.barrage then
+            p.mode, p.cap = "rush", Flow.wind * 0.72
+        else
+            local delta = point and point - root.Position
+            local dir = if delta and delta.Magnitude > 0.01 then delta.Unit else root.LookVector
+            p.mode, p.move, p.cap = "skill", move, move.hit * 0.72
+            p.cast = { id = move.id, dir = dir, origin = root, dest = root.Position + dir * 9, air = airborne
+                and airMove }
+        end
+    elseif command == "punch" or command == "upper" then
+        p.mode = "jab"
+        p.combo = if s.lastJab and now - s.lastJab <= Flow.comboWindow then s.combo % 4 + 1 else 1
+        if p.combo == 3 and command == "upper" and not airborne then
+            p.variant = "Upper"
+        end
+        if p.combo == 4 then
+            p.variant = airborne and "Slam" or "Launch"
+        end
+        p.cap = Flow.contact[p.combo] * 0.72
+    else
+        return
+    end
+    s.preview = p
+    return p
+end
+local function resolve(s)
+    if s.preview and s.preview.drawn then
+        s.handoff = { poses = s.poses, frame = s.preview.drawn, age = 0 }
+    end
+    s.preview = nil
+end
 function Display.change(s, mode, stamp, combo, seq, cast, move)
     if seq <= s.seq then
         return
+    end
+    resolve(s)
+    if mode == "jab" then
+        s.lastJab = stamp
     end
     s.cast, s.move = cast, move
     s.entry, s.blend = s.travel, s.pose
@@ -53,7 +105,32 @@ function Display.draw(s, root, now, dt)
     -- Pull the projection back while the physical R6 is tumbling.
     local target = if s.down then 1 elseif s.staggered then 0.32 else 0
     s.recoil = target + ((s.recoil or 0) - target) * math.exp(-dt * 20)
-    local poses, visibility = Motion.solve(s, t, now, root.CFrame, dt)
+    local poses, visibility
+    local p = s.preview
+    if p and (now - p.start > Flow.previewLife or s.frozen or s.staggered or s.down or s.guarding) then
+        resolve(s)
+        p = nil
+    end
+    if p then
+        p.drawn = root.CFrame
+        poses, visibility = Motion.solve(p, math.clamp(now - p.start, 0, p.cap), now, root.CFrame, dt)
+    else
+        poses, visibility = Motion.solve(s, t, now, root.CFrame, dt)
+    end
+    local fade = s.handoff
+    if fade then
+        -- Blend in character space, even if the player is turning mid-dash.
+        fade.age += dt
+        local weight = math.min(1, fade.age / 0.05)
+        if weight < 1 then
+            local transform = root.CFrame * fade.frame:Inverse()
+            for name, pose in poses do
+                poses[name] = (transform * fade.poses[name]):Lerp(pose, weight)
+            end
+        else
+            s.handoff = nil
+        end
+    end
     visibility *= 1 - s.recoil
     if s.erased then
         visibility *= 0.27

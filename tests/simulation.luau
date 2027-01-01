@@ -316,6 +316,39 @@ do
         end
         test.model:Destroy()
     end
+    local book = require("../src/shared/Moves")
+    for _, kind in Flow.roster do
+        local item = display.new({}, kind)
+        display.change(item, "idle", 1, 0, 1)
+        display.draw(item, root, 2, 1 / 60)
+        last = nil
+        for _, key in book.keys do
+            local move = book.sets[kind][key]
+            local p = display.preview(item, key, 3, move, root.CFrame, nil, true, book.air[move.id])
+            assert(p and not display.preview(item, key, 3, move, root.CFrame))
+            display.draw(item, root, 3.09, 1 / 60)
+            assert(p.pose and item.seq == 1 and item.mode == "idle" and not item.cast and not last)
+            display.draw(item, root, 3.27, 1 / 60)
+            assert(not item.preview and item.handoff and not last)
+            display.draw(item, root, 3.33, 0.06)
+            assert(not item.handoff and item.contact == 0)
+        end
+        local wind = display.preview(item, "punch", 4, nil, root.CFrame)
+        display.draw(item, root, 4.11, 1 / 60)
+        assert(wind.pose and wind.combo == 1 and not last)
+        display.change(item, "idle", 4, 0, 1)
+        assert(item.preview == wind)
+        display.change(item, "jab", 4.07, 1, 2)
+        assert(not item.preview and item.handoff)
+        display.draw(item, root, 4.125, 1 / 60)
+        assert(not last)
+        display.draw(item, root, 4.225, 0.1)
+        assert(last and item.contact == 1 and item.seq == 2)
+        item.model:Destroy()
+    end
+    print(
+        "Local wind-up, stale acknowledgments, rollback and authoritative contact verified on 30 skills and all jabs"
+    )
     assert(#world:GetChildren() == 0)
     print("Display, stale updates and rapier FX alignment verified")
 end
@@ -633,7 +666,20 @@ do
             )
         end
         for _, style in
-            { "mirror", "needle", "wind", "spire", "prism", "bank", "dive", "mend", "vice", "fault", "fold", "cathedral" }
+            {
+                "mirror",
+                "needle",
+                "wind",
+                "spire",
+                "prism",
+                "bank",
+                "dive",
+                "mend",
+                "vice",
+                "fault",
+                "fold",
+                "cathedral",
+            }
         do
             battle.event("chain", style, root.CFrame, 12)
         end
@@ -652,6 +698,16 @@ do
         battle.event("evade", char, root.Position)
         for i = 1, 10 do
             tick(1 + i * 0.05)
+        end
+        assert(cam.FieldOfView == 70)
+        env.workspace.CurrentCamera = cam
+        battle.event("wallKick", char, V(2, 3, 0), V(-1, 0, 0))
+        attr.DashDirection = V(1, 0, 0)
+        tick(2)
+        assert(cam.FieldOfView > 70 and cam.FieldOfView < 74)
+        attr.DashDirection = nil
+        for i = 1, 20 do
+            tick(2 + i * 0.05)
         end
         assert(cam.FieldOfView == 70)
         print("30 skill effects, emblems, camera release and projectiles verified", lite)

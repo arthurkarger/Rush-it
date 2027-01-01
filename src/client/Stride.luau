@@ -44,8 +44,13 @@ function Stride.new()
 end
 function Stride.hit(s, heavy, origin)
     s.hit = heavy and 1 or 0.65
-    s.hitSide = if origin and abs(origin.X) > 0.3 then -math.sign(origin.X) else -s.hitSide
-    s.back = origin and origin.Z > 0 and -1 or 1
+    local length = origin and math.sqrt(origin.X ^ 2 + origin.Z ^ 2) or 0
+    if length > 0.1 then
+        s.hitSide = clamp(-origin.X / length, -1, 1)
+        s.back = clamp(-origin.Z / length, -1, 1)
+    else
+        s.hitSide, s.back = -s.hitSide, 1
+    end
 end
 -- A level hip pivot under a leaning chest keeps both block feet on the floor.
 -- The trailing foot lifts through the passing position instead of clipping.
@@ -65,6 +70,11 @@ function Stride.solve(s, v, dt)
     local w = ease(pace / 5) * (0.58 + 0.42 * ease(pace / 15))
     s.weight = follow(s.weight, w, stepping and 16 or 20, dt)
     s.run = follow(s.run, run, 12, dt)
+    -- Bank briefly into lateral acceleration, including joystick reversals
+    -- when shift lock keeps the character's yaw constant.
+    local accel = (v.x - (s.previousX or v.x)) / math.max(dt, 1 / 240)
+    s.previousX = v.x
+    s.lean = follow(s.lean or 0, if stepping then clamp(accel / 170, -1, 1) else 0, 14, dt)
     if stepping then
         -- Same phase in both clips. The stride never restarts on Shift or a turn.
         local divisor = math.max(0.65, math.sqrt(v.x * v.x + v.f * v.f))
@@ -124,7 +134,12 @@ function Stride.solve(s, v, dt)
         - 26 * df
         + 18 * s.surge * (s.back or 1)
     local yaw = (key(4) * (f + 0.31 * x) - 14 * x * s.weight) * twist - 9 * ready + 12 * focus + 11 * reaction
-    local bank = key(5) - x * s.weight * (9 + 6 * s.run) + s.bank * (10 + 7 * s.run) - 21 * dx + 4 * reaction
+    local bank = key(5)
+        - x * s.weight * (9 + 6 * s.run)
+        + s.bank * (10 + 7 * s.run)
+        - 21 * dx
+        + 11 * reaction
+        - 10 * s.lean
     s.stagger = follow(s.stagger, v.stagger and 1 or 0, 16, dt)
     pitch -= 13 * s.stagger
     if v.swing then
@@ -211,7 +226,7 @@ function Stride.solve(s, v, dt)
         arm = mix(arm, 24 + hand * (upper and 112 or 74), connect * 0.77)
             + load * (52 - 73 * hand)
             + rising * (side == 1 and 18 or 59)
-        out += duck * 14 + slip * 28 + 9 * rising
+        out += duck * 14 + slip * 28 + 9 * rising + 13 * math.max(0, -side * reaction)
         reach += 0.22 * hand * drive
         local shoulder = CF(side, 0.5, -reach)
             * A(rad(arm), 0, rad(side * out - 10 * dx))
