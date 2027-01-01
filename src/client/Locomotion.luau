@@ -79,7 +79,7 @@ function Locomotion.state(char, mode, start, combo, cast, variant, kind)
         elseif cast.id == "Fleche" then
             beat = 0.21
         elseif cast.id == "Slash" and not cast.air then
-            beat = 0.16
+            beat = Moves.cutPhase
         end
     else
         return

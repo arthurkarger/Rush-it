@@ -90,7 +90,28 @@ Moves.oraBeats = {
     3.53,
     3.85,
 }
+-- Shared by the hit arcs, directional trails, and the R6 motion clock.
+Moves.cuts = { 0.21, 0.335, 0.505, 0.675, 0.79, 1.01 }
+Moves.cutSides = { -1, 1, 0, 1, -1, 0 }
+function Moves.cutPhase(age)
+    for i = 2, #Moves.cuts do
+        local a, b = Moves.cuts[i - 1], Moves.cuts[i]
+        if age <= b then
+            return i - 2 + math.clamp((age - a) / (b - a), 0, 1)
+        end
+    end
+    return #Moves.cuts - 1
+end
+Moves.lanceReach = 14
+Moves.armorReach = 18
 Moves.vaultHit = 0.39
+Moves.bladeRadius = 10
+Moves.diveRadius = 10
+Moves.clampRadius = 8
+Moves.hammerRadius = 12
+Moves.prisonRadius = 16
+Moves.prisonEnd = 2.12
+Moves.shardAngle = 0.195
 Moves.gripHit = 0.55
 Moves.skipHit = 0.23
 Moves.tripDelay = 0.24
@@ -163,11 +184,11 @@ moves("Hierophant Green", 0x57F8AA, {
     { "Web", "Emerald Eclipse", 8, 0.72, 1.23 },
 })
 moves("Silver Chariot", 0x99DDFF, {
-    { "Fleche", "Rising Flèche", 8, 0.18, 0.69 },
-    { "Pierce", "Piercing Thrust", 10, 0.27, 0.69 },
-    { "Armor", "Armor Off", 16, 0.25, 0.59 },
-    { "Slash", "Crosscut", 14, 0.21, 1.33 },
-    { "Blade", "Last Shot", 8, 0.32, 0.76 },
+    { "Fleche", "Sky Spiral", 8, 0.18, 0.69 },
+    { "Pierce", "Needle Rush", 10, 0.27, 0.69 },
+    { "Armor", "Mirror Step", 16, 0.25, 0.59 },
+    { "Slash", "Six Petals", 14, 0.21, 1.33 },
+    { "Blade", "Prism Break", 8, 0.32, 0.76 },
 })
 moves("King Crimson", 0xFF547D, {
     { "Blindside", "Split Second", 9, 0.24, 0.62 },
@@ -177,11 +198,11 @@ moves("King Crimson", 0xFF547D, {
     { "Epitaph", "Epitaph Reversal", 8, 0.19, 0.5 },
 })
 moves("Crazy Diamond", 0xFF89B6, {
-    { "Clutch", "Diamond Grip", 9, 0.21, 0.87 },
-    { "Breaker", "Diamond Breaker", 11, 0.41, 0.92 },
-    { "Restore", "Restoration", 16, 0.46, 1.08 },
-    { "Recall", "Shard Recall", 12, 0.33, 0.89 },
-    { "Prison", "Restorative Beatdown", 8, 0.43, 2.48 },
+    { "Clutch", "Stone Vice", 9, 0.21, 0.87 },
+    { "Breaker", "Fault Line", 11, 0.41, 0.92 },
+    { "Restore", "Reassemble", 16, 0.46, 1.08 },
+    { "Recall", "Shard Fan", 12, 0.33, 0.89 },
+    { "Prison", "Cathedral Fall", 8, 0.43, 2.48 },
 })
 Moves.byId.Beatdown.beats = Moves.oraBeats
 -- Advance in studs, contact height velocity, lateral bias, body lead,
@@ -207,7 +228,7 @@ Moves.style = {
     Pierce = { 3.65, 5, 0, 1, 36, 0.87 },
     Blade = { 0.52, 12, 0.12, 1, 26, 0.62 },
     Slash = { 1.77, 3, 0.34, 1, 41, 0.75 },
-    Armor = { 0, 0, 0, 0, 14, 1 },
+    Armor = { 3.85, 0, 0, 0, 14, 1 },
     Impale = { 2.15, 19, 0, 1, 43, 1.15 },
     Epitaph = { 0, 0, 0, 1, 15, 0.39 },
     Chop = { 1.11, 1, -0.39, 1, 34, 0.88 },

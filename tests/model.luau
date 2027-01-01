@@ -64,7 +64,7 @@ env.script = {
         end,
     },
 }
-for _, name in { "District", "Hideout", "Heights", "Landscape" } do
+for _, name in { "District", "Cuts", "Hideout", "Heights", "Landscape" } do
     modules[name] = luau.load(storage.Stands[name].Source, { debugName = name, environment = env })()
 end
 local solids = modules.Landscape.build(world, false)
@@ -253,14 +253,20 @@ do
         }
         local services = {
             ReplicatedStorage = waitable({
-                Stands = waitable({ Landscape = { build = function() end }, Hideout = modules.Hideout }),
+                Stands = waitable({
+                    Cuts = { watch = function() end },
+                    Landscape = { build = function() end },
+                    Hideout = modules.Hideout,
+                }),
             }),
             Players = { LocalPlayer = player },
-            RunService = { PreRender = {
-                Connect = function(_, fn)
-                    draw = fn
-                end,
-            } },
+            RunService = {
+                PreRender = {
+                    Connect = function(_, fn)
+                        draw = fn
+                    end,
+                },
+            },
         }
         local client = table.clone(env)
         client.game = {
@@ -270,6 +276,7 @@ do
         }
         client.workspace = waitable({
             BaiaDoSol = waitable({ Serra = waitable({ ["Ardósia"] = face }) }),
+            PracticeWalls = waitable({ Damage = {} }),
             CurrentCamera = cam,
         })
         luau.load(app.Scenery.Source, { environment = client })()
@@ -404,3 +411,107 @@ end
 checkWitness(false)
 checkWitness(true)
 print("Witness shelf, cliff clearance and avatar fallback verified")
+
+-- Clip real tower geometry and cosmetic panels from the built place.
+do
+    local Breakables =
+        luau.load(place:GetService("ServerScriptService").Stands.Breakables.Source, { environment = env })()
+    local base = world.Baseplate
+    local kit = Breakables.new(world, function() end, base, modules.Cuts)
+    local function filled(source, pos)
+        for _, p in kit.patches[source] or { source } do
+            if p.CanCollide and contains({ cf = p.CFrame, half = p.Size / 2 }, pos) then
+                return p
+            end
+        end
+    end
+    local function floor(x, z)
+        local p = V(x, 0, z)
+        return { Instance = filled(base, p - V(0, 0.01, 0)), Position = p, Normal = V(0, 1, 0) }
+    end
+    assert(not kit:dent(floor(1, -6), 0, true))
+    -- Simulate a client joining in the middle of the fight. Child events
+    -- then remove the masks in a different order from their creation.
+    local function signal()
+        return {
+            Connect = function(self, f)
+                self.fire = f
+            end,
+        }
+    end
+    local masks = { ChildAdded = signal(), ChildRemoved = signal(), active = {} }
+    function masks:GetChildren()
+        return self.active
+    end
+    local positions = { { 0, -19 }, { -20, -6 }, { 23, 14 }, { 55, 29 }, { -56, -47 }, { 40, -69 } }
+    for i, point in positions do
+        local x, z = table.unpack(point)
+        assert(kit:dent(floor(x, z), i, true))
+        assert(not filled(base, V(x, -0.24, z)) and filled(base, V(x, -0.8, z)))
+        assert(filled(base, V(x + 4, -0.4, z + 4)) and not filled(base, V(x, -0.25, z + 4)))
+        assert(not kit:dent(floor(x, z), i, true))
+    end
+    assert(#kit.patches[base] < 100 and not kit:dent(floor(22, 34), 6, true))
+    local originals = #scenery:GetDescendants()
+    local court = scenery["Pátio de treino"].Piso
+    masks.active = kit.damage:GetChildren()
+    modules.Cuts.watch(scenery, masks)
+    assert(court.LocalTransparencyModifier == 1 and #scenery:GetDescendants() > originals)
+    while #masks.active > 0 do
+        masks.ChildRemoved.fire(table.remove(masks.active, 1))
+    end
+    assert(court.LocalTransparencyModifier == 0 and #scenery:GetDescendants() == originals)
+    kit:repair(14.2, { { root = { Position = V(0, 2.35, -19) } } })
+    assert(not filled(base, V(0, -0.4, -19)) and filled(base, V(-20, -0.4, -6)))
+    kit:repair(15, {})
+    assert(not next(kit.holes) and base.CanCollide and base.CanQuery and base.Transparency == 0)
+    local towers = 0
+    for _, part in solids:GetDescendants() do
+        if part.Name ~= "Edifício" then
+            continue
+        end
+        towers += 1
+        for _, normal in
+            { part.CFrame.LookVector, part.CFrame.RightVector, -part.CFrame.LookVector, -part.CFrame.RightVector }
+        do
+            local half = math.abs(normal:Dot(part.CFrame.LookVector)) > 0.9 and part.Size.Z / 2
+                or part.Size.X / 2
+            local pos = part.CFrame.Position + normal * half + V(0, 3 - part.Size.Y / 2, 0)
+            local hit = { Instance = part, Position = pos, Normal = normal }
+            assert(kit:breakAt(hit, 16) and not kit:breakAt(hit, 16))
+            assert(not part.CanCollide and not part.CanQuery and not filled(part, pos - normal * 5))
+            assert(filled(part, pos - normal * 8) and filled(part, pos - normal + V(0, 7, 0)))
+            local target = kit:aim(pos + normal * 12, -normal)
+            assert(target and not kit:restore(target, 17, { { root = { Position = pos - normal * 5 } } }))
+            local cut = next(kit.holes)
+            if normal == part.CFrame.LookVector then
+                masks.active = { cut }
+                masks.ChildAdded.fire(cut)
+                assert(scenery[part.Parent.Name]["Rodapé"].LocalTransparencyModifier == 1)
+                masks.active = {}
+                masks.ChildRemoved.fire(cut)
+                assert(#scenery:GetDescendants() == originals)
+            end
+            for _, p in scenery[part.Parent.Name]:GetChildren() do
+                if p.Name == "Vitrine" or p.Name == "Vidro" or p.Name == "Rodapé" then
+                    local pieces = modules.Cuts.pieces(p, { cut })
+                    if pieces then
+                        for _, piece in pieces do
+                            assert(not modules.Cuts.pieces(piece, { cut }), "Decoration in breach")
+                            piece:Destroy()
+                        end
+                    end
+                end
+            end
+            assert(kit:restore(target, 18, {}) and part.CanCollide and part.Transparency == 0)
+        end
+    end
+    assert(towers == 13 and #kit.damage:GetChildren() == 0 and not next(kit.patches))
+    assert(
+        not kit:breakAt(
+            { Instance = skin, Position = skin.CFrame.Position, Normal = skin.CFrame.RightVector },
+            19
+        )
+    )
+    print("52 city faces, openings, cover, concurrent road craters and occupancy-safe repair verified")
+end

@@ -156,6 +156,17 @@ function DuelEffects.warn(s, x, t, cf)
         center = victim.Position - up * 2.88
         r = Moves.crashRadius
         duration = Moves.collapse
+    elseif id == "Breaker" or (id == "Slash" and cast.air) then
+        r = id == "Breaker" and Moves.hammerRadius or Moves.diveRadius
+        center += cf.LookVector * (id == "Breaker" and 5.1 or 5) - up * (cast.air and (s.airGap or 0) or 0)
+    elseif id == "Prison" and cast.connected and t >= 0.82 then
+        local target = cast.target and cast.target:FindFirstChild("HumanoidRootPart")
+        if not target then
+            return
+        end
+        r = Moves.prisonRadius
+        center = target.Position - up * 2.86
+        duration = Moves.prisonEnd
     elseif id == "Crusher" and not cast.rising then
         if cast.air then
             r = Moves.crashRadius

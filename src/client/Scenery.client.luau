@@ -1,7 +1,7 @@
 -- The server owns the playable surfaces. The rock skin is local to each view.
 local shared = game:GetService("ReplicatedStorage"):WaitForChild("Stands")
 local Landscape = require(shared:WaitForChild("Landscape"))
-Landscape.build(workspace, true, function()
+local scenery = Landscape.build(workspace, true, function()
     task.wait()
 end)
 
@@ -23,3 +23,8 @@ game:GetService("RunService").PreRender:Connect(function()
         face.LocalTransparencyModifier = interior and 1 or 0
     end
 end)
+
+require(shared:WaitForChild("Cuts")).watch(
+    scenery,
+    workspace:WaitForChild("PracticeWalls"):WaitForChild("Damage")
+)

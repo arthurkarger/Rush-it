@@ -253,7 +253,7 @@ function Hotbar.new(send)
         Shard = { T = true, R = true },
         Blindside = { R = true, Y = true },
         Snare = { R = true, T = true },
-        Pierce = { G = true },
+        Pierce = { E = true, G = true },
     }
     local linkKeys, linkUntil = nil, 0
     local function indicate(id, expires)

@@ -43,6 +43,9 @@ function Links.modify(a, b, id, t, dmg)
         end
     elseif id == "Vault" then
         pop = true
+        if Links.marked(a, b, "Pierce", t) then
+            consume, dmg = true, dmg + 3
+        end
     elseif id == "Crusher" and not (a.cast and a.cast.air) and Links.marked(a, b, "Pressure", t) then
         pop, consume, dmg = true, true, 14
     elseif id == "Chop" and Links.marked(a, b, "Blindside", t) then
@@ -53,6 +56,8 @@ function Links.modify(a, b, id, t, dmg)
         dmg, consume = dmg + 4, true
     elseif id == "Splash" and Links.marked(a, b, "Snare", t) then
         dmg, consume = dmg + 5, true
+    elseif id == "Slash" and a.cast and a.cast.air and Links.marked(a, b, "Pierce", t) then
+        consume, dmg = true, dmg + 4
     elseif id == "Blade" and Links.marked(a, b, "Pierce", t) then
         dmg, consume = dmg + 6, true
     elseif id == "Mend" then
@@ -77,6 +82,16 @@ function Links.confirm(arena, a, b, id, t, consume)
         end
         mark(arena, a, b, "Pressure", t, 1.55)
         a.link.seq, a.link.rank = a.seq, rank
+    elseif
+        id == "Recall"
+        and a.link
+        and a.link.id == "Shard"
+        and a.link.target ~= b
+        and a.link.untilTime > t
+        and (not a.cast or a.cast.id ~= "Recall" or a.cast.target ~= b.char)
+    then
+        -- The outer shards may hit bystanders, but cannot steal the aimed pull.
+        return
     elseif id == "Recall" or id == "Clutch" then
         mark(arena, a, b, "Shard", t, 3.5)
     elseif id == "Blindside" or id == "Snare" or id == "Pierce" then
@@ -178,7 +193,7 @@ function Links.reel(arena, a, b, t, range, center)
         return
     end
     local delta = a.root.Position - b.root.Position
-    if delta.Magnitude < 6 or math.abs(delta.Y) > 3.1 then
+    if delta.Magnitude < (center and 4.85 or 6) or math.abs(delta.Y) > 3.1 then
         return
     end
     local goal = b.root.Position + flat(delta) * math.min(range, delta.Magnitude - 4.6)

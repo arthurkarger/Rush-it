@@ -35,6 +35,7 @@ local function touchTarget(cam, id)
     end
     local center = cam.ViewportSize * 0.5
     local limit = math.min(center.X, center.Y) * 0.42
+    local maxDistance = limit
     local best
     for _, model in workspace:GetChildren() do
         if
@@ -57,10 +58,13 @@ local function touchTarget(cam, id)
         local distance = (Vector2.new(screen.X, screen.Y) - center).Magnitude
         if
             visible
-            and distance < limit
+            and distance < (id == "Restore" and linkedTarget == model and maxDistance or limit)
             and d.Magnitude <= (id == "Restore" and linkedTarget == model and 30 or id == "Web" and Moves.gardenRange or id == "Roller" and Moves.rollerAim or Moves.range[id] or Moves.aim[id])
             and not workspace:Raycast(root.Position, d, floorParams)
         then
+            if id == "Restore" and linkedTarget == model then
+                return r.Position
+            end
             limit, best = distance, r.Position
         end
     end
@@ -206,6 +210,9 @@ remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind, cast, vari
                 end
             end
         end
+        if char == "wallOpen" and a == me.Character then
+            hint(UIS.TouchEnabled and "Rebote • Soco" or "Rebote • M1", 0.48)
+        end
         if char == "rise" and a == me.Character then
             hint(UIS.TouchEnabled and "Soco ↓" or "M1 ↓", 0.38)
         end
@@ -349,7 +356,9 @@ Run:BindToRenderStep("StandDisplay", Enum.RenderPriority.Camera.Value + 1, funct
             -- Measure the local drop on the island, rooftops and sloping path.
             if
                 s.variant == "Slam"
-                or s.cast and (s.cast.id == "Crusher" or s.cast.id == "Impale") and s.cast.air
+                or s.cast
+                    and (s.cast.id == "Crusher" or s.cast.id == "Impale" or s.cast.id == "Slash" or s.cast.id == "Breaker")
+                    and s.cast.air
             then
                 local floor = workspace:Raycast(root.Position, Vector3.new(0, -11, 0), floorParams)
                 s.airGap = floor and root.Position.Y - floor.Position.Y - 3 or 5.5

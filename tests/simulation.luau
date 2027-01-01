@@ -459,6 +459,7 @@ do
         env.script.Parent.Techniques = loadMod("Techniques", env)
         env.script.Parent.DuelEffects = loadMod("DuelEffects", env)
         env.script.Parent.FateEffects = loadMod("FateEffects", env)
+        env.script.Parent.ChainEffects = loadMod("ChainEffects", env)
         local battle = loadMod("Battle", env)
         local cam = {
             CFrame = CF(0, 4, 15),
@@ -570,8 +571,14 @@ do
         attr.Prediction = nil
         tick(0.72)
         item.mode, item.kind, item.move = "skill", "King Crimson", moves.byId.Epitaph
-        item.cast =
-            { id = "Epitaph", reply = true, aimed = V(0, 3, -5), dir = V(0, 0, -1), origin = root.CFrame, target = char }
+        item.cast = {
+            id = "Epitaph",
+            reply = true,
+            aimed = V(0, 3, -5),
+            dir = V(0, 0, -1),
+            origin = root.CFrame,
+            target = char,
+        }
         for i = 0, 19 do
             local t = i * 0.05
             local pose = Motion.solve(item, t, t, root.CFrame, 0.05)
@@ -625,6 +632,13 @@ do
                 mode
             )
         end
+        for _, style in
+            { "mirror", "needle", "wind", "spire", "prism", "bank", "dive", "mend", "vice", "fault", "fold", "cathedral" }
+        do
+            battle.event("chain", style, root.CFrame, 12)
+        end
+        battle.event("wallCatch", char, char, "Silver Chariot")
+        battle.event("rebound", V(0, 3, -22), V(0, 0, 1), "Crazy Diamond", false)
         battle.event("rebound", V(0, 3, -31), V(0, 0, 1), "The World", true)
         for i = 1, 9 do
             battle.event("crater", V(i, 0, 0), "Star Platinum", i % 2 == 0)

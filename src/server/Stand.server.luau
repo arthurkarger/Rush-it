@@ -64,7 +64,8 @@ function io.hit(a, b, heavy, source, damage)
     remote:FireAllClients("hit", a.char, b.root.Position, heavy, a.kind, source, b.char, damage)
 end
 local map = require(Storage.Stands.Landscape).build(workspace, false)
-local walls = require(script.Parent.Breakables).new(workspace, io.fx)
+local walls =
+    require(script.Parent.Breakables).new(workspace, io.fx, workspace.Baseplate, require(Storage.Stands.Cuts))
 local surface = RaycastParams.new()
 surface.FilterType = Enum.RaycastFilterType.Include
 surface.FilterDescendantsInstances = { workspace.Baseplate, walls.folder, map }
@@ -85,6 +86,10 @@ end
 function io.smash(pos, delta, t)
     walls:breakAt(io.wall(pos, delta), t)
 end
+function io.crater(floor, kind, heavy, t)
+    walls:dent(floor, t, heavy)
+    io.fx("crater", floor.Position, kind, heavy, floor.Normal)
+end
 function io.crash(a, t)
     local flight = a.crash
     local position, velocity = a.root.Position, a.root.AssemblyLinearVelocity
@@ -93,9 +98,21 @@ function io.crash(a, t)
     -- incoming momentum if the solver has already stopped the root.
     local incoming = flight.incoming or velocity
     local flat = Vector3.new(incoming.X, 0, incoming.Z)
-    if not flight.bounced and flat.Magnitude > 16 then
+    local bounce = false
+    if not flight.bounced and not flight.landed and flat.Magnitude > 16 then
         local sweep = delta + flat.Unit * 1.46
         local hit = io.wall(flight.pos, sweep)
+        if not hit then
+            -- Catch the leading shoulder when the physics solver has already
+            -- brought a rotated torso to rest against a facade.
+            local side = flat.Unit:Cross(Vector3.yAxis) * 0.78
+            for _, offset in { side, -side } do
+                hit = io.wall(flight.pos + offset, sweep + flat.Unit * 0.46)
+                if hit then
+                    break
+                end
+            end
+        end
         if hit and math.abs(hit.Normal.Y) < 0.35 and flat:Dot(hit.Normal) < -13 then
             local normal = hit.Normal
             local vn = flat:Dot(normal)
@@ -106,6 +123,7 @@ function io.crash(a, t)
                 + Vector3.new(0, math.clamp(velocity.Y + 7, 6, 19), 0)
             a.root.AssemblyAngularVelocity = Vector3.new(-normal.Z, 0, normal.X) * 4.5
             flight.bounced = true
+            bounce = -vn >= 29
             io.fx("rebound", hit.Position, normal, flight.kind, burst)
         end
     end
@@ -118,9 +136,10 @@ function io.crash(a, t)
         local floor = io.wall(position, Vector3.new(0, -3.1, 0))
         if floor and floor.Normal.Y > 0.65 then
             flight.landed = true
-            io.fx("crater", floor.Position, flight.kind, flight.id == "Slam", floor.Normal)
+            io.crater(floor, flight.kind, flight.id == "Slam" or flight.heavy, t)
         end
     end
+    return bounce
 end
 function io.server(a, enable)
     if a.root.Parent and a.root:CanSetNetworkOwnership() then
@@ -187,7 +206,12 @@ function io.coast(a, u)
     local speed = 12 + 50 * (1 - math.max(0, (u - 0.37) / 0.63) ^ 2) * (0.43 + 0.57 * math.min(1, u * 6))
     if a.rushHit then
         for _, other in arena.people do
-            if other ~= a and not other.erased and not other.down and other.root.Parent then
+            if
+                other ~= a
+                and not other.erased
+                and (not other.down or (other.crash and other.crash.window and other.crash.owner == a))
+                and other.root.Parent
+            then
                 local delta = other.root.Position - a.root.Position
                 local along = dir:Dot(delta)
                 if along > 0 and along < 9 and (delta - dir * along).Magnitude < 2.8 then

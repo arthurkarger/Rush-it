@@ -2,6 +2,7 @@
 local T = require(script.Parent.Techniques)
 local DuelEffects = require(script.Parent.DuelEffects)
 local F = require(script.Parent.FateEffects)
+local Chains = require(script.Parent.ChainEffects)
 local FX = require(script.Parent.Effects)
 local Sculpt = require(script.Parent.Sculpt)
 local Flow = require(game:GetService("ReplicatedStorage").Stands.Flow)
@@ -192,8 +193,15 @@ local function web(char, center, stamp)
     rim.CFrame = CF(center - V(0, 2.82, 0))
     local core = DuelEffects.ring(folder, Moves.gardenCore, white, 0.10)
     core.CFrame = rim.CFrame
-    webs[char] =
-        { folder = folder, center = center, gems = gems, links = links, resize = resize, stamp = stamp, age = 0 }
+    webs[char] = {
+        folder = folder,
+        center = center,
+        gems = gems,
+        links = links,
+        resize = resize,
+        stamp = stamp,
+        age = 0,
+    }
 end
 local function track(char)
     if not actors[char] then
@@ -241,7 +249,7 @@ end
 -- Keep the ground scars visual and bounded. Slabs replicate separately so
 -- collision, aim rays and clearing a hole agree even on a distant client.
 local impacts = {}
-local function fracture(position, normal, kind, slam, groundNormal)
+local function fracture(position, normal, kind, slam, groundNormal, brickColor)
     local cam = workspace.CurrentCamera
     if cam and (cam.CFrame.Position - position).Magnitude > (mobile and 72 or 110) then
         return
@@ -268,7 +276,7 @@ local function fracture(position, normal, kind, slam, groundNormal)
     table.insert(impacts, cell)
     local _, edge = FX.palette(kind)
     local radius = (slam or wall) and 5.4 or 3.65
-    local gray = rgb(107, 109, 130)
+    local gray = brickColor or rgb(107, 109, 130)
     local size = mobile and 7 or 12
     local tangent = wall and CFrame.lookAt(position, position + normal) or surface * A(pi / 2, 0, 0)
     local orientation = tangent.Rotation
@@ -290,6 +298,19 @@ local function fracture(position, normal, kind, slam, groundNormal)
         local velocity = dir * (5 + j % 6) + V(0, 8 + (j * 7) % 11, 0)
         if wall then
             origin = tangent * V(cos(theta) * 1.7, sin(theta) * 1.8, 0)
+            if kind then
+                local arm = tangent * A(0, 0, theta)
+                local len = 1.8 * scale
+                for k = 1, 2 do
+                    local line = cube(base, "Fissura", rgb(42, 37, 55))
+                    line.Size = V(len, 0.12 / k, 0.042)
+                    line.Transparency = 0.08
+                    local part = arm * A(0, 0, 0.24 * (-1) ^ k)
+                    line.CFrame = part * CF(len * 0.5, 0, -0.06)
+                    arm = part * CF(len, 0, 0)
+                    table.insert(cell.scars, line)
+                end
+            end
             velocity = dir * 5 + normal * (7 + j % 5) + V(0, 6 + j % 8, 0)
         else
             -- Skew a broken lip around the hit, with tapered radial cracks.
@@ -447,7 +468,23 @@ local function drawLinks(now, cam)
     end
 end
 function Battle.event(event, a, b, c, d, e)
-    if event == "seam" then
+    if event == "chain" then
+        local root = Chains.play(a, b, c, slash)
+        if root then
+            local heavy = a == "prism" or a == "cathedral" or a == "fold" or a == "dive"
+            local metal = a == "needle" or a == "bank" or a == "spire"
+            sound(
+                root,
+                heavy and "boom" or metal and "clash" or a == "mend" and "pulse" or "swipe",
+                heavy and 0.73 or metal and 1.39 or 0.92,
+                heavy and 0.52 or 0.23
+            )
+            local cam = workspace.CurrentCamera
+            if heavy and cam and (cam.CFrame.Position - b.Position).Magnitude < c + 9 then
+                kick(0.14)
+            end
+        end
+    elseif event == "seam" then
         local at = F.seam(a, b, c)
         if at and b then
             sound(at, "swipe", 0.67, 0.38)
@@ -507,7 +544,7 @@ function Battle.event(event, a, b, c, d, e)
             FX.pressure(CFrame.lookAt(b, c), d, (c - b).Magnitude, 0.88, 0.14)
         end
         sound(FX.anchor(CF(c), 0.48), "swipe", 0.8, 0.38)
-    elseif event == "rise" or event == "burstLink" then
+    elseif event == "rise" or event == "burstLink" or event == "wallCatch" then
         local target = b and b:FindFirstChild("HumanoidRootPart")
         if target then
             local color = FX.palette(c)
@@ -530,7 +567,7 @@ function Battle.event(event, a, b, c, d, e)
             FX.pressure(frame, c, d and 6 or 3.8, 2.65, 0.27)
             local at = FX.anchor(frame, 0.7)
             if not d then
-                FX.dust(at, true)
+                fracture(a, b, c, false)
             end
             sound(at, "clash", d and 0.55 or 0.81, 0.37)
             if dist < 24 then
@@ -540,7 +577,7 @@ function Battle.event(event, a, b, c, d, e)
     elseif event == "crater" then
         fracture(a, nil, b, c, d)
     elseif event == "shatter" then
-        fracture(a, b, nil, false)
+        fracture(a, b, nil, false, nil, c)
     elseif event == "shot" then
         createShot(a, b, c, d, e)
     elseif event == "endShot" then
@@ -966,7 +1003,7 @@ local function roller(s, x, t, cf)
         sound(node, "shatter", 0.47, 0.81)
     end
 end
-local repeaters = { Slash = { 0.16, 6 }, Beatdown = { 0, #Moves.oraBeats }, Roller = { 0.22, 10 } }
+local repeaters = { Slash = { 0, #Moves.cuts }, Beatdown = { 0, #Moves.oraBeats }, Roller = { 0.22, 10 } }
 function Battle.actor(s, root, now)
     local t = math.max(0, now - s.start)
     local cf = root.CFrame
@@ -1009,6 +1046,7 @@ function Battle.actor(s, root, now)
     local hand = right * CF(0, -0.98, 0)
     DuelEffects.warn(s, x, t, cf)
     F.warn(s, x, t, cf)
+    Chains.wind(s, x, t, hand)
     if cast.reply and not x.reply and t >= 0.19 then
         x.reply = true
         ghost(s.char, rgb(244, 23, 75), 0.36)
@@ -1168,9 +1206,10 @@ function Battle.actor(s, root, now)
     local pattern = repeaters[id]
     if pattern and not cast.air and (id ~= "Beatdown" or cast.target) then
         local index
-        if id == "Beatdown" then
+        if id == "Beatdown" or id == "Slash" then
+            local beats = id == "Slash" and Moves.cuts or Moves.oraBeats
             index = x.beat
-            while Moves.oraBeats[index + 2] and t >= Moves.oraBeats[index + 2] do
+            while beats[index + 2] and t >= beats[index + 2] do
                 index += 1
             end
         else
@@ -1186,7 +1225,17 @@ function Battle.actor(s, root, now)
                 FX.pressure(point, s.kind, 4.7, 2.1, 0.21)
             end
             if id == "Slash" then
-                slash(cf * CF(0, 1, -3), col, 5.3, index % 2 == 0 and 0.82 or -0.92)
+                local side = Moves.cutSides[index + 1]
+                local reach = s.light and 8.9 or 6.65
+                slash(
+                    cf * CF(side * 1.6, 0.48, -3.7),
+                    side == 0 and accent or col,
+                    reach,
+                    side * 0.65 + index * 0.14
+                )
+                if index == #Moves.cuts - 1 then
+                    slash(cf * CF(0, 0, -3), white, reach, -0.96)
+                end
             end
             if id == "Roller" then
                 FX.shards(FX.anchor(point, 0.39), 6, 2.1, col, 0.15)
@@ -1228,12 +1277,40 @@ local function cinematic(s, cam, now)
         return 0, 0
     end
     local c = s.cast
+    -- Keep the aiming ray unchanged on release. Only the local caster sees
+    -- the focus pull. A missed grab never moves the lens.
+    local age = (s.char:GetAttribute("FrozenAt") or now) - s.start
+    if c.id == "Blade" then
+        local coil = ease(age / 0.27) * (1 - ease((age - 0.29) / 0.105))
+        local recoil = ease((age - 0.31) / 0.085) * (1 - ease((age - 0.40) / 0.32))
+        return 0.7 * coil + 0.48 * recoil, (mobile and 0.65 or 1) * (-8 * coil + 10 * recoil)
+    elseif c.id == "Prison" and c.connected then
+        local gather = ease((age - 0.43) / 0.33) * (1 - ease((age - 2) / 0.16))
+        local burst = ease((age - 2.02) / 0.10) * (1 - ease((age - 2.14) / 0.30))
+        local beat = 0
+        for _, stamp in Flow.restoreBeats do
+            beat += 1 - ease(math.abs(age - stamp) / 0.12)
+        end
+        local k = gather + burst
+        if k > 0 and s.action and s.action.center then
+            local target = s.action.center + V(0, 0.7 + gather * 0.59, 0)
+            -- Pan from the normal collision-safe camera position without
+            -- sending a mobile player's camera through a wall.
+            local eye = cam.CFrame.Position
+            if (target - eye).Magnitude > 1 then
+                local aim = CFrame.lookAt(eye, target) * A(0, 0, 0.028 * gather * sin(age * 5))
+                cam.CFrame = cam.CFrame:Lerp(aim, math.min(1, k * 0.72))
+            end
+        end
+        return math.min(1, k),
+            (mobile and 0.64 or 1) * (-gather * (6 + 4 * ease(age / 2)) + beat * 3 + burst * 11)
+    end
     local beat = c.id == "Beatdown" and c.target
     local road = c.id == "Roller"
     if not (beat or road) then
         return 0, 0
     end
-    local t = (s.char:GetAttribute("FrozenAt") or now) - s.start
+    local t = age
     local k = ease((t - (beat and 0.32 or 0)) / 0.31) * (1 - ease((t - (beat and 4.66 or 3.1)) / 0.43))
     local origin = c.origin
     local rise = if beat

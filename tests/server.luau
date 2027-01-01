@@ -194,6 +194,7 @@ env.script = { Parent = {} }
 env.script.Parent.Fates = lua.load(fs.readFile("src/server/Fates.luau"), { environment = env })()
 env.script.Parent.Links = lua.load(fs.readFile("src/server/Links.luau"), { environment = env })()
 env.script.Parent.Duels = lua.load(fs.readFile("src/server/Duels.luau"), { environment = env })()
+env.script.Parent.Chains = lua.load(fs.readFile("src/server/Chains.luau"), { environment = env })()
 env.script.Parent.Arena = lua.load(fs.readFile("src/server/Arena.luau"), { environment = env })()
 for _, module in { "Breakables", "Practice", "Finds" } do
     env.script.Parent[module] =
@@ -374,11 +375,11 @@ adapter.fx = function(name)
 end
 dummyState.crash = { pos = dummyState.root.Position, id = "Breaker" }
 adapter.push(dummyState, r.Vector3.new(3, 21, -55))
-adapter.crash(dummyState, 30)
+assert(adapter.crash(dummyState, 30))
 local v = dummyState.root.AssemblyLinearVelocity
 assert(hits == 1 and v.Z > 0 and v.Z <= 24 and v.Y <= 19)
 adapter.push(dummyState, r.Vector3.new(0, 0, -55))
-adapter.crash(dummyState, 30.05)
+assert(not adapter.crash(dummyState, 30.05))
 assert(hits == 1)
 adapter.wall = function()
     return nil

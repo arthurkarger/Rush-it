@@ -23,6 +23,7 @@ shared.Moves = moves
 env.script.Parent.Fates = load("server/Fates")
 env.script.Parent.Links = load("server/Links")
 env.script.Parent.Duels = load("server/Duels")
+env.script.Parent.Chains = load("server/Chains")
 local arena = load("server/Arena")
 local motion = load("client/Motion")
 local a, b, sim, clock, signals
@@ -1379,3 +1380,201 @@ end
 print(
     "King Crimson and Hierophant Green: ten moves, cover, interruptions, area ledgers and escape at 24/30/60/120 Hz"
 )
+
+-- Attempt a perfect guard on EVERY frame after the first contact. This catches
+-- fake combos in which a passive target would have taken every hit.
+local function pressure(kind, initial, commands, expected, ender)
+    setup(kind, initial)
+    local trace = {}
+    sim.io.hit = function(owner, target, _, id)
+        assert(owner == a and target == b)
+        table.insert(trace, id)
+    end
+    sim.io.push = function(p, force)
+        p.root.AssemblyLinearVelocity = force
+        p.forceLog = force
+    end
+    sim.io.drive = function(p, v)
+        p.drive = v
+    end
+    local function advance(untilTime)
+        while clock + 0.000001 < untilTime do
+            local dt = math.min(untilTime - clock, step)
+            for _, p in { a, b } do
+                if p.root.Anchored or p.reel then
+                    continue
+                end
+                local v = p.drive or p.root.AssemblyLinearVelocity
+                local pos = p.root.Position + dt * v - V(0, 98.1 * dt * dt, 0)
+                if pos.Y <= 3 then
+                    pos = V(pos.X, 3, pos.Z)
+                    p.h.FloorMaterial = r.Enum.Material.Concrete
+                    p.root.AssemblyLinearVelocity = V(0, 0, 0)
+                else
+                    p.h.FloorMaterial = r.Enum.Material.Air
+                    p.root.AssemblyLinearVelocity = v - V(0, 196.2 * dt, 0)
+                end
+                p.root.CFrame = CF(pos) * p.root.CFrame.Rotation
+            end
+            clock += dt
+            sim:step(clock)
+            if #trace > 0 and not b.down then
+                input(b, "block")
+            end
+        end
+    end
+    for _, pair in commands do
+        advance(pair[1])
+        input(a, pair[2], b.root.Position)
+    end
+    advance(ender)
+    assert(
+        not signals.block and b.down and table.concat(trace, " ") == expected,
+        kind .. " gap " .. table.concat(trace, " ")
+    )
+end
+local function chainChecks()
+    pressure(
+        "Silver Chariot",
+        -6,
+        { { 0, "punch" }, { 0.22, "R" }, { 0.61, "press" }, { 1.13, "Y" } },
+        "jab Pierce Fleche Vault Slash",
+        1.54
+    )
+    pressure(
+        "Crazy Diamond",
+        -6,
+        { { 0, "punch" }, { 0.22, "press" }, { 0.85, "R" } },
+        "jab Clutch Clutch Breaker",
+        1.58
+    )
+    pressure(
+        "Silver Chariot",
+        -12,
+        { { 0, "R" }, { 0.37, "press" }, { 0.91, "Y" } },
+        "Pierce Fleche Vault Slash",
+        1.33
+    )
+    pressure(
+        "Crazy Diamond",
+        -19,
+        { { 0, "Y" }, { 0.57, "T" }, { 1.22, "press" }, { 1.94, "R" } },
+        "Recall Recall Mend Clutch Clutch Breaker",
+        2.61
+    )
+    setup("Silver Chariot", -4)
+    local flank = character("The World", -6)
+    flank.root.CFrame = CF(7, 3, -6)
+    input(a, "Y")
+    run(1.28)
+    assert(signals.hit == 9 and flank.h.Health < 500, "crossing cuts")
+    setup("Silver Chariot", -24)
+    input(a, "press")
+    run(0.28)
+    b.root.CFrame = CF(0, 3, -5)
+    run(0.9)
+    assert(not signals.hit and not b.liftUntil, "missed opener cannot launch")
+    setup("Silver Chariot", -4)
+    input(a, "press")
+    run(0.1)
+    input(b, "block")
+    run(0.72)
+    assert(a.stun and not b.liftUntil and not signals.hit)
+    setup("Silver Chariot", -14)
+    local other = character("Crazy Diamond", -14)
+    other.root.CFrame = CF(7, 3, -14)
+    input(a, "G", b.root.Position)
+    run(1)
+    assert(b.h.Health == 458 and other.h.Health == 487 and a.energy == 0, "single prism")
+    setup("Silver Chariot", -12)
+    b.root.CFrame = CF(60, 3, -12)
+    sim.io.wall = function(p, d)
+        if d.Z < 0 and p.Z >= -10 and p.Z + d.Z <= -10 then
+            return { Position = p + d * ((-10 - p.Z) / d.Z), Normal = V(0, 0, 1) }
+        end
+    end
+    local behind = character("Crazy Diamond", 7)
+    input(a, "G")
+    run(1.45)
+    assert(behind.h.Health == 465 and signals.shot == 2 and #sim.shots == 0, "one reflection")
+    setup("Crazy Diamond", -5)
+    other = character("The World", -6)
+    other.root.CFrame = CF(10, 3, -6)
+    local cover = character("The World", -6)
+    cover.root.CFrame = CF(-10, 3, -6)
+    local floor = sim.io.wall
+    sim.io.wall = function(p, d)
+        if p.X + d.X < -8 then
+            return { Position = p + d * 0.8, Normal = V(1, 0, 0) }
+        end
+        return floor(p, d)
+    end
+    input(a, "R")
+    run(1.1)
+    assert(b.h.Health == 478 and other.h.Health == 490 and cover.h.Health == 500, "fault cover and one hit")
+    setup("Crazy Diamond", -5)
+    other = character("The World", -6)
+    other.root.CFrame = CF(12, 3, -5)
+    input(a, "G", b.root.Position)
+    run(2.06)
+    assert(other.h.Health == 500)
+    run(2.36)
+    assert(other.h.Health == 483 and b.h.Health == 455 and a.energy == 0, "special area")
+    setup("Crazy Diamond", -21)
+    flank = character("The World", -21)
+    flank.root.CFrame = CF(-4.15, 3, -21)
+    input(a, "Y", b.root.Position)
+    run(0.72)
+    assert(b.h.Health == 491 and flank.h.Health == 491 and a.link.target == b, "fan priority")
+    run(1.52)
+    assert(b.h.Health == 478 and flank.h.Health == 478 and a.link.target == b, "fan return cap")
+end
+for _, hz in { 24, 30, 60, 120 } do
+    step = 1 / hz
+    chainChecks()
+end
+print("Moving combos vs guard each frame, bank, mark priority, sweeps, prison and cover at 24/30/60/120 Hz")
+
+local function bounceChecks()
+    local function collide()
+        setup("Crazy Diamond")
+        sim.io.crash = function(victim, t)
+            if not victim.crash.bounced then
+                victim.crash.bounced = true
+                return true
+            end
+        end
+        input(a, "R")
+        run(0.55)
+        assert(b.down and b.ragdoll and b.crash.window and a.mode == "idle" and signals.wallOpen == 1)
+    end
+    collide()
+    local third = character("The World", -2)
+    assert(not sim:hurt(third, b, 15, clock, 0, 0.5, false, false, "jab"))
+    assert(not sim:hurt(a, b, 15, clock, 0, 0.5, false, false, "Recall"))
+    input(a, "punch")
+    run(0.8)
+    assert(b.h.Health == 473 and not b.down and not b.ragdoll and signals.wallCatch == 1)
+    assert(sim:hurt(a, b, 1, clock, 44, 0.1, true, false, "Launch"))
+    run(0.9)
+    assert(b.down and not b.crash.window and signals.wallOpen == 1)
+    collide()
+    input(b, "dash", V(1, 0, 0))
+    input(a, "punch")
+    run(0.8)
+    assert(not b.down and not b.ragdoll and signals.evade and not signals.wallCatch and b.h.Health == 478)
+    collide()
+    run(1.15)
+    assert(b.down and not sim:hurt(a, b, 6, clock, 0, 0.31, false, false, "jab"))
+    collide()
+    input(a, "press", b.root.Position)
+    run(0.87)
+    assert(a.victim == b and b.caught == a and not b.ragdoll)
+    run(1.52)
+    assert(not b.caught and not b.root.Anchored)
+end
+for _, hz in { 24, 30, 60, 120 } do
+    step = 1 / hz
+    bounceChecks()
+end
+print("Wall conversions, expiry, third-party protection, escape and repeat lockout verified")

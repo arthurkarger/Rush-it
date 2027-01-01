@@ -158,7 +158,9 @@ function Stride.solve(s, v, dt)
         connect = ease((u - 0.59) / 0.41) * (1 - out)
         load = ease(u / 0.56) * (1 - ease((u - 0.59) / 0.41))
         if action.beat and age > action.at then
-            local beat = (age - action.at) / action.beat
+            local beat = if type(action.beat) == "function"
+                then action.beat(age)
+                else (age - action.at) / action.beat
             local fade = 1 - ease((age - action.span + 0.27) / 0.26)
             connect = (0.84 + 0.16 * math.cos(beat * math.pi)) * fade
             side = math.cos(beat * math.pi)
