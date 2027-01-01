@@ -1,5 +1,6 @@
 -- A separate island. All stations and bends share the same table of
 -- elevations. The flagstones are visual only, with smooth slopes beneath.
+local Hideout = require(script.Parent:WaitForChild("Hideout"))
 local V, CF, A = Vector3.new, CFrame.new, CFrame.Angles
 local C, M, pi = Color3.fromRGB, Enum.Material, math.pi
 local basalt = C(79, 92, 103)
@@ -110,7 +111,15 @@ local function mesa(k, x, z, w, d, y, turn, n, plant)
     local cf = CF(x, 0, z) * A(0, turn, 0)
     local h = y + 10
     local grass = n % 4 == 0 and k.palette.grass or moss
-    k:part("Escarpa", V(w, h - 1, d), cf * CF(0, y - h / 2 - 0.5, 0), colors[1 + n % 5], M.Slate, true)
+    local tint = colors[1 + n % 5]
+    if x == 405 and z == -87 then
+        Hideout.rock(k, cf, w, d, y - 1, tint, true)
+        Hideout.furnish(k)
+    elseif x == 388 and z == -100 then
+        Hideout.rock(k, cf, w, d, y - 1, tint, false)
+    else
+        k:part("Escarpa", V(w, h - 1, d), cf * CF(0, y - h / 2 - 0.5, 0), tint, M.Slate, true)
+    end
     k:part("Cume", V(w + 0.42, 1.33, d + 0.42), cf * CF(0, y - 0.665, 0), grass, M.Grass, true)
     if y > 19 then
         k:part("Estrato", V(w + 0.38, 1.6 + n % 4, d + 0.4), cf * CF(0, y - 6 - n % 6, 0), basalt, M.Rock)

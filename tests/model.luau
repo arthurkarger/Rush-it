@@ -64,7 +64,7 @@ env.script = {
         end,
     },
 }
-for _, name in { "District", "Heights", "Landscape" } do
+for _, name in { "District", "Hideout", "Heights", "Landscape" } do
     modules[name] = luau.load(storage.Stands[name].Source, { debugName = name, environment = env })()
 end
 local solids = modules.Landscape.build(world, false)
@@ -81,12 +81,16 @@ local function obstacle(p)
     )
 end
 obstacle(world.Baseplate)
+local skin
 local details = 0
 for _, folder in { solids, scenery } do
     for _, part in folder:GetDescendants() do
         if part:IsA("BasePart") then
             assert(part.Anchored and not part.CanTouch)
-            if folder == solids then
+            if part.Name == "Ardósia" then
+                assert(not skin and folder == solids and not part.CanCollide and not part.CanQuery)
+                skin = part
+            elseif folder == solids then
                 assert(part.CanCollide and part.CanQuery)
                 obstacle(part)
                 counts[part.Name] = (counts[part.Name] or 0) + 1
@@ -182,6 +186,105 @@ local function route(points, width)
             end
         end
     end
+end
+-- Walk in and out on the upper pine ledge. The outer face must be one
+-- uninterrupted sheet of the original slate, including across the doorway.
+do
+    local CF, A = r.CFrame.new, r.CFrame.Angles
+    local room = CF(405, 0, -87) * A(0, -0.24, 0) * CF(1.25, 44, -14.9) * A(0, math.pi / 2, 0)
+    local function at(x, y, z)
+        return room * V(x, y, z)
+    end
+    assert(skin and skin.Parent == solids.Serra and skin.Transparency == 0)
+    assert(skin.Material == r.Enum.Material.Slate and skin.Color == r.Color3.fromRGB(117, 128, 131))
+    assert(skin.Size.Z == 51 and skin.Size.Y == 105)
+    assert((skin.CFrame * V(skin.Size.X / 2, 1.5, -14.9) - at(0, 0, 15.25)).Magnitude < 0.005)
+    route({ at(0, 0.07, 19.3), at(0, 0.07, -5.4), at(0, 0.07, 19.3) }, 2.07)
+    local function blocked(x, y, z)
+        local point = at(x, y, z)
+        for _, b in blocks do
+            if contains(b, point) then
+                return true
+            end
+        end
+        return false
+    end
+    for _, z in { 11.5, 13.5, 15.1 } do
+        for _, x in { -4, -3.3, -3, 0, 3, 3.3, 4 } do
+            for _, y in { 0.3, 3, 5.6, 8.3, 8.6 } do
+                local open = math.abs(x) <= 3.1 and y <= 8.4
+                assert(blocked(x, y, z) ~= open, `Door clearance at {x}, {y}, {z}`)
+                assert(modules.Hideout.inside(at(x, y, z)) == open)
+            end
+        end
+    end
+    for _, z in { -10, 0, 10 } do
+        assert(blocked(-7.6, 3, z) and blocked(7.6, 3, z))
+        assert(blocked(0, -0.2, z) and blocked(0, 13.1, z))
+    end
+    assert(blocked(0, 3, -11.15))
+    for _, area in { solids.Serra, scenery.Serra } do
+        for _, obj in area:GetDescendants() do
+            assert(
+                not obj:IsA("ProximityPrompt") and not obj:IsA("ClickDetector") and not obj:IsA("TextLabel")
+            )
+        end
+    end
+
+    -- Run the actual local camera handler with two independent viewers.
+    local function waitable(t)
+        function t:WaitForChild(name)
+            return assert(self[name], name)
+        end
+        return t
+    end
+    local function viewer()
+        local draw
+        local face = { LocalTransparencyModifier = 0 }
+        local root, cam = {}, {}
+        local player = {
+            Character = {
+                FindFirstChild = function(_, key)
+                    if key == "HumanoidRootPart" then
+                        return root
+                    end
+                end,
+            },
+        }
+        local services = {
+            ReplicatedStorage = waitable({
+                Stands = waitable({ Landscape = { build = function() end }, Hideout = modules.Hideout }),
+            }),
+            Players = { LocalPlayer = player },
+            RunService = { PreRender = {
+                Connect = function(_, fn)
+                    draw = fn
+                end,
+            } },
+        }
+        local client = table.clone(env)
+        client.game = {
+            GetService = function(_, key)
+                return assert(services[key])
+            end,
+        }
+        client.workspace = waitable({
+            BaiaDoSol = waitable({ Serra = waitable({ ["Ardósia"] = face }) }),
+            CurrentCamera = cam,
+        })
+        luau.load(app.Scenery.Source, { environment = client })()
+        return function(z, cz)
+            root.Position = at(0, 3, z)
+            cam.CFrame = CF(at(0, 5, cz))
+            draw()
+            return face.LocalTransparencyModifier
+        end
+    end
+    local enter, watch = viewer(), viewer()
+    assert(enter(15.3, 26) == 0 and enter(14, 25) == 1 and watch(18, 28) == 0)
+    assert(enter(0, 8) == 1 and enter(16, 7) == 1 and enter(19, 28) == 0)
+    assert(skin.Transparency == 0)
+    print("Hideout verified: ledge, doorway, interior, return and local visibility")
 end
 route({ V(0, 0, 0), V(-56, 0, 0), V(-56, 0, -112), V(-96, 0.32, -112) }, 3)
 route({
