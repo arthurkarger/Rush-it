@@ -1,5 +1,6 @@
 -- Local, disposable presentation. Only the server decides what was hit.
 local T = require(script.Parent.Techniques)
+local DuelEffects = require(script.Parent.DuelEffects)
 local FX = require(script.Parent.Effects)
 local Sculpt = require(script.Parent.Sculpt)
 local Flow = require(game:GetService("ReplicatedStorage").Stands.Flow)
@@ -194,27 +195,42 @@ local function track(char)
     end
     return actors[char]
 end
-local function touchTime(char, id, t, duration)
-    Battle.time = { char = char, id = id, stamp = t, finish = t + duration }
+local function clearTime()
+    if Battle.time and Battle.time.dial then
+        Battle.time.dial:Destroy()
+    end
+    Battle.time = nil
+end
+local function touchTime(char, id, t, duration, center)
+    clearTime()
+    Battle.time = { char = char, id = id, stamp = t, finish = t + duration, center = center }
     local r = char and char:FindFirstChild("HumanoidRootPart")
     if not r then
         return
     end
-    local p = FX.anchor(r.CFrame, 1.86)
     local erase = id == "Erase"
+    if not erase then
+        center = center or r.Position
+        Battle.time.center = center
+    end
+    local p = FX.anchor(center and CF(center) or r.CFrame, 1.86)
     local col = if erase
         then rgb(244, 23, 75)
         elseif id == "StarStop" then rgb(151, 102, 255)
         else rgb(255, 198, 50)
+    DuelEffects.field(Battle.time, col)
     T.dial(p, col, erase)
-    FX.ring(p, 54, 1.21, col, 0.83, A(pi / 2, 0, 0))
+    FX.ring(p, Moves.stopRadius[id] or 54, 1.21, col, 0.83, A(pi / 2, 0, 0))
     FX.ring(p, 34, 0.67, white, 0.66, A(0.21, 0.13, 0.3))
     sound(p, erase and "shatter" or "pulse", erase and 0.56 or 0.38, 0.88)
     sound(p, "boom", 0.64, 0.6)
     if erase then
         debris(r.CFrame, col, 13, 38)
     end
-    kick(0.19)
+    local root = me.Character and me.Character:FindFirstChild("HumanoidRootPart")
+    if erase or root and (root.Position - center).Magnitude <= Moves.stopRadius[id] then
+        kick(0.19)
+    end
 end
 -- Keep the ground scars visual and bounded. Slabs replicate separately so
 -- collision, aim rays and clearing a hole agree even on a distant client.
@@ -422,7 +438,23 @@ local function drawLinks(now, cam)
     end
 end
 function Battle.event(event, a, b, c, d, e)
-    if event == "link" then
+    if event == "echo" then
+        DuelEffects.echo(Battle.time, a)
+    elseif event == "rupture" then
+        local at = DuelEffects.rupture(a, b, c, d, e)
+        if at then
+            sound(
+                at,
+                e == "rift" and "clash" or "boom",
+                e == "fault" and 0.85 or 0.62,
+                e == "fault" and 0.21 or 0.55
+            )
+            local cam = workspace.CurrentCamera
+            if cam and (cam.CFrame.Position - a).Magnitude < c + 14 then
+                kick(e == "fault" and 0.05 or 0.13)
+            end
+        end
+    elseif event == "link" then
         indicator(a, b, c, d)
     elseif event == "unlink" then
         discard(marks, a)
@@ -498,9 +530,9 @@ function Battle.event(event, a, b, c, d, e)
     elseif event == "clearWeb" then
         clearWeb(a)
     elseif event == "time" then
-        touchTime(a, b, c, d)
+        touchTime(a, b, c, d, e)
     elseif event == "resume" then
-        Battle.time = nil
+        clearTime()
         local r = a and a:FindFirstChild("HumanoidRootPart")
         if r then
             FX.ring(FX.anchor(r.CFrame, 0.47), 14, 0.56, white, 0.35, A(pi / 2, 0, 0))
@@ -634,11 +666,8 @@ local function status(char, r, dt, t)
 end
 local function project(dt, now)
     local time = Battle.time
-    local pause = time and time.id ~= "Erase"
     for id, p in shots do
-        if not pause then
-            p.age += dt
-        end
+        p.age += Moves.flight(time, p.pos + p.v * p.age, p.v, dt)
         if p.age > p.life + 0.2 then
             p.piece.model:Destroy()
             shots[id] = nil
@@ -854,10 +883,11 @@ end
 local function finger(x, arm, cf, t)
     local k = ease((t - 0.2) / 0.14) * (1 - ease((t - 0.41) / 0.24))
     local base = arm * V(0, -0.94, 0)
-    local dest = cf * V(0, 0.64, -22)
-    local axis = CFrame.lookAt(base, dest)
-    local dist = math.max(0.04, (dest - base).Magnitude * k)
     for i, p in x.fingers do
+        local spread = Moves.fork * (1 - ease((t - 0.34) / 0.11))
+        local dest = cf * V((i == 1 and -1 or 1) * spread, 0.64, -Moves.fingerReach)
+        local axis = CFrame.lookAt(base, dest)
+        local dist = math.max(0.04, (dest - base).Magnitude * k)
         local offset = (i - 1.5) * 0.28
         p[1].Size = V(0.25, 0.26, dist)
         p[1].CFrame = axis * CF(offset, 0, -dist * 0.5)
@@ -873,13 +903,14 @@ local function finger(x, arm, cf, t)
     end
 end
 local function roller(s, x, t, cf)
-    local u = ease((t - 0.11) / 0.85)
+    local u = ease((t - 0.18) / 0.78)
     local endAt = s.cast.dest + V(0, 2.46, 0)
-    local pos = (cf.Position + V(0, 8, 0)):Lerp(endAt, u)
-        + V(0, math.sin(u * pi) * 9 + 0.14 * math.abs(sin(t * 28)), 0)
+    local apex = ease(t / 0.54) * (1 - ease((t - 0.62) / 0.34))
+    local pos = (cf.Position + V(0, 6, 0)):Lerp(endAt, ease(t / 0.68))
+        + V(0, apex * 11.0 + 0.16 * math.abs(sin((t - 0.96) * pi / 0.22)), 0)
     local opacity = ease(t / 0.21) * (1 - ease((t - 3.08) / 0.39))
     Sculpt.place(x.roller, CF(pos) * cf.Rotation * A(0.88 * (1 - u), 0, -0.25 * (1 - u)), opacity)
-    if t > 3.06 and not x.explode then
+    if t > Moves.rollerEnd and not x.explode then
         x.explode = true
         local place = CF(endAt)
         FX.shards(FX.anchor(place, 0.65), 14, 6, white, 0.27)
@@ -890,7 +921,7 @@ local function roller(s, x, t, cf)
         sound(node, "shatter", 0.47, 0.81)
     end
 end
-local repeaters = { Slash = { 0.16, 6 }, Beatdown = { 0.14, 26 }, Roller = { 0.22, 10 } }
+local repeaters = { Slash = { 0.16, 6 }, Beatdown = { 0, #Moves.oraBeats }, Roller = { 0.22, 10 } }
 function Battle.actor(s, root, now)
     local t = math.max(0, now - s.start)
     local cf = root.CFrame
@@ -901,6 +932,7 @@ function Battle.actor(s, root, now)
     end
     local arm = s.parts["Right Arm"]
     if not cast then
+        DuelEffects.wind(s, t, cf, Flow.wind)
         local i = if s.mode == "rush"
             then math.floor((t - Flow.wind) / Flow.rate(s.kind))
             elseif s.mode == "jab" or s.mode == "finish" then s.contact - 1
@@ -911,7 +943,15 @@ function Battle.actor(s, root, now)
         if i >= 0 and (s.note ~= s.start or s.soundBeat ~= i) then
             s.note, s.soundBeat = s.start, i
             if not s.distant then
-                sound(arm, "swipe", 1.2 + (i % 4) * 0.13, s.mode == "rush" and 0.065 or 0.17)
+                DuelEffects.combo(s, t, cf, i)
+                local boot = s.kind == "The World" and (s.mode == "rush" or s.mode == "finish")
+                local limb = boot and s.parts[i % 2 == 0 and "Right Leg" or "Left Leg"] or arm
+                sound(
+                    limb,
+                    "swipe",
+                    (boot and 0.82 or 1.2) + (i % 4) * 0.13,
+                    s.mode == "rush" and 0.065 or 0.17
+                )
             end
         end
         return
@@ -922,6 +962,7 @@ function Battle.actor(s, root, now)
     local frame = cf * CF(0, 0.6, -5.9)
     local right = s.poses and s.poses["Right Arm"] or arm.CFrame
     local hand = right * CF(0, -0.98, 0)
+    DuelEffects.warn(s, x, t, cf)
     if x.fingers then
         finger(x, right, cf, t)
     elseif x.roller then
@@ -936,10 +977,22 @@ function Battle.actor(s, root, now)
                 or V(l * 0.44, 0.75 - math.abs(l) * 0.23, 0)
             local pos = origin + cf:VectorToWorldSpace(off)
             if id == "Knives" then
-                local release = cf.Position + cast.dir * 0.95 + V(0, 0.42, 0) + cf.RightVector * l * 0.26
-                pos = pos:Lerp(release, ease((k - 0.56) / 0.44))
+                local offset = Moves.knifeOffset(l, cast.stopped)
+                local axis = CFrame.lookAt(cf.Position, cf.Position + cast.dir)
+                local release = cf.Position
+                    + cast.dir * 0.95
+                    + axis.RightVector * offset.X
+                    + V(0, offset.Y, 0)
+                pos = pos:Lerp(release, ease(k / 0.78)) + V(0, sin(k * pi) * 1.4, 0)
             end
             local aim = CFrame.lookAt(pos, pos + cast.dir) * A(0, -l * 0.14, t * 3)
+            if id == "Knives" then
+                local victim = cast.target and cast.target:FindFirstChild("HumanoidRootPart")
+                local focus = victim and victim.Position or cf.Position + cast.dir * 38
+                if (focus - pos).Magnitude > 0.1 then
+                    aim = CFrame.lookAt(pos, focus) * A(0, 0, l * 0.46 * (1 - k))
+                end
+            end
             Sculpt.place(prop, aim, ease(k * 3) * (1 - ease((k - 0.92) / 0.08)))
         end
         if t >= m.hit then
@@ -1041,12 +1094,24 @@ function Battle.actor(s, root, now)
     end
     local pattern = repeaters[id]
     if pattern and not cast.air and (id ~= "Beatdown" or cast.target) then
-        local index = math.floor((t - (id == "Beatdown" and 0.79 or m.hit)) / pattern[1])
+        local index
+        if id == "Beatdown" then
+            index = x.beat
+            while Moves.oraBeats[index + 2] and t >= Moves.oraBeats[index + 2] do
+                index += 1
+            end
+        else
+            index = math.floor((t - m.hit) / pattern[1])
+        end
         if index >= 0 and index < pattern[2] and index > x.beat then
             x.beat = index
             local point = if id == "Roller"
                 then CF(cast.dest + V(sin(index) * 2.4, 4.17, 1.7))
                 else frame * CF(0.79 * sin(index * 2), 0.64 * cos(index * 3), 0)
+            if id == "Beatdown" and (index < 3 or index == #Moves.oraBeats - 1) then
+                slash(cf * CF(0, 0, -3.5), col, 3.7, index < 3 and (-1) ^ index * 0.39 or 1.37)
+                FX.pressure(point, s.kind, 4.7, 2.1, 0.21)
+            end
             if id == "Slash" then
                 slash(cf * CF(0, 1, -3), col, 5.3, index % 2 == 0 and 0.82 or -0.92)
             end
@@ -1054,7 +1119,7 @@ function Battle.actor(s, root, now)
                 FX.shards(FX.anchor(point, 0.39), 6, 2.1, col, 0.15)
             end
         end
-        if id == "Beatdown" and t >= 4.59 and not x.finish then
+        if id == "Beatdown" and t >= Moves.collapse and not x.finish then
             x.finish = true
             slash(hand, accent, 3.2, 1.32)
         end
@@ -1098,13 +1163,16 @@ local function cinematic(s, cam, now)
     local t = (s.char:GetAttribute("FrozenAt") or now) - s.start
     local k = ease((t - (beat and 0.32 or 0)) / 0.31) * (1 - ease((t - (beat and 4.66 or 3.1)) / 0.43))
     local origin = c.origin
-    local focus = if beat then origin * V(0, 0.64, -4.35) else c.dest + V(0, 4, 0)
+    local rise = if beat
+        then ease((t - 3.68) / 0.53) * (1 - ease((t - 4.34) / 0.28))
+        else ease(t / 0.48) * (1 - ease((t - 0.61) / 0.35))
+    local focus = if beat then origin * V(0, 0.64 + rise * 1.9, -4.35) else c.dest + V(0, 4 + rise * 6, 0)
     local theta = if beat
         then 1.17 + 0.71 * ease(t / 4.3) - 0.87 * ease((t - 4.14) / 0.56)
         else 1.98 - 0.87 * ease(t / 3.1)
     local radius = if beat
         then 7.9 - 2.1 * ease(t / 4.3) + 2.5 * ease((t - 4.33) / 0.44)
-        else 19 - 6 * ease(t)
+        else 19 - 6 * ease(t) + rise * 7 + ease((t - 2.66) / 0.42) * 9
     radius *= math.max(1, 0.97 / math.max(0.39, cam.ViewportSize.X / cam.ViewportSize.Y))
     local eye = focus
         + origin:VectorToWorldSpace(
@@ -1122,12 +1190,21 @@ function Battle.render(live, now, dt, cam, mode)
         optics()
     end
     if Battle.time and now >= Battle.time.finish + 0.16 then
-        Battle.time = nil
+        clearTime()
     end
     project(dt, now)
     drawLinks(now, cam)
     stepImpacts(dt)
     local time = Battle.time
+    if time and time.draw then
+        time.draw(now)
+    end
+    if time and time.center then
+        local observer = me.Character and me.Character:FindFirstChild("HumanoidRootPart")
+        if observer and (observer.Position - time.center).Magnitude > Moves.stopRadius[time.id] then
+            time = nil
+        end
+    end
     local temporal = 0
     local erase = time and time.id == "Erase"
     local tint = white

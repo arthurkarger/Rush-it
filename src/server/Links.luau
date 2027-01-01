@@ -67,7 +67,15 @@ function Links.confirm(arena, a, b, id, t, consume)
     elseif id == "Knives" then
         mark(arena, a, b, id, t, 2.6)
     elseif id == "Finger" or (id == "finish" and a.kind == "Star Platinum") then
+        -- When the sweep clips a group, keep the most centred contact for
+        -- the launcher. Compare at impact, before the pull moves the target.
+        local v = a.root.CFrame:PointToObjectSpace(b.root.Position)
+        local rank = math.abs(v.X) + 0.045 * math.abs(v.Z)
+        if a.link and a.link.seq == a.seq and a.link.rank <= rank then
+            return
+        end
         mark(arena, a, b, "Pressure", t, 1.55)
+        a.link.seq, a.link.rank = a.seq, rank
     elseif id == "Recall" or id == "Clutch" then
         mark(arena, a, b, "Shard", t, 3.5)
     elseif id == "Blindside" or id == "Snare" or id == "Pierce" then
@@ -164,7 +172,7 @@ function Links.stopReel(arena, b)
         arena.io.server(b, false)
     end
 end
-function Links.reel(arena, a, b, t, range)
+function Links.reel(arena, a, b, t, range, center)
     if b.frozen or b.down or b.caught or b.bound or b.liftUntil or b.root.Anchored or b.h.Health <= 0 then
         return
     end
@@ -173,6 +181,12 @@ function Links.reel(arena, a, b, t, range)
         return
     end
     local goal = b.root.Position + flat(delta) * math.min(range, delta.Magnitude - 4.6)
+    if center then
+        local relative = a.root.CFrame:PointToObjectSpace(b.root.Position)
+        local focus = a.root.CFrame * V(math.clamp(relative.X * 0.34, -2.35, 2.35), relative.Y, -4.8)
+        local step = focus - b.root.Position
+        goal = b.root.Position + step * math.min(1, range / math.max(step.Magnitude, 0.001))
+    end
     if not clearPath(arena, b.root.Position, goal) then
         return
     end
@@ -308,7 +322,11 @@ function Links.contact(arena, a, c, t, valid)
             return
         end
         if b then
-            arena:hurt(a, b, id == "Skip" and 10 or 12, t, 3, 0.53, false, false, id)
+            local burst = id == "Skip" and Links.marked(a, b, "Knives", t)
+            local origin = b.root.Position
+            if arena:hurt(a, b, id == "Skip" and 10 or 12, t, 3, 0.53, false, false, id) and burst then
+                c.burst = origin - V(0, 3, 0)
+            end
         end
     elseif id == "Clutch" then
         if

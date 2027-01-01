@@ -345,7 +345,19 @@ remote.OnServerEvent:Connect(function(player, cmd, point)
         end
         local time = arena.time
         if time then
-            remote:FireClient(player, "fx", "time", time.owner.char, time.id, t, time.untilTime - t)
+            remote:FireClient(
+                player,
+                "fx",
+                "time",
+                time.owner.char,
+                time.id,
+                t,
+                time.untilTime - t,
+                time.center
+            )
+            if time.echo then
+                remote:FireClient(player, "fx", "echo", time.echo)
+            end
         end
         for _, p in arena.shots do
             remote:FireClient(player, "fx", "shot", p.serial, p.id, p.pos, p.vel, p.left)

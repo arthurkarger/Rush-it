@@ -98,7 +98,7 @@ local status, update, ends, hint, confirm, suspend, indicate = hotbar.new(functi
 end)
 assert(#made == 4 and made[1].Name == "Stand" and made[2].Name == "Defesa" and made[3].Name == "M1")
 status("idle", "Star Platinum")
-assert(#made == 9 and made[5].Name == "Ora Barrage")
+assert(#made == 9 and made[5].Name == "Ora Vortex")
 indicate("Pressure", 2.5)
 update(1)
 indicate(nil)

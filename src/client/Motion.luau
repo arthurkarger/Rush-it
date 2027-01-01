@@ -12,7 +12,7 @@ local prefix = {
     ["Crazy Diamond"] = "Diamond",
 }
 local rushClips =
-    { Star = "Ora", World = "Muda", Green = "Vine", Silver = "Sword", Crimson = "Crimson", Diamond = "Dora" }
+    { Star = "Ora", World = "Kick", Green = "Vine", Silver = "Sword", Crimson = "Crimson", Diamond = "Dora" }
 local function smooth(x)
     x = math.clamp(x, 0, 1)
     return x * x * (3 - 2 * x)
@@ -38,6 +38,52 @@ local function sample(name, u)
         CF(0, 0, -value(20)),
         CF(0, 0, -value(21)),
     }
+end
+-- Body motion is authored in the same contact clock as the damage.
+-- Interpolate the preparation and recovery separately so fast hits keep
+-- their apex even if presentation skips a frame.
+local function orbit(move, t)
+    if t < 1.4 then
+        local i = t < 0.91 and 1 or t < 1.2 and 2 or 3
+        local u = t - move.beats[i]
+        local side = i == 2 and -1 or 1
+        local weight = 1 - smooth(math.abs(u) / 0.15)
+        local pose = sample(i == 2 and "Jab2" or "Jab1", math.clamp(0.51 + u * 2.5, 0, 1))
+        pose[1] *= CF(-side * (1 - weight) * 0.72, 0, -0.47 * weight) * A(
+            -0.18 * weight,
+            side * (0.53 - weight * 0.85),
+            0
+        )
+        return pose
+    elseif t < 3.63 then
+        local phase = (t - move.beats[4]) / 0.24
+        local pose = sample("Ora", phase % 1)
+        pose[1] *= CF(0.4 * sin(phase * pi * 0.5), 0.33 * sin(phase * pi / 3), -0.24) * A(
+            0,
+            0.2 * sin(phase * pi * 0.5),
+            0
+        )
+        return pose
+    elseif t < 4.08 then
+        local u = (t - 3.63) / 0.45
+        local pose = sample("Upper", u)
+        pose[1] *= CF(0, 1.14 * smooth(u), -0.31) * A(0.19 * sin(pi * u), 0, 0)
+        return pose
+    else
+        local rise = smooth((t - 4.08) / 0.33)
+        local fall = smooth((t - 4.41) / 0.18)
+        local hold = 1 - smooth((t - 4.64) / 0.43)
+        local pose = sample("Crusher", 0.26 * rise + 0.24 * fall + 0.5 * (1 - hold))
+        pose[1] *= CF(0, (1.14 + rise * 2.75 - fall * 4.55) * hold, -0.54 * fall * hold) * A(
+            -0.31 * fall * hold,
+            0,
+            0
+        )
+        for j = 3, 4 do
+            pose[j] = pose[j]:Lerp(A(2.87 - 1.67 * fall, 0, (j == 3 and -1 or 1) * 0.29), rise * hold)
+        end
+        return pose
+    end
 end
 -- Keep the point of the rapier aligned with the same hit clock as the unarmed combo.
 local function fencing(mode, t, combo, kind)
@@ -149,6 +195,9 @@ function Motion.solve(s, t, now, root, dt)
                 0.18 * snap
             )
             pose[5] *= A(1.71 * snap + 0.75 * wind, 0.13, -0.20 * snap)
+            local twist = smooth((t - 0.04) / 0.19) * (1 - smooth((t - 0.24) / 0.29))
+            pose[1] *= A(0, 0.63 * twist, -0.36 * twist)
+            pose[2] *= A(0, -0.13 * twist, 0.31 * twist)
             pose[6] *= A(-0.59 * snap, 0, 0.23 * snap)
             pose[3] *= A(-0.84 * snap, 0, 0.61 * snap)
             pose[4] *= A(0.72 * snap, 0, -0.15 * snap)
@@ -210,11 +259,30 @@ function Motion.solve(s, t, now, root, dt)
                 end
             end
         elseif beat and t > 0.6 then
-            pose = if t < 4.16
-                then sample("Ora", ((t - 0.79) / 0.28) % 1)
-                else sample("Crusher", (t - 4.16) / 0.86)
+            pose = orbit(m, t)
         elseif id == "Roller" and t > 0.79 then
-            pose = if t < 2.69 then sample("Muda", (t / 0.22) % 1) else sample("Crusher", (t - 2.69) / 0.74)
+            pose = if t < 2.69
+                then sample("Muda", ((t - 0.96) / 0.44) % 1)
+                else sample("Crusher", (t - 2.69) / 0.74)
+            local lean = smooth((t - 0.79) / 0.16) * (1 - smooth((t - 3.1) / 0.36))
+            pose[1] *= A(-0.86 * lean, 0, 0)
+        elseif id == "Crusher" then
+            local lift = smooth(t / 0.285)
+            local strike = smooth((t - 0.285) / 0.135)
+            local hold = 1 - smooth((t - 0.48) / 0.39)
+            pose = sample(id, 0.26 * lift + 0.24 * strike + 0.5 * (1 - hold))
+            pose[1] *= CF(0.34 * lift * hold, (1.85 * lift - 2.53 * strike) * hold, -0.55 * strike * hold)
+            pose[3] *= A(0.49 * (lift - strike) - 0.32 * strike * hold, 0, 0)
+        elseif id == "WorldStop" or id == "StarStop" then
+            local strength = smooth(t / m.hit) * (1 - smooth((t - m.hit) / 0.39))
+            local twist = id == "StarStop" and 1 or -1
+            pose = sample(id, u)
+            pose[1] *= CF(0, strength * (twist == 1 and 0.81 or 1.67), 0) * A(0, twist * 0.31 * strength, 0)
+            pose[2] *= A(0, -twist * 0.31 * strength, 0)
+            if twist < 0 then
+                pose[3] = pose[3]:Lerp(A(0.47, 0, 1.9), strength)
+                pose[4] = pose[4]:Lerp(A(0.47, 0, -1.9), strength)
+            end
         else
             pose = sample(id, u)
         end
@@ -224,7 +292,9 @@ function Motion.solve(s, t, now, root, dt)
         elseif id == "Knives" then
             local release = smooth((t - m.hit + 0.115) / 0.115) * (1 - smooth((t - m.hit) / 0.23))
             pose[1] *= A(0, -0.37 * release, 0.08 * release)
-            pose[4] *= A(0.39 * release, 0, 0.32 * release)
+            local open = smooth(t / 0.14) * (1 - release) * (1 - smooth((t - m.hit) / 0.2))
+            pose[3] = pose[3]:Lerp(A(0.55, 0, 1.45), open):Lerp(A(1.62, -0.18, -0.27), release)
+            pose[4] = pose[4]:Lerp(A(0.55, 0, -1.45), open):Lerp(A(1.62, 0.18, 0.27), release)
         elseif id == "Epitaph" then
             local brace = smooth(t / m.hit) * (1 - smooth((t - m.hit) / 0.29))
             pose[1] *= CF(0, -0.21 * brace, 0.22 * brace) * A(0, 0.39 * brace, 0)
@@ -260,15 +330,57 @@ function Motion.solve(s, t, now, root, dt)
         travel = math.max(s.entry or 0, smooth(t / Flow.wind * 1.19))
         if not blade then
             if t < Flow.wind then
-                pose = sample("Wind", t / Flow.wind)
+                local u = t / Flow.wind
+                pose = sample("Wind", u)
+                if style == "World" then
+                    local chamber = sample("Kick", 0)
+                    for j = 1, 8 do
+                        pose[j] = pose[j]:Lerp(chamber[j], smooth((u - 0.55) / 0.45))
+                    end
+                elseif style == "Star" then
+                    pose[1] *= CF(0, 0.48 * sin(pi * u), 0.42 * sin(pi * u))
+                    pose[3] *= A(0, 0, 1.24 * sin(pi * u))
+                    pose[4] *= A(0, 0, -1.24 * sin(pi * u))
+                end
             else
-                pose = sample(rushClips[style], ((t - Flow.wind) / (Flow.rate(s.kind) * 2)) % 1)
+                local phase = (t - Flow.wind) / Flow.rate(s.kind)
+                pose = sample(rushClips[style], (phase * 0.5) % 1)
+                if style == "World" then
+                    pose[1] *= CF(0, 0.27, -0.34) * A(
+                        -0.21,
+                        0.34 * math.cos(phase * pi),
+                        0.09 * sin(phase * pi)
+                    )
+                elseif style == "Star" then
+                    pose[1] *= CF(0.38 * sin(phase * pi / 3), 0.22 * math.cos(phase * pi / 3), -0.28)
+                end
             end
         end
     elseif mode == "finish" then
         travel = 1 - smooth((t - 0.32) / 0.30)
         if not blade then
-            pose = sample("Finish", t / Flow.finish)
+            if style == "World" then
+                local u = smooth(t / Flow.finishHit)
+                local recover = smooth((t - Flow.finishHit) / 0.33)
+                local spin = 2 * pi * u
+                local leg = smooth(t / 0.15) * (1 - recover)
+                pose = sample("Kick", 0)
+                local rest = sample("WorldRest", 0)
+                for j = 1, 8 do
+                    pose[j] = pose[j]:Lerp(rest[j], recover)
+                end
+                pose[1] = A(0, spin, 0) * CF(0, 0.67 * leg, -0.43 * leg) * A(0.24 * leg, 0, -0.45 * leg)
+                pose[5] = pose[5]:Lerp(A(1.46, 0, -0.24), leg)
+                pose[6] *= A(-0.44 * leg, 0, 0)
+            else
+                pose = sample("Finish", t / Flow.finish)
+                if style == "Star" then
+                    local hit = smooth(t / Flow.finishHit) * (1 - smooth((t - Flow.finishHit) / 0.29))
+                    pose[1] *= CF(0, 0, -0.55 * hit) * A(-0.19 * hit, 0, 0)
+                    pose[3] = pose[3]:Lerp(A(1.64, 0, -0.39), hit)
+                    pose[4] = pose[4]:Lerp(A(1.64, 0, 0.39), hit)
+                end
+            end
             local p = Flow.pattern(s.kind)
             local accent = smooth(t / Flow.finishHit) * (1 - smooth((t - Flow.finishHit) / 0.26))
             pose[1] *= CF(p[7] * accent, (p[5] - 20) * 0.025 * accent, -0.28 * accent) * A(
@@ -335,9 +447,14 @@ function Motion.solve(s, t, now, root, dt)
         offset = offset:Lerp(V(0.42, 0.05, 1.25), s.recoil)
         pose[1] *= A(0.71 * s.recoil, 0, -0.29 * s.recoil)
     end
+    if s.cast and s.cast.id == "Crusher" and s.cast.air then
+        local slam = smooth((t - 0.26) / 0.16) * (1 - smooth((t - 0.48) / 0.33))
+        offset -= V(0, math.clamp(s.airGap or 0, 0, 9) * slam, 0.65 * slam)
+    end
     if s.cast and s.cast.id == "Roller" then
         local rise = smooth(t / 0.74) * (1 - smooth((t - 3.06) / 0.49))
-        local goal = root:PointToObjectSpace(s.cast.dest) + V(0, 8.7 + 0.14 * sin(30 * t), 1)
+        local jump = smooth(t / 0.57) * (1 - smooth((t - 0.62) / 0.34))
+        local goal = root:PointToObjectSpace(s.cast.dest) + V(0, 8.7 + 10.5 * jump + 0.14 * sin(30 * t), 1)
         offset = offset:Lerp(goal, rise)
     end
     s.travel = travel

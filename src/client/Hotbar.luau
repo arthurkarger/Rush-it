@@ -71,7 +71,6 @@ local function slot(row, i, title: string, key, tint, shade, icon)
     local long = #title > 11 and icon ~= nil
     local caption = if not long
         then title
-        elseif icon == "Beatdown" then "Final Ora Ora\nBarrage"
         elseif icon == "Web" then "20 Meter\nEmerald Splash"
         else title:gsub(" ", "\n", 1)
     if long and emblem then
@@ -371,18 +370,14 @@ function Hotbar.new(send)
             ui("UICorner", cover, { CornerRadius = UDim.new(0, 8) })
             local counter = label(b, "", px(12, 23), px(70, 37))
             counter.ZIndex = 6
-            local guide = ui(
-                "Frame",
-                b,
-                {
-                    Name = "FollowUp",
-                    Position = px(-2, -2),
-                    Size = px(98, 98),
-                    BackgroundTransparency = 1,
-                    Visible = false,
-                    ZIndex = 5,
-                }
-            )
+            local guide = ui("Frame", b, {
+                Name = "FollowUp",
+                Position = px(-2, -2),
+                Size = px(98, 98),
+                BackgroundTransparency = 1,
+                Visible = false,
+                ZIndex = 5,
+            })
             ui("UICorner", guide, { CornerRadius = UDim.new(0, 13) })
             local edge = ui("UIStroke", guide, { Color = rgb(255, 228, 137), Thickness = 2.4 })
             abilities[key] = {

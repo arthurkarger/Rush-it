@@ -58,7 +58,7 @@ local function touchTarget(cam, id)
         if
             visible
             and distance < limit
-            and d.Magnitude <= (id == "Restore" and linkedTarget == model and 30 or Moves.range[id] or Moves.aim[id])
+            and d.Magnitude <= (id == "Restore" and linkedTarget == model and 30 or id == "Roller" and Moves.rollerAim or Moves.range[id] or Moves.aim[id])
             and not workspace:Raycast(root.Position, d, floorParams)
         then
             limit, best = distance, r.Position
@@ -128,7 +128,11 @@ local hud, updateBar, cooldowns, hint, confirm, suspend, indicate = Hotbar.new(f
             point = result and result.Position or ray.Origin + ray.Direction * 95
             local stand = live[me.Character]
             local m = stand and Moves.sets[stand.kind][command == "press" and "E" or command]
-            if (touch or Lock.active) and m and (Moves.range[m.id] or Moves.aim[m.id]) then
+            if
+                (touch or Lock.active)
+                and m
+                and (Moves.range[m.id] or Moves.aim[m.id] or m.id == "Roller")
+            then
                 point = touchTarget(cam, m.id) or point
             end
         end
@@ -343,7 +347,7 @@ Run:BindToRenderStep("StandDisplay", Enum.RenderPriority.Camera.Value + 1, funct
             end
             s.frozen = frozen
             -- Measure the local drop on the island, rooftops and sloping path.
-            if s.variant == "Slam" then
+            if s.variant == "Slam" or s.cast and s.cast.id == "Crusher" and s.cast.air then
                 local floor = workspace:Raycast(root.Position, Vector3.new(0, -11, 0), floorParams)
                 s.airGap = floor and root.Position.Y - floor.Position.Y - 3 or 5.5
             end

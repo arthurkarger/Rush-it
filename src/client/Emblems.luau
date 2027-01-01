@@ -297,6 +297,42 @@ local function symbol(id, accent)
                 60 + j * 7
             )
         end
+    elseif id == "Muda" then
+        -- Sweeping boot with a contrasting sole.
+        add(
+            light,
+            6,
+            60,
+            28,
+            39,
+            58,
+            38,
+            85,
+            46,
+            52,
+            44,
+            30,
+            49,
+            16,
+            61,
+            41,
+            74,
+            63,
+            75,
+            85,
+            65,
+            71,
+            80,
+            37,
+            83,
+            11,
+            72
+        )
+        add(dark, 21, 22, 49, 14, 63, 41, 82, 43, 94, 54, 89, 64, 62, 68, 35, 61)
+        add(accent, 25, 23, 47, 19, 58, 43, 80, 47, 88, 54, 68, 58, 39, 55)
+        add(paper, 32, 28, 46, 25, 52, 38, 37, 41)
+        add(metal, 39, 57, 68, 61, 90, 55, 86, 61, 63, 65, 40, 60)
+        flash(82, 38, 14, paper)
     elseif id == "Knives" then
         for i = -1, 1 do
             local x = 50 + i * 24
@@ -359,9 +395,6 @@ local function symbol(id, accent)
                 add(accent, 7, 28 + i * 17, 73, 23 + i * 14, 24, 32 + i * 18)
             end
             fist(59, 49, accent)
-            if id == "Muda" then
-                flash(76, 22, 18, paper)
-            end
         end
     end
     return list

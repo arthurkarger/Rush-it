@@ -192,6 +192,7 @@ env.RaycastParams = {
 }
 env.script = { Parent = {} }
 env.script.Parent.Links = lua.load(fs.readFile("src/server/Links.luau"), { environment = env })()
+env.script.Parent.Duels = lua.load(fs.readFile("src/server/Duels.luau"), { environment = env })()
 env.script.Parent.Arena = lua.load(fs.readFile("src/server/Arena.luau"), { environment = env })()
 for _, module in { "Breakables", "Practice", "Finds" } do
     env.script.Parent[module] =
@@ -250,9 +251,9 @@ for i = 1, 87 do
     tick(1.6 + i * 0.02)
 end
 assert(math.abs(target.hum.Health - 76.95) < 0.001)
-assert(
-    rear.hum.Health == 100 and side.hum.Health == 100 and far.hum.Health == 100 and caster.hum.Health == 100
-)
+assert(rear.hum.Health == 100 and side.hum.Health == 100 and caster.hum.Health == 100)
+-- At 12 studs, without a floor for the pull, only the gust and end wave reach.
+assert(math.abs(far.hum.Health - 93.15) < 0.001)
 tick(4)
 side.root.Position = r.Vector3.new(201, -12, 91)
 tick(4.01)

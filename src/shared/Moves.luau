@@ -1,5 +1,6 @@
 -- One authoritative order for input, emblems, server clocks and animation cues.
 local Moves = { keys = { "E", "R", "T", "Y", "G" }, byId = {}, sets = {} }
+Moves.rollerAim = 25
 Moves.range =
     { Bind = 36, Grapple = 58, Restore = 13, Prison = 8, Skip = 18, Blindside = 16, Clutch = 8, Snare = 32 }
 Moves.aim = { Knives = 76, Blade = 92, Recall = 36, Splash = 64 }
@@ -26,6 +27,69 @@ Moves.recovery = {
 Moves.air = { Crusher = true, Breaker = true, Slash = true, Impale = true, Skip = true }
 -- Launches lead into a single aerial basic attack or one of the air finishers.
 Moves.finish = { Ora = 0.34, Muda = 0.35 }
+-- Geometry is shared by the preview, the authoritative cast and late joiners.
+Moves.stopRadius = { StarStop = 28, WorldStop = 46 }
+Moves.fissure = { { 0.53, 10, 4.5 }, { 0.64, 16, 5.5 }, { 0.75, 22, 6.5 } }
+Moves.crashRadius = 14
+Moves.rollerRadius = 22
+Moves.rollerEnd = 3.06
+function Moves.rollerFront(age)
+    return math.min(Moves.rollerRadius, 12 + math.max(0, age - Moves.rollerEnd) * 30)
+end
+Moves.collapse = 4.59
+Moves.oraReach = 15
+Moves.heelRadius = 10
+Moves.fingerReach = 24
+Moves.fork = 5
+Moves.knifeBurst = 9
+Moves.echoRadius = 8
+-- Stop a fast projectile exactly at field entry even when a frame spans both edges.
+function Moves.flight(field, pos, vel, dt)
+    if not field or not field.center or not Moves.stopRadius[field.id] then
+        return dt
+    end
+    local rel = pos - field.center
+    local c = rel:Dot(rel) - Moves.stopRadius[field.id] ^ 2
+    if c <= 0.001 then
+        return 0
+    end
+    local a, b = vel:Dot(vel), rel:Dot(vel)
+    local disc = b * b - a * c
+    if b >= 0 or disc < 0 or a < 0.001 then
+        return dt
+    end
+    return math.min(dt, math.max(0, (-b - math.sqrt(disc)) / a))
+end
+function Moves.knifeOffset(i, stopped)
+    local wing = math.abs(i)
+    local span = if stopped then 3.4 else 2.15
+    return Vector3.new(i * span, 0.42 + (wing == 0 and 0 or wing == 1 and 2.65 or 1.45), 0)
+end
+-- Anticipation, a staccato pair of hooks, flurry, rising strike, hammer.
+Moves.oraBeats = {
+    0.75,
+    1.06,
+    1.31,
+    1.49,
+    1.61,
+    1.73,
+    1.85,
+    1.97,
+    2.09,
+    2.21,
+    2.33,
+    2.45,
+    2.57,
+    2.69,
+    2.81,
+    2.93,
+    3.05,
+    3.17,
+    3.29,
+    3.41,
+    3.53,
+    3.85,
+}
 Moves.vaultHit = 0.39
 Moves.gripHit = 0.55
 Moves.skipHit = 0.23
@@ -52,17 +116,17 @@ local function moves(kind, color, list)
     end
 end
 moves("Star Platinum", 0xB483FF, {
-    { "Ora", "Ora Barrage", 8, 0.22, 1.4 },
-    { "Crusher", "Skull Crusher", 10, 0.42, 0.93 },
-    { "Finger", "Star Finger", 12, 0.34, 0.8 },
-    { "StarStop", "Time Stop", 31, 0.64, 1.04 },
-    { "Beatdown", "Final Ora Ora Barrage", 8, 0.32, 5.12 },
+    { "Ora", "Ora Vortex", 8, 0.22, 1.4 },
+    { "Crusher", "Meteor Break", 10, 0.42, 0.93 },
+    { "Finger", "Star Pincer", 12, 0.34, 0.8 },
+    { "StarStop", "Star Pulse", 31, 0.64, 1.04 },
+    { "Beatdown", "Final Orbit", 8, 0.32, 5.12 },
 })
 moves("The World", 0xFFD050, {
-    { "Muda", "Muda Barrage", 8, 0.22, 1.4 },
-    { "Knives", "Knife Volley", 9, 0.26, 0.73 },
-    { "Skip", "Time Skip", 11, Moves.skipHit, 0.57 },
-    { "WorldStop", "Time Stop", 36, 0.79, 1.21 },
+    { "Muda", "Muda Cyclone", 8, 0.22, 1.4 },
+    { "Knives", "Knife Crown", 9, 0.26, 0.73 },
+    { "Skip", "Rift Step", 11, Moves.skipHit, 0.57 },
+    { "WorldStop", "World Stop", 36, 0.79, 1.21 },
     { "Roller", "Road Roller", 8, 0.96, 3.55 },
 })
 moves("Hierophant Green", 0x57F8AA, {
@@ -93,6 +157,7 @@ moves("Crazy Diamond", 0xFF89B6, {
     { "Recall", "Shard Recall", 12, 0.33, 0.89 },
     { "Prison", "Restorative Beatdown", 8, 0.43, 2.48 },
 })
+Moves.byId.Beatdown.beats = Moves.oraBeats
 -- Advance in studs, contact height velocity, lateral bias, body lead,
 -- torso turn (degrees), anticipation depth. Authored per action, including
 -- non-damaging casts. The server alone applies steps and knockback.

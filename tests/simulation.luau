@@ -457,6 +457,7 @@ do
         service.TouchEnabled = lite
         env.script.Parent.Effects = loadMod("Effects", env)
         env.script.Parent.Techniques = loadMod("Techniques", env)
+        env.script.Parent.DuelEffects = loadMod("DuelEffects", env)
         local battle = loadMod("Battle", env)
         local cam = {
             CFrame = CF(0, 4, 15),
@@ -486,6 +487,8 @@ do
                 dest = V(0, 0, -9),
                 target = char,
                 connected = true,
+                aimed = V(0, 3, -6),
+                marked = true,
             }
             if m.barrage then
                 item.cast = nil
@@ -501,6 +504,11 @@ do
                 end
                 battle.actor(item, root, t)
                 tick(t)
+            end
+            if m.barrage then
+                item.mode, item.contact, item.start = "finish", 1, m.length
+                battle.actor(item, root, m.length + 0.22)
+                item.start = 0
             end
             battle.clear(item)
             item.cast = nil
@@ -552,6 +560,9 @@ do
         battle.event("web", char, root.Position)
         for _, id in { "StarStop", "WorldStop", "Erase" } do
             battle.event("time", char, id, 0, 5)
+            if id == "StarStop" then
+                battle.event("echo", V(0, 3, -6))
+            end
             attr.FrozenAt = 1
             attr.Bound = true
             attr.Erased = id == "Erase"
@@ -573,6 +584,17 @@ do
         battle.confirm(char, root.Position, true, "Star Platinum", "Upper", char)
         for _, id in { "Blade", "Counter", "Prison", "Dash", "Knives" } do
             battle.confirm(char, root.Position, id == "Counter" or id == "Blade", "King Crimson", id, char)
+        end
+        for _, mode in { "rift", "fault", "hammer", "dive", "roller", "echo" } do
+            local world = mode == "roller" or mode == "rift"
+            battle.event(
+                "rupture",
+                V(0, 0, -8),
+                world and "The World" or "Star Platinum",
+                mode == "roller" and 22 or 9,
+                V(0, 0, -1),
+                mode
+            )
         end
         battle.event("rebound", V(0, 3, -31), V(0, 0, 1), "The World", true)
         for i = 1, 9 do

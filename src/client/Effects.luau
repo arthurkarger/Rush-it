@@ -233,6 +233,9 @@ function FX.bind(s)
     s.aura = sparks(torso, accent, 0, 0.54, 0.86, 2.7)
     s.aura.Rate = 6
     s.trails = { trail(s.parts["Right Arm"], false, s.kind), trail(s.parts["Left Arm"], false, s.kind) }
+    if s.kind == "The World" then
+        s.boots = { trail(s.parts["Right Leg"], false, s.kind), trail(s.parts["Left Leg"], false, s.kind) }
+    end
     if s.kind == "King Crimson" then
         -- Epitaph's two eyes are centred at (+/-3.67, 10.19, 20.05)
         -- in the sculpt's front view. Attach the glints to the actual head.
@@ -406,8 +409,8 @@ end
 
 -- A fan of actual R6 arm copies follows staggered, outward-curving trajectories.
 local function echoes(s, t)
-    local beat = s.cast and s.cast.id == "Beatdown" and s.cast.target and t > 0.66 and t < 4.22
-    local active = not s.distant and (s.mode == "rush" or beat) and t >= 0.135
+    local beat = s.cast and s.cast.id == "Beatdown" and s.cast.target and t > 1.38 and t < 3.63
+    local active = not s.distant and (s.mode == "rush" and s.kind ~= "The World" or beat) and t >= 0.135
     if not active and not s.echoing then
         return
     end
@@ -436,7 +439,15 @@ local function echoes(s, t)
             goal = V(sin(theta) * 1.32, 0.36 + 1.04 * cos(theta), -2.56 - 0.34 * sin(theta * 3))
         end
         local bend = V(side * (0.76 + 0.4 * cos(theta)), 0.74 * sin(theta), 0)
-        if s.kind == "Crazy Diamond" then
+        if s.kind == "Star Platinum" then
+            local spread = beat and 1.25 or (1.54 + 0.87 * math.max(0, 1 - t / 0.55))
+            bend = V(side * spread, 1.25 * cos(theta), -0.52)
+            goal = V(
+                side * spread * (0.7 + 0.47 * sin(theta)),
+                0.24 + 1.46 * cos(theta),
+                -4.05 - 0.63 * sin(2 * theta)
+            )
+        elseif s.kind == "Crazy Diamond" then
             bend = V(side * 1.16, 0.67 * cos(theta), 0)
             goal = V(0.62 * side, 0.68 + 0.77 * sin(theta), -3.46)
         elseif s.epitaph then
@@ -512,8 +523,15 @@ function FX.animate(s, t, now, visible)
     s.glow.OutlineColor = attacking and accent or rgb(19, 11, 40)
     s.lamp.Brightness = visible * (casting and 1.6 or (0.66 + 0.19 * math.sin(now * 3)))
     s.aura.Enabled = visible > 0.6
+    local kicking = s.boots and (s.mode == "rush" or s.mode == "finish" or s.cast and s.cast.id == "Skip")
+        or false
+    if s.boots then
+        for _, boot in s.boots do
+            boot.Enabled = kicking and visible > 0.3
+        end
+    end
     for _, trailObj in s.trails do
-        trailObj.Enabled = attacking
+        trailObj.Enabled = attacking and not kicking
     end
     echoes(s, t)
 end

@@ -84,6 +84,9 @@ function Display.draw(s, root, now, dt)
         s.contact = step
         local blade = s.kind == "Silver Chariot"
         local arm = poses[(blade or step % 2 == 1) and "Right Arm" or "Left Arm"]
+        if s.kind == "The World" and (rapid or s.mode == "finish") then
+            arm = poses[step % 2 == 1 and "Right Leg" or "Left Leg"]
+        end
         local tip = arm * Vector3.new(0, blade and -3.25 or -1.1, 0)
         -- Wind at the wrist is predictive. Only a server hit creates impact and shake.
         if not rapid or not s.distant and step % 3 == 1 then
