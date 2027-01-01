@@ -191,6 +191,7 @@ env.RaycastParams = {
     end,
 }
 env.script = { Parent = {} }
+env.script.Parent.Fates = lua.load(fs.readFile("src/server/Fates.luau"), { environment = env })()
 env.script.Parent.Links = lua.load(fs.readFile("src/server/Links.luau"), { environment = env })()
 env.script.Parent.Duels = lua.load(fs.readFile("src/server/Duels.luau"), { environment = env })()
 env.script.Parent.Arena = lua.load(fs.readFile("src/server/Arena.luau"), { environment = env })()

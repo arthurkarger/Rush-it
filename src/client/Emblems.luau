@@ -137,11 +137,14 @@ local function symbol(id, accent)
         end
         add(paper, 7, 65, 48, 76, 93, 61, 53, 89)
         emerald(51, 40, 21)
+        emerald(22, 53, 12)
+        emerald(80, 53, 12)
     elseif id == "Blindside" then
         for i = 0, 2 do
             local x = i * 18
             add(i == 2 and paper or accent, 10 + x, 23, 40 + x, 48, 11 + x, 83, 26 + x, 47)
         end
+        add(paper, 8, 73, 86, 24, 76, 38, 15, 77)
         flash(77, 51, 17, light)
     elseif id == "Clutch" or id == "Breaker" or id == "Restore" then
         if id == "Clutch" then
@@ -227,7 +230,13 @@ local function symbol(id, accent)
             emerald(24, 65, 19)
             emerald(79, 38, 20)
         end
-        emerald(51, 49, 33)
+        if id == "Web" then
+            orb(accent, 51, 49, 32)
+            orb(dark, 51, 49, 26)
+            emerald(51, 49, 19)
+        else
+            emerald(51, 49, 30)
+        end
     elseif id == "Bind" or id == "Grapple" then
         for i = 1, 3 do
             local x = i * 14
@@ -255,7 +264,11 @@ local function symbol(id, accent)
         end
         if id == "Bind" then
             add(paper, 15, 54, 79, 43, 81, 51, 19, 63)
+            for _, x in { 19, 51, 83 } do
+                emerald(x, 50, 11)
+            end
         else
+            add(paper, 25, 80, 68, 10, 84, 36, 69, 30, 49, 73)
             flash(74, 18, 19, paper)
         end
     elseif id == "Armor" then
@@ -274,6 +287,9 @@ local function symbol(id, accent)
                 local y = 13 + 20 * i
                 add(accent, 6, y + 11, 91, y - 6, 93, y, 13, y + 15)
             end
+        else
+            add(accent, 8, 27, 15, 9, 22, 19, 43, 13, 18, 32)
+            add(accent, 91, 72, 84, 92, 76, 82, 55, 87, 82, 69)
         end
     elseif id == "Skip" then
         orb(accent, 29, 36, 21)
@@ -378,9 +394,11 @@ local function symbol(id, accent)
             add(metal, 28, 72 - i * 7, 89 - i * 3, 22, 35, 75 - i * 7)
         end
         if id == "Impale" then
+            add(paper, 9, 89, 71, 25, 76, 31, 24, 84)
             flash(76, 32, 25, accent)
         else
             add(accent, 9, 94, 84, 13, 93, 11, 30, 86)
+            add(paper, 13, 16, 34, 25, 86, 87, 71, 79)
         end
     else
         if id == "Beatdown" then

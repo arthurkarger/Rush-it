@@ -95,7 +95,33 @@ Moves.gripHit = 0.55
 Moves.skipHit = 0.23
 Moves.tripDelay = 0.24
 Moves.tripLife = 5
-Moves.tripRadius = 5.5
+Moves.tripRadius = 4.65
+Moves.gardenRange = 24
+Moves.gardenRadius = 20
+Moves.gardenClose = 4.2
+Moves.gardenEnd = 5.05
+Moves.gardenCore = 10
+Moves.branchRadius = 11
+Moves.swingRadius = 8.5
+Moves.eraseWidth = 3.2
+Moves.eraseDelay = 0.33
+Moves.replyHit = 0.58
+Moves.replyEnd = 0.95
+Moves.replyRadius = 11
+Moves.cutRadius = 12
+Moves.spikeRadius = 10
+Moves.shotGap = 0.105
+function Moves.bloom(pos, axis)
+    return { pos, pos + axis * 4.5, pos - axis * 4.5 }
+end
+function Moves.gem(i)
+    local ang = (i - 1) * math.pi * 2 / 3
+    return Vector3.new(math.sin(ang) * 3.2, 0.46 + math.cos(ang) * 2.5, 0)
+end
+function Moves.front(age)
+    local f = math.clamp((age - Moves.gardenClose) / (Moves.gardenEnd - Moves.gardenClose), 0, 1)
+    return Moves.gardenRadius + (Moves.gardenCore - Moves.gardenRadius) * f
+end
 local function moves(kind, color, list)
     local set = { color = color }
     Moves.sets[kind] = set
@@ -130,11 +156,11 @@ moves("The World", 0xFFD050, {
     { "Roller", "Road Roller", 8, 0.96, 3.55 },
 })
 moves("Hierophant Green", 0x57F8AA, {
-    { "Snare", "Emerald Snare", 9, 0.18, 0.56 },
-    { "Splash", "Emerald Splash", 10, 0.38, 0.99 },
-    { "Bind", "Tentacle Bind", 15, 0.45, 0.94 },
-    { "Grapple", "Tentacle Grapple", 12, 0.32, 1.16 },
-    { "Web", "20 Meter Emerald Splash", 8, 0.72, 1.23 },
+    { "Snare", "Jade Bloom", 9, 0.18, 0.56 },
+    { "Splash", "Prism Volley", 10, 0.38, 0.99 },
+    { "Bind", "Vine Relay", 15, 0.45, 0.94 },
+    { "Grapple", "Vine Vault", 12, 0.32, 1.16 },
+    { "Web", "Emerald Eclipse", 8, 0.72, 1.23 },
 })
 moves("Silver Chariot", 0x99DDFF, {
     { "Fleche", "Rising Flèche", 8, 0.18, 0.69 },
@@ -144,11 +170,11 @@ moves("Silver Chariot", 0x99DDFF, {
     { "Blade", "Last Shot", 8, 0.32, 0.76 },
 })
 moves("King Crimson", 0xFF547D, {
-    { "Blindside", "Blindside", 9, 0.24, 0.62 },
-    { "Impale", "Impale", 15, 0.39, 1.1 },
-    { "Erase", "Time Erasure", 24, 0.52, 0.86 },
-    { "Chop", "Chop", 10, 0.21, 0.62 },
-    { "Epitaph", "Fatal Counter", 8, 0.19, 0.5 },
+    { "Blindside", "Split Second", 9, 0.24, 0.62 },
+    { "Impale", "Fate Breaker", 15, 0.39, 1.1 },
+    { "Erase", "Erased Path", 24, 0.52, 0.86 },
+    { "Chop", "Cross Cut", 10, 0.21, 0.62 },
+    { "Epitaph", "Epitaph Reversal", 8, 0.19, 0.5 },
 })
 moves("Crazy Diamond", 0xFF89B6, {
     { "Clutch", "Diamond Grip", 9, 0.21, 0.87 },
@@ -194,6 +220,11 @@ Moves.style = {
 -- The visible nodes and the shot origins of the web share this geometry.
 function Moves.node(center, i)
     local a = i * math.pi / 4
-    return center + Vector3.new(20 * math.cos(a), i % 2 == 0 and 1 or 8, 20 * math.sin(a))
+    return center
+        + Vector3.new(
+            Moves.gardenRadius * math.cos(a),
+            i % 2 == 0 and 1 or 8,
+            Moves.gardenRadius * math.sin(a)
+        )
 end
 return Moves

@@ -337,10 +337,10 @@ remote.OnServerEvent:Connect(function(player, cmd, point)
                 )
             end
             if s.trap and s.trap.expires > t then
-                remote:FireClient(player, "fx", "tripwire", s.char, s.trap.pos, s.trap.expires)
+                remote:FireClient(player, "fx", "tripwire", s.char, s.trap.pos, s.trap.expires, s.trap.axis)
             end
             if s.web then
-                remote:FireClient(player, "fx", "web", s.char, s.web.center)
+                remote:FireClient(player, "fx", "web", s.char, s.web.center, s.web.at)
             end
         end
         local time = arena.time

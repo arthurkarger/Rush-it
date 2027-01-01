@@ -14,7 +14,7 @@ end
 local Motion = loadMod("Motion", {
     game = {
         GetService = function()
-            return { Stands = { Flow = Flow } }
+            return { Stands = { Flow = Flow, Moves = require("../src/shared/Moves") } }
         end,
     },
     script = { Parent = { Clips = clips } },
@@ -458,6 +458,7 @@ do
         env.script.Parent.Effects = loadMod("Effects", env)
         env.script.Parent.Techniques = loadMod("Techniques", env)
         env.script.Parent.DuelEffects = loadMod("DuelEffects", env)
+        env.script.Parent.FateEffects = loadMod("FateEffects", env)
         local battle = loadMod("Battle", env)
         local cam = {
             CFrame = CF(0, 4, 15),
@@ -556,6 +557,34 @@ do
         battle.event("tripwire", char, V(0, 0, -6), 6)
         tick(0.4)
         battle.event("unwire", char)
+        local path = { V(0, 3, -3), V(2, 3, -7), V(3, 3, -9) }
+        battle.event("seam", path, false, 0.33)
+        battle.event("seam", path, true)
+        battle.event("bloom", V(0, 0, -4), V(1, 0, 0))
+        battle.event("relay", path[1], path[3])
+        for _, id in { "cross", "lance", "counter", "garden", "vault", "fall" } do
+            battle.event("fracture", path[1], V(0, 0, -1), id, 11)
+        end
+        attr.Prediction = true
+        tick(0.65)
+        attr.Prediction = nil
+        tick(0.72)
+        item.mode, item.kind, item.move = "skill", "King Crimson", moves.byId.Epitaph
+        item.cast =
+            { id = "Epitaph", reply = true, aimed = V(0, 3, -5), dir = V(0, 0, -1), origin = root.CFrame, target = char }
+        for i = 0, 19 do
+            local t = i * 0.05
+            local pose = Motion.solve(item, t, t, root.CFrame, 0.05)
+            assert(pose.Torso.Position.Magnitude < 30)
+            battle.actor(item, root, t)
+            tick(t)
+        end
+        battle.clear(item)
+        item.cast, item.mode = nil, "idle"
+        battle.event("web", char, root.Position, 0)
+        tick(4.55)
+        tick(5.04)
+        battle.event("clearWeb", char)
         battle.event("rebuild", root.Position)
         battle.event("web", char, root.Position)
         for _, id in { "StarStop", "WorldStop", "Erase" } do

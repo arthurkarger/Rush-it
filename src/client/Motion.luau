@@ -1,6 +1,7 @@
 local clips = require(script.Parent.Clips)
 local Flow = require(game:GetService("ReplicatedStorage").Stands.Flow)
 local CF, A, V = CFrame.new, CFrame.Angles, Vector3.new
+local Moves = require(game:GetService("ReplicatedStorage").Stands.Moves)
 local pi, sin = math.pi, math.sin
 local Motion = {}
 local prefix = {
@@ -155,7 +156,23 @@ function Motion.solve(s, t, now, root, dt)
             or id == "Slash"
             or id == "Pierce"
         travel = close and smooth(t / m.hit * 1.2) * (1 - smooth((t - duration + 0.27) / 0.27)) or 0
-        if id == "Prison" and t > m.hit then
+        if s.cast.reply then
+            local first = smooth(t / 0.23)
+            local second = smooth((t - 0.37) / (Moves.replyHit - 0.37))
+            local hold = 1 - smooth((t - 0.63) / 0.31)
+            local slash = sample("Chop", first * 0.5 + smooth((t - 0.23) / 0.14) * 0.5)
+            local thrust = sample("Impale", 0.29 + second * 0.21 + 0.5 * (1 - hold))
+            pose = {}
+            for j = 1, 8 do
+                pose[j] = slash[j]:Lerp(thrust[j], smooth((t - 0.23) / 0.2))
+            end
+            pose[1] *= CF(0, 0.76 * sin(first * pi) - 0.37 * second * hold, 0) * A(
+                0,
+                hold * (0.83 - 1.31 * first + 0.48 * second),
+                0
+            )
+            pose[4] *= A(-0.36 * second, 0, -0.69 * hold)
+        elseif id == "Prison" and t > m.hit then
             -- The last fist makes contact at 2.12 seconds.
             local endU = if t < 2.12
                 then 0.5 + 0.45 * (t - m.hit) / (2.12 - m.hit)
@@ -201,10 +218,50 @@ function Motion.solve(s, t, now, root, dt)
             pose[6] *= A(-0.59 * snap, 0, 0.23 * snap)
             pose[3] *= A(-0.84 * snap, 0, 0.61 * snap)
             pose[4] *= A(0.72 * snap, 0, -0.15 * snap)
+        elseif id == "Impale" then
+            local coil = smooth(t / 0.26)
+            local drive = smooth((t - 0.26) / 0.13)
+            local hold = 1 - smooth((t - 0.49) / 0.53)
+            pose = sample(id, 0.27 * coil + 0.23 * drive + 0.5 * (1 - hold))
+            local wind = coil - drive
+            pose[1] *= CF(-0.49 * wind, -0.33 * wind, -0.93 * drive * hold) * A(
+                0.18 * wind - 0.15 * drive * hold,
+                0.77 * wind,
+                -0.16 * drive * hold
+            )
+            pose[3] *= A(-0.55 * wind, 0, -0.31 * wind)
+            pose[4] *= A(0.71 * wind - 0.66 * drive * hold, 0, 0.57 * wind)
+            if s.cast.air then
+                pose[1] *= CF(0, 1.27 * wind - math.clamp(s.airGap or 0, 0, 9) * drive * hold, 0) * A(
+                    -0.8 * drive * hold,
+                    0,
+                    0
+                )
+            end
+        elseif id == "Chop" then
+            local right = smooth((t - 0.12) / 0.09)
+            local left = smooth((t - 0.22) / 0.12)
+            local hold = 1 - smooth((t - 0.36) / 0.26)
+            pose = sample("Chop", u)
+            pose[1] *= CF(0.46 * (right - left), 0.25 * left * hold, 0) * A(
+                0,
+                (0.43 * smooth(t / 0.12) - 1.16 * right + 1.19 * left) * hold,
+                0
+            )
+            pose[4] = pose[4]:Lerp(A(1.52, -0.46, 1.38 - 2.25 * left), hold * right)
+        elseif id == "Erase" then
+            local spread = smooth(t / m.hit) * (1 - smooth((t - m.hit) / 0.34))
+            pose = sample(id, u)
+            pose[1] *= CF(0, 1.36 * spread, 0) * A(0, 0.5 * spread, 0.18 * spread)
+            pose[2] *= A(0.39 * spread, -0.47 * spread, 0)
+            pose[3] = pose[3]:Lerp(A(1.11, 0, 1.64), spread)
+            pose[4] = pose[4]:Lerp(A(1.11, 0, -1.64), spread)
         elseif id == "Blindside" then
             local slash = smooth((t - 0.12) / 0.12) * (1 - smooth((t - 0.26) / 0.21))
             pose = sample("Chop", u)
             pose[1] *= CF(0.48 * (1 - slash), -0.31, -0.31 * slash) * A(-0.14, 0.62 * slash, -0.32 * slash)
+            local fade = sin(pi * smooth(t / 0.24))
+            pose[1] *= CF(1.71 * fade, -0.41 * fade, 0.74 * fade) * A(0, 0.93 * fade, -0.32 * fade)
             pose[3] *= A(0.34 * slash, 0.2 * slash, -0.92 * slash)
         elseif id == "Fleche" then
             local up = smooth((t - 0.24) / 0.15) * (1 - smooth((t - 0.42) / 0.25))
@@ -232,11 +289,51 @@ function Motion.solve(s, t, now, root, dt)
             pose[4] = pose[4]:Lerp(A(1.58, -0.35, 0.16), grasp)
             pose[3] = pose[3]:Lerp(A(0.5, -0.78, -1.17), grasp):Lerp(A(1.61, 0, -0.21), hammer)
             pose[8] = CF(0, 0, -0.52 * grasp)
+        elseif id == "Web" then
+            local gather = smooth(t / 0.43)
+            local open = smooth((t - 0.43) / 0.29)
+            local hold = 1 - smooth((t - 0.81) / 0.4)
+            pose = sample(id, u)
+            pose[1] *= CF(0, (1.92 * gather - 0.42 * open) * hold, 0) * A(-0.17 * open * hold, 0, 0)
+            for j = 3, 4 do
+                pose[j] = pose[j]:Lerp(
+                    A(2.28 - 1.43 * open, 0, (j == 3 and 1 or -1) * (-0.43 + 2.39 * open)),
+                    gather * hold
+                )
+            end
+        elseif id == "Splash" then
+            local draw = smooth(t / 0.27) * (1 - smooth((t - 0.61) / 0.35))
+            local pulse = 0
+            for j = 0, 2 do
+                pulse += 1 - smooth(math.abs(t - m.hit - j * Moves.shotGap) / 0.089)
+            end
+            pose = sample(id, u)
+            pose[1] *= CF(0, 0.57 * draw, 0.26 * pulse) * A(0.18 * pulse, -0.25 * draw, 0)
+            for j = 3, 4 do
+                pose[j] = pose[j]:Lerp(
+                    A(1.57 - 0.19 * pulse, 0, (j == 3 and 1 or -1) * (1.14 - 0.92 * pulse)),
+                    draw
+                )
+            end
+        elseif id == "Grapple" then
+            local swing = math.clamp((t - m.hit) / 0.67, 0, 1)
+            local kick = smooth((t - 0.76) / 0.23) * (1 - smooth((t - 1) / 0.16))
+            pose = sample(id, u)
+            pose[1] *= A(-0.54 * sin(swing * pi) + 0.28 * kick, 0.43 * kick, 0.49 * sin(swing * pi))
+            pose[5] = pose[5]:Lerp(A(1.66, 0, -0.28), kick)
+            pose[6] *= A(-0.54 * sin(swing * pi), 0, 0.31 * kick)
+        elseif id == "Bind" then
+            local twist = sin(pi * smooth(t / m.hit))
+            local knot = smooth((t - 0.27) / 0.18) * (1 - smooth((t - 0.51) / 0.39))
+            pose = sample(id, u)
+            pose[1] *= CF(-0.68 * twist, 0.31 * twist, -0.78 * knot) * A(-0.21 * knot, -0.57 * twist, 0)
+            pose[3] *= A(0.38 * knot, 0, 0.65 * twist - 0.39 * knot)
         elseif id == "Snare" then
             local sweep = smooth(t / m.hit) * (1 - smooth((t - m.hit - 0.04) / 0.3))
             pose = sample("Bind", u)
             pose[1] *= CF(0, -0.36 * sweep, 0) * A(-0.24 * sweep, 0, 0)
-            pose[4] *= A(-0.37 * sweep, 0, 0.44 * sweep)
+            pose[1] *= A(0, 0.38 * sweep, 0)
+            pose[4] *= A(-0.37 * sweep, 0, 0.89 * sweep)
             pose[3] *= A(0.98 * sweep, 0, -0.41 * sweep)
         elseif id == "Slash" and t < m.hit then
             local from = sample("SilverRest", 0)
@@ -469,6 +566,17 @@ function Motion.solve(s, t, now, root, dt)
     end
     s.base = s.base:Lerp(root, 1 - math.exp(-dt * (12 + 45 * travel)))
     local body = s.base * CF(offset) * pose[1]
+    if s.cast and s.cast.reply then
+        local at = s.cast.aimed
+        local d = at - root.Position
+        if d.Magnitude > 0.2 then
+            local axis = CFrame.lookAt(at, at + d.Unit)
+            local orbit = smooth((t - 0.13) / 0.39)
+            local blend = smooth(t / 0.18) * (1 - smooth((t - 0.63) / 0.31))
+            local shoulder = axis * A(0, orbit * pi, 0) * V(0, 0.34, 2.66)
+            body = body:Lerp(CFrame.lookAt(shoulder, at) * pose[1], blend)
+        end
+    end
     if s.cast and (s.cast.id == "Pierce" or s.cast.id == "Blade" or s.cast.id == "Finger") then
         thrust = smooth(t / s.move.hit) * (1 - smooth((t - s.move.hit - 0.04) / 0.23))
         line = 1

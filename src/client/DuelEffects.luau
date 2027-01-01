@@ -340,4 +340,6 @@ function DuelEffects.rupture(pos, kind, r, dir, mode)
     end
     return root
 end
+DuelEffects.ring = ring
+DuelEffects.tile = tile
 return DuelEffects

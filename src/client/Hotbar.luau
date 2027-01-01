@@ -69,10 +69,7 @@ local function slot(row, i, title: string, key, tint, shade, icon)
     end
     local emblem = draw(b, icon or i, tint)
     local long = #title > 11 and icon ~= nil
-    local caption = if not long
-        then title
-        elseif icon == "Web" then "20 Meter\nEmerald Splash"
-        else title:gsub(" ", "\n", 1)
+    local caption = if not long then title else title:gsub(" ", "\n", 1)
     if long and emblem then
         emblem.Position = px(11, 0)
         ui("UIScale", emblem, { Scale = 0.88 })
@@ -255,7 +252,7 @@ function Hotbar.new(send)
         Pressure = { R = true },
         Shard = { T = true, R = true },
         Blindside = { R = true, Y = true },
-        Snare = { R = true },
+        Snare = { R = true, T = true },
         Pierce = { G = true },
     }
     local linkKeys, linkUntil = nil, 0

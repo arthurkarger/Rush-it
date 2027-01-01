@@ -1,6 +1,7 @@
 -- Local, disposable presentation. Only the server decides what was hit.
 local T = require(script.Parent.Techniques)
 local DuelEffects = require(script.Parent.DuelEffects)
+local F = require(script.Parent.FateEffects)
 local FX = require(script.Parent.Effects)
 local Sculpt = require(script.Parent.Sculpt)
 local Flow = require(game:GetService("ReplicatedStorage").Stands.Flow)
@@ -174,7 +175,7 @@ local function clearWeb(char)
         webs[char] = nil
     end
 end
-local function web(char, center)
+local function web(char, center, stamp)
     clearWeb(char)
     local folder = Instance.new("Folder")
     folder.Name = "Emerald lattice"
@@ -187,7 +188,12 @@ local function web(char, center)
             table.insert(links, { line = tendril(folder, true), a = a, b = b })
         end
     end
-    webs[char] = { folder = folder, center = center, gems = gems, links = links, age = 0 }
+    local rim, resize = DuelEffects.ring(folder, Moves.gardenRadius, green, 0.19)
+    rim.CFrame = CF(center - V(0, 2.82, 0))
+    local core = DuelEffects.ring(folder, Moves.gardenCore, white, 0.10)
+    core.CFrame = rim.CFrame
+    webs[char] =
+        { folder = folder, center = center, gems = gems, links = links, resize = resize, stamp = stamp, age = 0 }
 end
 local function track(char)
     if not actors[char] then
@@ -228,7 +234,7 @@ local function touchTime(char, id, t, duration, center)
         debris(r.CFrame, col, 13, 38)
     end
     local root = me.Character and me.Character:FindFirstChild("HumanoidRootPart")
-    if erase or root and (root.Position - center).Magnitude <= Moves.stopRadius[id] then
+    if root and (root.Position - (center or r.Position)).Magnitude <= (Moves.stopRadius[id] or 38) then
         kick(0.19)
     end
 end
@@ -368,7 +374,7 @@ local function indicator(owner, target, id, expires)
         end
     end
 end
-local function tripwire(owner, center, expires)
+local function tripwire(owner, center, expires, axis)
     discard(traps, owner)
     if not owner then
         return
@@ -378,6 +384,9 @@ local function tripwire(owner, center, expires)
     folder.Parent = workspace
     local item = { folder = folder, center = center, expires = expires, gems = {} }
     traps[owner] = item
+    for _, pos in Moves.bloom(center, axis or V(1, 0, 0)) do
+        DuelEffects.ring(folder, Moves.tripRadius, green, 0.115).CFrame = CF(pos + V(0, 0.12, 0))
+    end
     local function vertex(i)
         local a = i * pi / 3
         return center + V(cos(a) * Moves.tripRadius, 0.12, sin(a) * Moves.tripRadius)
@@ -438,7 +447,29 @@ local function drawLinks(now, cam)
     end
 end
 function Battle.event(event, a, b, c, d, e)
-    if event == "echo" then
+    if event == "seam" then
+        local at = F.seam(a, b, c)
+        if at and b then
+            sound(at, "swipe", 0.67, 0.38)
+        end
+    elseif event == "relay" then
+        F.relay(a, b)
+    elseif event == "bloom" then
+        local root = F.bloom(a, b)
+        if root then
+            sound(root, "shatter", 1.31, 0.31)
+        end
+    elseif event == "fracture" then
+        local root = F.fracture(a, b, c, d, slash)
+        if root then
+            local strong = c == "garden" or c == "counter" or c == "fall"
+            sound(root, strong and "boom" or "clash", strong and 0.59 or 0.89, strong and 0.62 or 0.26)
+            local cam = workspace.CurrentCamera
+            if strong and cam and (cam.CFrame.Position - a).Magnitude < d + 12 then
+                kick(0.13)
+            end
+        end
+    elseif event == "echo" then
         DuelEffects.echo(Battle.time, a)
     elseif event == "rupture" then
         local at = DuelEffects.rupture(a, b, c, d, e)
@@ -459,7 +490,7 @@ function Battle.event(event, a, b, c, d, e)
     elseif event == "unlink" then
         discard(marks, a)
     elseif event == "tripwire" then
-        tripwire(a, b, c)
+        tripwire(a, b, c, d)
     elseif event == "unwire" then
         discard(traps, a)
     elseif event == "blink" then
@@ -526,7 +557,7 @@ function Battle.event(event, a, b, c, d, e)
             shots[a] = nil
         end
     elseif event == "web" and a then
-        web(a, b)
+        web(a, b, c)
     elseif event == "clearWeb" then
         clearWeb(a)
     elseif event == "time" then
@@ -601,8 +632,9 @@ local function status(char, r, dt, t)
     local erased = char:GetAttribute("Erased")
     local b = char:GetAttribute("Bound")
     local dash = char:GetAttribute("DashDirection")
+    local predicting = char:GetAttribute("Prediction")
     local info = actors[char]
-    if not info and not (f or b or erased or dash) then
+    if not info and not (f or b or erased or dash or predicting) then
         return
     end
     info = info or track(char)
@@ -616,6 +648,13 @@ local function status(char, r, dt, t)
         end
     end
     info.dash = dash
+    if predicting then
+        info.eye = info.eye or F.eye(char)
+        info.eye.draw(r.CFrame, t)
+    elseif info.eye then
+        info.eye.root:Destroy()
+        info.eye = nil
+    end
     if f then
         local h = char:FindFirstChildOfClass("Humanoid")
         local animator = h and h:FindFirstChildOfClass("Animator")
@@ -660,7 +699,7 @@ local function status(char, r, dt, t)
         info.snare.release()
         info.snare = nil
     end
-    if not (f or erased or b or dash) and os.clock() >= (info.nextHit or 0) then
+    if not (f or erased or b or dash or predicting) and os.clock() >= (info.nextHit or 0) then
         actors[char] = nil
     end
 end
@@ -686,20 +725,26 @@ local function project(dt, now)
             continue
         end
         if not char:GetAttribute("FrozenAt") then
-            w.age += dt
+            w.age = if w.stamp then math.max(0, now - w.stamp) else w.age + dt
+        elseif w.stamp then
+            w.stamp += dt
         end
-        local progress = ease(w.age / 0.4)
+        local outer = Moves.front(w.age)
+        local progress = ease(w.age / 0.38) * outer / Moves.gardenRadius
+        if w.age >= Moves.gardenClose then
+            w.resize(outer)
+        end
         for i, gem in w.gems do
             local pos = w.center:Lerp(Moves.node(w.center, i), progress)
             local turn = A(pi / 2, w.age * 2, w.age * 2.5)
-            Sculpt.place(gem, CF(pos) * turn, progress * (1 - ease((w.age - 4.77) / 0.44)))
+            Sculpt.place(gem, CF(pos) * turn, ease(w.age / 0.38) * (1 - ease((w.age - 4.98) / 0.22)))
         end
         for i, link in w.links do
             link.line(
                 w.center:Lerp(link.a, progress),
                 w.center:Lerp(link.b, progress),
                 w.age * 1.9 + i,
-                progress * (1 - ease((w.age - 4.77) / 0.44)),
+                ease(w.age / 0.38) * (1 - ease((w.age - 4.98) / 0.22)),
                 3.7
             )
         end
@@ -867,7 +912,7 @@ local function init(s, id, root)
         state.shell = T.prison(folder)
     elseif id == "Knives" or id == "Splash" then
         state.volley = {}
-        for i = 1, (id == "Knives" and 5 or 7) do
+        for i = 1, (id == "Knives" and 5 or 3) do
             state.volley[i] = Sculpt.make("Props", id, folder)
         end
     end
@@ -963,6 +1008,12 @@ function Battle.actor(s, root, now)
     local right = s.poses and s.poses["Right Arm"] or arm.CFrame
     local hand = right * CF(0, -0.98, 0)
     DuelEffects.warn(s, x, t, cf)
+    F.warn(s, x, t, cf)
+    if cast.reply and not x.reply and t >= 0.19 then
+        x.reply = true
+        ghost(s.char, rgb(244, 23, 75), 0.36)
+        FX.pressure(hand, s.kind, 6, 1.27, 0.17)
+    end
     if x.fingers then
         finger(x, right, cf, t)
     elseif x.roller then
@@ -993,9 +1044,31 @@ function Battle.actor(s, root, now)
                     aim = CFrame.lookAt(pos, focus) * A(0, 0, l * 0.46 * (1 - k))
                 end
             end
-            Sculpt.place(prop, aim, ease(k * 3) * (1 - ease((k - 0.92) / 0.08)))
+            if id == "Splash" then
+                local age = t - (m.hit + (j - 1) * Moves.shotGap)
+                local axis = CFrame.lookAt(cf.Position, cf.Position + cast.dir)
+                local gem = Moves.gem(j)
+                local socket = cf.Position
+                    + cast.dir * 1.12
+                    + (axis * A(0, 0, 1.64 * (1 - k))):VectorToWorldSpace(gem)
+                local p = origin:Lerp(socket, ease(k * 1.28))
+                Sculpt.place(
+                    prop,
+                    CFrame.lookAt(p, p + cast.dir) * A(0, 0, t * 5),
+                    ease(k * 3) * (1 - ease((age + 0.05) / 0.05))
+                )
+                if age >= 0 and j > (x.sent or 0) then
+                    x.sent = j
+                    FX.ring(FX.anchor(CF(p) * axis.Rotation, 0.27), 1.63, 0.13, green, 0.21, A(0, 0, 0))
+                    if j > 1 then
+                        sound(arm, "shatter", 1.18 + 0.21 * j, 0.21)
+                    end
+                end
+            else
+                Sculpt.place(prop, aim, ease(k * 3) * (1 - ease((k - 0.92) / 0.08)))
+            end
         end
-        if t >= m.hit then
+        if t >= m.hit + (id == "Splash" and 2 * Moves.shotGap or 0) then
             for _, prop in x.volley do
                 prop.model:Destroy()
             end
@@ -1196,6 +1269,13 @@ function Battle.render(live, now, dt, cam, mode)
     drawLinks(now, cam)
     stepImpacts(dt)
     local time = Battle.time
+    if time and time.id == "Erase" and time.char ~= me.Character then
+        local observer = me.Character and me.Character:FindFirstChild("HumanoidRootPart")
+        local caster = time.char and time.char:FindFirstChild("HumanoidRootPart")
+        if not observer or not caster or (observer.Position - caster.Position).Magnitude > 38 then
+            time = nil
+        end
+    end
     if time and time.draw then
         time.draw(now)
     end
@@ -1214,7 +1294,7 @@ function Battle.render(live, now, dt, cam, mode)
             then rgb(255, 74, 106)
             elseif time.id == "StarStop" then rgb(208, 203, 255)
             else rgb(255, 231, 153)
-        if erase and now >= (time.next or 0) then
+        if erase and time.char == me.Character and now >= (time.next or 0) then
             time.next = now + (mobile and 0.23 or 0.15)
             for _, pl in Players:GetPlayers() do
                 local char = pl.Character

@@ -20,6 +20,7 @@ local function load(path)
 end
 local moves = load("shared/Moves")
 shared.Moves = moves
+env.script.Parent.Fates = load("server/Fates")
 env.script.Parent.Links = load("server/Links")
 env.script.Parent.Duels = load("server/Duels")
 local arena = load("server/Arena")
@@ -657,6 +658,10 @@ input(a, "G")
 run(0.25)
 input(b, "punch")
 run(0.5)
+assert(a.h.Health == 500 and b.h.Health == 492 and a.cast.reply and not a.evasion)
+run(0.78)
+assert(b.h.Health == 487 and not b.down)
+run(1.15)
 assert(a.h.Health == 500 and b.h.Health == 459 and b.down and not a.evasion)
 print("Six special unlocks, valid damage, no self-refill, invalid cast and Fatal Counter verified")
 
@@ -866,6 +871,8 @@ local routes = {
     },
     ["Hierophant Green"] = {
         { "0:E .5:R", "Snare Splash", -18 },
+        { "0:E .5:T 1.18:R", "Snare Bind Splash", -21 },
+        { "0:G 1.34:E 1.85:T 2.54:R", "Web Snare Bind Splash", -15 },
         { "0:T .66:Y 1.77:M 2.04:R", "Bind Grapple jab Splash", -24 },
         { "0:Y 1.02:E 1.55:T 2.24:R", "Grapple Snare Bind Splash", -21 },
         { "0:E .48:T 1.16:G", "Snare Bind Web", -12 },
@@ -880,6 +887,8 @@ local routes = {
     },
     ["King Crimson"] = {
         { "0:E .33:Y .73:M", "Blindside Chop Slam", -13 },
+        { "0:E .35:Y .76:R", "Blindside Chop Impale", -10 },
+        { "0:T 1:E 1.34:Y 1.73:M", "time Blindside Chop Slam", -11 },
         { "0:T .96:E 1.3:R", "time Blindside Impale", -10 },
         { "0:Y .35:M .64:R", "Chop jab Impale" },
         { "0:M .22:E .61:Y 1.05:R", "jab Blindside Chop Impale" },
@@ -934,8 +943,8 @@ for _, hz in { 24, 30, 60, 120 } do
             end
         end
     end
-    assert(successes == 30)
-    print("30 routes with confirmed contacts verified", hz, "Hz")
+    assert(successes == 34)
+    print(successes, "routes with confirmed contacts verified", hz, "Hz")
 end
 step = 1 / 60
 
@@ -1186,4 +1195,187 @@ for _, hz in { 24, 30, 60, 120 } do
 end
 print(
     "Cone, pincer, quake, cover, dive, hammer, heel, rift, moving front and local time fields verified at 24/30/60/120 Hz"
+)
+
+-- PvP geometry must survive low tick rates, extra players and a cover change.
+local function fateChecks()
+    local function extra(x, z)
+        local p = character("Silver Chariot", z)
+        p.root.CFrame = CF(x, 3, z)
+        return p
+    end
+    local function wall(z)
+        local floor = sim.io.wall
+        sim.io.wall = function(p, d)
+            if (p.Z - z) * (p.Z + d.Z - z) <= 0 and math.abs(d.Z) > 0.01 then
+                return { Position = p + d * ((z - p.Z) / d.Z), Normal = V(0, 0, 1) }
+            end
+            return floor(p, d)
+        end
+    end
+    setup("King Crimson", -13)
+    local flank = extra(1.6, -6)
+    input(a, "press", b.root.Position)
+    run(0.4)
+    assert(a.link and a.link.target == b and b.h.Health == 488 and flank.h.Health == 494, "split")
+    setup("King Crimson")
+    local far = extra(0, -17)
+    local edge = extra(6, -16)
+    input(a, "R")
+    run(0.48)
+    assert(b.h.Health == 476 and far.h.Health == 500)
+    run(0.84)
+    assert(far.h.Health == 488 and edge.h.Health == 500 and b.h.Health == 476, "shock")
+    setup("King Crimson", -17)
+    wall(-11)
+    input(a, "R")
+    run(1.12)
+    assert(b.h.Health == 500, "pierced cover")
+    setup("King Crimson", -11)
+    a.h.FloorMaterial = r.Enum.Material.Air
+    a.root.CFrame = CF(0, 8, 0)
+    input(a, "R")
+    run(0.89)
+    assert(b.h.Health == 490, "dive")
+    setup("King Crimson")
+    local wide = extra(6, -7)
+    input(a, "Y")
+    run(0.3)
+    assert(b.h.Health == 486 and wide.h.Health == 500)
+    run(0.55)
+    assert(b.h.Health == 486 and wide.h.Health == 492, "return slice")
+
+    setup("King Crimson", -4)
+    local escape = extra(1, -5)
+    input(a, "T")
+    run(0.69)
+    a.root.CFrame = CF(0, 3, -4)
+    run(0.93)
+    a.root.CFrame = CF(0, 3, -8)
+    run(1.13)
+    input(a, "punch")
+    assert(a.seam and not a.erased and signals.seam == 1)
+    run(1.39)
+    assert(b.h.Health == 500)
+    escape.root.CFrame = CF(8, 3, -5)
+    run(1.64)
+    assert(b.h.Health == 492 and escape.h.Health == 500 and not a.seam, "path once")
+    setup("King Crimson", -4)
+    input(a, "T")
+    run(0.77)
+    a.root.CFrame = CF(0, 3, -52)
+    run(3.8)
+    assert(not signals.seam and b.h.Health == 500, "teleport drew a cut")
+
+    setup("King Crimson")
+    local near = extra(8, -5)
+    local outside = extra(12, -5)
+    input(a, "G")
+    run(0.3)
+    input(b, "punch")
+    run(0.9)
+    assert(a.cast.reply and near.h.Health == 500 and a.energy == 0)
+    run(1.6)
+    assert(
+        b.h.Health == 459
+            and near.h.Health == 489
+            and outside.h.Health == 500
+            and not a.root.Anchored
+            and a.energy == 0,
+        "reversal"
+    )
+    setup("King Crimson")
+    input(a, "G")
+    run(0.3)
+    input(b, "punch")
+    run(0.62)
+    wall(-3)
+    run(1.6)
+    assert(b.h.Health == 492 and not a.cast and not a.root.Anchored, "counter cover")
+
+    setup("Hierophant Green", -22)
+    local left = extra(-8, -22)
+    local right = extra(8, -22)
+    local miss = extra(10, -22)
+    input(a, "press", b.root.Position)
+    run(0.36)
+    assert(not signals.hit)
+    run(0.65)
+    assert(
+        b.bound
+            and left.bound
+            and right.bound
+            and a.link.target == b
+            and not miss.bound
+            and signals.bloom == 1,
+        "bloom"
+    )
+    run(1.2)
+    input(a, "T", b.root.Position)
+    run(1.78)
+    assert(signals.relay == 2 and left.bound and right.bound and not miss.bound, "relay")
+    run(3.6)
+    assert(not left.root.Anchored and not right.root.Anchored and not b.root.Anchored)
+    setup("Hierophant Green", -18)
+    input(a, "press", b.root.Position)
+    run(0.61)
+    local behind = extra(0, -25)
+    wall(-22)
+    input(a, "T", b.root.Position)
+    run(1.3)
+    assert(b.bound and not behind.bound and not signals.relay)
+    setup("Hierophant Green", -18)
+    input(a, "R", b.root.Position)
+    run(0.46)
+    assert(signals.shot == 3)
+    run(0.565)
+    assert(signals.shot == 6)
+    run(1.42)
+    assert(signals.shot == 9 and b.h.Health <= 489.5 and b.h.Health >= 482.5, "prisms")
+    setup("Hierophant Green", -24)
+    input(a, "R", b.root.Position)
+    run(0.46)
+    sim:hurt(b, a, 5, clock, 0, 0.45, false)
+    run(1.3)
+    assert(signals.shot == 3, "volley after interruption")
+    setup("Hierophant Green", -24)
+    sim.io.wall = function()
+        return nil
+    end
+    input(a, "Y", b.root.Position)
+    run(1.3)
+    assert(not a.owned and not a.cast and not signals.hit and a.root.Position.Z == 0, "swing over void")
+    setup("Hierophant Green", -24)
+    local nearby = extra(5, -22)
+    input(a, "Y", b.root.Position)
+    run(0.7)
+    assert(math.abs(a.root.Position.X) > 2 and a.owned)
+    run(1.28)
+    assert(b.h.Health == 491 and nearby.h.Health == 493 and not a.owned, "swing")
+    setup("Hierophant Green", -20)
+    input(a, "G", b.root.Position)
+    run(0.88)
+    assert(a.web and math.abs(a.web.center.Z + 20) < 0.1 and not signals.shot)
+    run(4.89)
+    assert(signals.shot == 8 and b.h.Health < 500)
+    run(5.45)
+    local core = extra(5, -20)
+    local rim = extra(14, -20)
+    run(6.1)
+    assert(
+        not a.web and signals.clearWeb == 1 and core.h.Health == 488 and rim.h.Health == 500 and a.energy == 0,
+        "eclipse"
+    )
+    setup("Hierophant Green", -15)
+    input(a, "G")
+    wall(-9)
+    run(6)
+    assert(not signals.shot and b.h.Health == 500, "web behind wall")
+end
+for _, hz in { 24, 30, 60, 120 } do
+    step = 1 / hz
+    fateChecks()
+end
+print(
+    "King Crimson and Hierophant Green: ten moves, cover, interruptions, area ledgers and escape at 24/30/60/120 Hz"
 )

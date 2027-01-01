@@ -1,6 +1,7 @@
 -- Target-specific follow-ups. Never attach a mark to a hit rejected by Arena:hurt.
 local shared = game:GetService("ReplicatedStorage").Stands
 local Moves, Flow = require(shared.Moves), require(shared.Flow)
+local Fates = require(script.Parent.Fates)
 local V, CF = Vector3.new, CFrame.new
 local Links = {}
 local zero = V(0, 0, 0)
@@ -85,7 +86,7 @@ end
 
 -- Body-width probes for displacements, including the destination and its floor.
 -- A blocked landing may fall back to another side, never to the far side of a wall.
-local function clearPath(arena, from, to)
+function Links.clearPath(arena, from, to)
     local step = to - from
     if step.Magnitude < 0.04 then
         return true
@@ -113,7 +114,7 @@ local function landing(arena, a, goal, air)
             return
         end
     end
-    if not clearPath(arena, a.root.Position, goal) or arena.io.wall(goal, V(0, 2.6, 0)) then
+    if not Links.clearPath(arena, a.root.Position, goal) or arena.io.wall(goal, V(0, 2.6, 0)) then
         return
     end
     for _, other in arena.people do
@@ -187,7 +188,7 @@ function Links.reel(arena, a, b, t, range, center)
         local step = focus - b.root.Position
         goal = b.root.Position + step * math.min(1, range / math.max(step.Magnitude, 0.001))
     end
-    if not clearPath(arena, b.root.Position, goal) then
+    if not Links.clearPath(arena, b.root.Position, goal) then
         return
     end
     b.reel = { at = t, from = b.root.Position, goal = goal, owner = a }
@@ -199,8 +200,9 @@ function Links.placeTrap(arena, a, c, t)
     if not spot then
         return
     end
-    a.trap = { pos = spot, armed = t + Moves.tripDelay, expires = t + Moves.tripLife }
-    arena.io.fx("tripwire", a.char, spot, t + Moves.tripLife)
+    local axis = a.root.CFrame.RightVector
+    a.trap = { pos = spot, axis = axis, armed = t + Moves.tripDelay, expires = t + Moves.tripLife }
+    arena.io.fx("tripwire", a.char, spot, t + Moves.tripLife, axis)
 end
 
 function Links.cleanup(arena, a)
@@ -232,7 +234,7 @@ function Links.tick(arena, a, t, canHit)
             or a.root.Anchored
             or not floor
             or floor.Normal.Y < 0.68
-            or not clearPath(arena, a.root.Position, goal)
+            or not Links.clearPath(arena, a.root.Position, goal)
         then
             Links.stopReel(arena, a)
         else
@@ -259,27 +261,43 @@ function Links.tick(arena, a, t, canHit)
         return
     end
     local center = trap.pos + V(0, 2.6, 0)
-    local victim, range = nil, Moves.tripRadius
+    local hits = {}
+    local rings = Moves.bloom(center, trap.axis)
     for _, b in arena.people do
-        local delta = b.root.Position - center
-        if
-            canHit(a, b)
-            and not b.down
-            and not b.caught
-            and delta.Magnitude <= range
-            and not arena.io.wall(center, delta)
-        then
-            victim, range = b, delta.Magnitude
+        if not canHit(a, b) or b.down or b.caught or b.frozen then
+            continue
+        end
+        local d = b.root.Position - center
+        if d.Magnitude > 9.2 or arena.io.wall(center, d) then
+            continue
+        end
+        for _, spot in rings do
+            if (b.root.Position - spot).Magnitude <= Moves.tripRadius then
+                table.insert(hits, b)
+                break
+            end
         end
     end
-    if not victim then
+    if #hits == 0 then
         return
     end
+    table.sort(hits, function(l, r)
+        return (l.root.Position - center).Magnitude < (r.root.Position - center).Magnitude
+    end)
     a.trap = nil
     arena.io.fx("unwire", a.char)
-    if arena:hurt(a, victim, 9, t, 0, 0.38, false, false, "Snare") and victim.h.Health > 0 then
-        victim.bound = (victim.frozen or t) + 0.98
-        arena:motion(victim)
+    arena.io.fx("bloom", trap.pos, trap.axis)
+    for i, victim in hits do
+        if
+            arena:hurt(a, victim, i == 1 and 9 or 5, t, 0, 0.38, false, false, i == 1 and "Snare" or "Root")
+            and victim.h.Health > 0
+        then
+            victim.bound = math.max(victim.bound or 0, t + (i == 1 and 0.98 or 0.58))
+            arena:motion(victim)
+        end
+        if a.stun then
+            break
+        end
     end
 end
 
@@ -322,9 +340,15 @@ function Links.contact(arena, a, c, t, valid)
             return
         end
         if b then
+            if id == "Blindside" then
+                if arena:hurt(a, b, 12, t, 3, 0.53, false, false, id) then
+                    Fates.split(arena, a, b, c, t)
+                end
+                return
+            end
             local burst = id == "Skip" and Links.marked(a, b, "Knives", t)
             local origin = b.root.Position
-            if arena:hurt(a, b, id == "Skip" and 10 or 12, t, 3, 0.53, false, false, id) and burst then
+            if arena:hurt(a, b, 10, t, 3, 0.53, false, false, id) and burst then
                 c.burst = origin - V(0, 3, 0)
             end
         end

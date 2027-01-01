@@ -14,7 +14,7 @@ assert(
     storage.Stands.Moves.ClassName == "ModuleScript"
         and place:GetService("ServerScriptService").Stands.Arena.ClassName == "ModuleScript"
 )
-for _, name in { "Practice", "Breakables", "Links", "Duels" } do
+for _, name in { "Practice", "Breakables", "Links", "Duels", "Fates" } do
     assert(place:GetService("ServerScriptService").Stands:FindFirstChild(name).ClassName == "ModuleScript")
 end
 assert(place:GetService("StarterPlayer").EnableMouseLockOption == false)
@@ -33,6 +33,7 @@ for _, name in
         "Motion",
         "Battle",
         "DuelEffects",
+        "FateEffects",
         "Techniques",
         "Locomotion",
         "Stride",

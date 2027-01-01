@@ -68,7 +68,11 @@ function Locomotion.state(char, mode, start, combo, cast, variant, kind)
         if cast.air then
             variant = "Slam"
         end
-        if cast.id == "Skip" then
+        if cast.reply then
+            at, span, turn, weight = Moves.replyHit, Moves.replyEnd, 56, 1.1
+        elseif cast.id == "Splash" then
+            beat = Moves.shotGap
+        elseif cast.id == "Skip" then
             variant = "Upper"
         elseif cast.id == "Clutch" then
             beat = 0.34

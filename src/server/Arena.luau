@@ -4,6 +4,7 @@ local Flow = require(shared.Flow)
 local Moves = require(shared.Moves)
 local Links = require(script.Parent.Links)
 local Duels = require(script.Parent.Duels)
+local Fates = require(script.Parent.Fates)
 local V, CF = Vector3.new, CFrame.new
 local zero = V(0, 0, 0)
 local Arena = {}
@@ -67,6 +68,7 @@ function Arena:motion(a)
         or a.bound
         or a.caught
         or a.mode == "awakening"
+        or (a.cast and a.cast.reply)
         or id == "Roller"
         or id == "Clutch" and a.victim
         or (id == "Beatdown" or id == "Prison") and a.victim
@@ -174,6 +176,9 @@ function Arena:thaw(a, t)
     if a.strike and a.strike.untilTime then
         a.strike.untilTime += dt
     end
+    if a.seam then
+        a.seam.at += dt
+    end
     if a.web then
         a.web.at += dt
     end
@@ -199,6 +204,9 @@ function Arena:resume(t)
     if not time then
         return
     end
+    if time.path and alive(time.owner) then
+        Fates.exit(self, time, t)
+    end
     if time.echo and alive(time.owner) then
         Duels.releaseStar(self, time, t)
     end
@@ -223,6 +231,7 @@ function Arena:resume(t)
 end
 function Arena:release(a, t)
     self:stopStep(a)
+    a.burstHits = nil
     local victim = a.victim
     if victim then
         a.victim = nil
@@ -355,10 +364,7 @@ function Arena:hurt(a, b, dmg, t, push, stun, fall, unblockable, source, epicent
     if b.evasion and b.evasion > bt and not b.frozen and not b.caught and source ~= "Counter" then
         local direct = b.root.Position - a.root.Position
         if direct.Magnitude <= 11 and not a.victim and not self.io.wall(b.root.Position, -direct) then
-            b.evasion = nil
-            self.io.fx("evade", b.char, b.root.Position)
-            self:hurt(b, a, 41, t, 59, 0.76, true, true, "Counter")
-            self:motion(b)
+            Fates.reverse(self, b, a, t)
             return false
         end
         if not b.dodge or bt > b.dodge then
@@ -650,7 +656,10 @@ function Arena:projectiles(t)
         local dist = if wall then (wall.Position - p.pos).Magnitude else step.Magnitude
         local target
         for _, b in self.people do
-            if not canHit(p.owner, b) then
+            if
+                not canHit(p.owner, b)
+                or (p.garden and (b.root.Position - p.garden).Magnitude > Moves.gardenRadius)
+            then
                 continue
             end
             -- Closest approach in relative motion also catches a player crossing
@@ -685,7 +694,11 @@ function Arena:projectiles(t)
         p.pos += step.Unit * dist
         p.left -= dt
         if target or wall or p.left <= 0 or p.owner.erased then
-            if target then
+            local counts = p.volley
+            if target and (not counts or (counts[target] or 0) < (p.id == "Web" and 1 or 5)) then
+                if counts then
+                    counts[target] = (counts[target] or 0) + 1
+                end
                 local blade = p.id == "Blade"
                 self:hurt(
                     p.owner,
@@ -718,35 +731,6 @@ function Arena:projectiles(t)
                     )
                     self.shots[#self.shots].returning = true
                 end
-            end
-        end
-    end
-end
-function Arena:field(a, t)
-    local web = a.web
-    if not web or a.frozen then
-        return
-    end
-    local j = math.floor((t - web.at) / 0.52)
-    if j >= 10 then
-        a.web = nil
-        self.io.fx("clearWeb", a.char)
-        return
-    end
-    if j <= web.last then
-        return
-    end
-    web.last = j
-    for _, b in self.people do
-        if canHit(a, b) and (b.root.Position - web.center).Magnitude <= 20 then
-            local pos = Moves.node(web.center, j % 8)
-            local diff = b.root.Position - pos
-            local lead = b.root.AssemblyLinearVelocity * math.min(0.18, diff.Magnitude / 90)
-            if lead.Magnitude <= 4 then
-                diff += lead
-            end
-            if diff.Magnitude > 0.05 then
-                self:launch(a, "Web", pos, diff.Unit * 90, t, 4.5, 0.51)
             end
         end
     end
@@ -818,6 +802,12 @@ function Arena:begin(a, key, t, point)
     if ranges[id] or Moves.aim[id] then
         c.target = self:acquire(a, c, point)
     end
+    if (id == "Grapple" or id == "Bind") and c.target then
+        local b = self.people[c.target]
+        c.aimed = b.root.Position
+        c.primed = Links.marked(a, b, "Snare", t)
+            or (a.web and (c.aimed - a.web.center).Magnitude <= Moves.gardenRadius)
+    end
     if (id == "Skip" or id == "Blindside") and c.target then
         c.aimed = self.people[c.target].root.Position
         if id == "Skip" then
@@ -881,6 +871,28 @@ function Arena:begin(a, key, t, point)
         c.dest = self:ground(a, dir, 58)
         if not c.dest or (c.dest - a.root.Position).Magnitude < 6 then
             return
+        end
+    elseif id == "Web" then
+        -- A free aim at the horizon deploys around the caster. Ground and
+        -- target taps anchor it in front, only on visible nearby surfaces.
+        c.dest = a.root.Position
+        if typeof(point) == "Vector3" then
+            local d = point - a.root.Position
+            local flat = V(d.X, 0, d.Z)
+            if
+                flat.Magnitude > 1
+                and flat.Magnitude <= Moves.gardenRange + 1
+                and flat.Unit:Dot(dir) > 0.35
+            then
+                local at = self:ground(a, flat.Unit, math.min(flat.Magnitude, Moves.gardenRange))
+                if
+                    at
+                    and math.abs(at.Y + 3 - a.root.Position.Y) < 6
+                    and not self.io.wall(a.root.Position, at + V(0, 3, 0) - a.root.Position)
+                then
+                    c.dest = at + V(0, 3, 0)
+                end
+            end
         end
     elseif id == "Roller" then
         -- Commit the reticle at cast time. Dodging it must always work.
@@ -968,6 +980,8 @@ function Arena:connect(a, c, t)
         self.pending = nil
         self.time = { owner = a, id = id, untilTime = t + temporal[id] }
         if id == "Erase" then
+            self.time.path = { pos }
+            self.time.distance, self.time.sample = 0, t
             a.erased = true
             a.evasion = nil
         else
@@ -1005,7 +1019,11 @@ function Arena:connect(a, c, t)
             self.io.fx("heal", b.char, b.h.Health - hp)
         elseif self:hurt(a, b, id == "Bind" and 7 or 10, t, 0, 0.3, false) and alive(b) then
             if id == "Bind" then
-                b.bound = t + (Links.marked(a, b, "Snare", t) and 1.26 or 1.6)
+                local primed = Links.marked(a, b, "Snare", t)
+                b.bound = t + (primed and 1.26 or 1.6)
+                if primed or a.web and (b.root.Position - a.web.center).Magnitude <= Moves.gardenRadius then
+                    Fates.relay(self, a, b, c, t)
+                end
             else
                 a.victim, b.caught = b, a
                 b.velocity = zero
@@ -1056,7 +1074,7 @@ function Arena:connect(a, c, t)
             a.seq += 1
         end
     elseif arcs[id] then
-        if id == "Crusher" then
+        if id == "Crusher" or id == "Impale" or id == "Chop" then
             c.impact = cf
         end
         a.strike = { seen = {}, untilTime = a.start + Moves.byId[id].hit + arcs[id][7] }
@@ -1068,40 +1086,24 @@ function Arena:connect(a, c, t)
         end
     elseif id == "Knives" then
         Duels.knives(self, a, c, t)
-    elseif id == "Splash" or id == "Blade" then
+    elseif id == "Splash" then
+        c.impact = cf
+        a.burstHits = {}
+    elseif id == "Blade" then
         local start = pos + c.dir * 0.95 + V(0, 0.42, 0)
         if self.io.wall(pos, start - pos) then
             return
         end
-        local n = if id == "Blade" then 0 else 4
-        for i = -n, n do
-            local pitch = id == "Splash" and ((i % 3) - 1) * 0.045 or 0
-            local direction = (c.dir + cf.RightVector * i * 0.067 + V(0, pitch, 0)).Unit
-            local spawn = start + cf.RightVector * i * 0.26
-            if self.io.wall(pos, spawn - pos) then
-                continue
-            end
-            self:launch(
-                a,
-                id,
-                spawn,
-                direction * (if id == "Blade" then 124 else 94 - 3 * math.abs(i)),
-                t,
-                if id == "Blade" then 42 else 3.5,
-                1.15
-            )
-        end
-        if id == "Blade" then
-            a.blade = t + 1.62
-        end
+        self:launch(a, id, start, c.dir * 124, t, 42, 1.15)
+        a.blade = t + 1.62
     elseif id == "Armor" then
         a.armor = t + 6
         c.landed = true
     elseif id == "Epitaph" then
         a.evasion = t + 1.55
     elseif id == "Web" then
-        a.web = { center = pos, at = t, last = -1 }
-        self.io.fx("web", a.char, pos)
+        a.web = { center = c.dest, at = t, last = -1 }
+        self.io.fx("web", a.char, c.dest, t)
     elseif id == "Grapple" then
         if c.target then
             local b = self.people[c.target]
@@ -1110,10 +1112,37 @@ function Arena:connect(a, c, t)
                 return
             end
             local delta = b.root.Position - pos
-            c.dest = pos + delta.Unit * math.max(0, delta.Magnitude - 3.5) - V(0, 3, 0)
+            local goal = pos + delta.Unit * math.max(0, delta.Magnitude - 3.5)
+            local floor = self.io.wall(goal + V(0, 1, 0), V(0, -6, 0))
+            if
+                not floor
+                or floor.Normal.Y < 0.65
+                or math.abs(floor.Position.Y + 3 - goal.Y) > 1.9
+                or self.io.wall(floor.Position + V(0, 0.1, 0), V(0, 5.35, 0))
+            then
+                self:release(a, t)
+                return
+            end
+            c.dest = floor.Position
             a.seq += 1
         end
         a.pulling = pos
+        local stride = c.dest + V(0, 3, 0) - pos
+        local side = cf.RightVector * math.min(5.6, stride.Magnitude * 0.21)
+        local apex = pos + stride * 0.5 + V(0, 4, 0)
+        c.arc = zero
+        for _, offset in { side, -side } do
+            if
+                Links.clearPath(self, pos, apex + offset) and Links.clearPath(
+                    self,
+                    apex + offset,
+                    pos + stride
+                )
+            then
+                c.arc = offset
+                break
+            end
+        end
         self.io.server(a, true)
     end
 end
@@ -1134,6 +1163,10 @@ function Arena:skill(a, t)
     local id = c.id
     local m = Moves.byId[id]
     local u = t - a.start
+    if c.reply then
+        Fates.reversal(self, a, c, t, u)
+        return
+    end
     if u < m.hit then
         return
     end
@@ -1143,7 +1176,7 @@ function Arena:skill(a, t)
     elseif arcs[id] and a.strike then
         if t <= a.strike.untilTime then
             self:arc(a, c, t)
-        elseif id ~= "Crusher" then
+        elseif id ~= "Crusher" and id ~= "Impale" and id ~= "Chop" then
             a.strike = nil
         end
     end
@@ -1152,28 +1185,36 @@ function Arena:skill(a, t)
     end
     if id == "Crusher" then
         Duels.rupture(self, a, c, t, u)
+    elseif id == "Chop" or id == "Impale" then
+        Fates.sweep(self, a, c, t, u)
+    elseif id == "Splash" then
+        Fates.volley(self, a, c, t, u)
     elseif id == "Skip" and u >= 0.31 then
         Duels.rift(self, a, c, t)
     elseif id == "Grapple" then
         local k = math.clamp((u - m.hit) / 0.67, 0, 1)
         a.root.AssemblyLinearVelocity = zero
         local nextFrame = CF(
-            a.pulling:Lerp(c.dest + V(0, 3, 0), k * k * (3 - 2 * k)) + V(0, 4 * math.sin(math.pi * k), 0)
+            a.pulling:Lerp(c.dest + V(0, 3, 0), k * k * (3 - 2 * k))
+                + (V(0, 4, 0) + c.arc) * math.sin(math.pi * k)
         ) * c.origin.Rotation
-        local step = nextFrame.Position - a.root.Position
-        if step.Magnitude > 0.01 and self.io.wall(a.root.Position, step.Unit * (step.Magnitude + 0.75)) then
+        if not Links.clearPath(self, a.root.Position, nextFrame.Position) then
             self:release(a, t)
             return
         end
         a.root.CFrame = nextFrame
-        if k >= 1 and not c.finished and c.target then
+        if k >= 1 and not c.finished then
             c.finished = true
             local b = self.people[c.target]
             if
-                validTarget(a, b, id, 7)
+                b
+                and validTarget(a, b, id, 7)
                 and not self.io.wall(nextFrame.Position, b.root.Position - nextFrame.Position)
             then
                 self:hurt(a, b, 9, t, 3, 0.5, false, false, id)
+            end
+            if a.cast == c then
+                Fates.vault(self, a, c, t, b)
             end
         end
     elseif id == "Clutch" and a.victim and u >= Moves.gripHit then
@@ -1413,6 +1454,10 @@ function Arena:advance(a, t)
     if a.frozen or not alive(a) then
         return
     end
+    if a.erased and self.time and self.time.path then
+        Fates.record(self, self.time, t, false)
+    end
+    Fates.seam(self, a, t)
     Links.tick(self, a, t, canHit)
     if a.jumpEnd and t >= a.jumpEnd then
         a.jumpEnd = nil
@@ -1530,7 +1575,7 @@ function Arena:advance(a, t)
     elseif a.role and not locked(a, t) then
         self.io.practice(self, a, t)
     end
-    self:field(a, t)
+    Fates.garden(self, a, t)
     self:motion(a)
     if seq ~= a.seq and a.user then
         self.io.send(a)
@@ -1620,6 +1665,9 @@ function Arena:command(a, key, t, point)
         then
             a.followInput = { key = key, at = t, point = typeof(point) == "Vector3" and point or nil }
         end
+        return
+    end
+    if a.cast and a.cast.reply then
         return
     end
     if a.cast and not a.guard then
