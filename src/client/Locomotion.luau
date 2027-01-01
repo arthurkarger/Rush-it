@@ -68,9 +68,13 @@ function Locomotion.state(char, mode, start, combo, cast, variant, kind)
         if cast.air then
             variant = "Slam"
         end
-        if cast.id == "Kick" then
-            beat = 0.128
-        elseif cast.id == "Slash" then
+        if cast.id == "Skip" then
+            variant = "Upper"
+        elseif cast.id == "Clutch" then
+            beat = 0.34
+        elseif cast.id == "Fleche" then
+            beat = 0.21
+        elseif cast.id == "Slash" and not cast.air then
             beat = 0.16
         end
     else

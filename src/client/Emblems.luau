@@ -130,10 +130,24 @@ local function symbol(id, accent)
     if id == "Guard" then
         add(accent, 51, 11, 82, 25, 78, 63, 51, 91, 24, 63, 20, 25)
         add(paper, 51, 18, 73, 31, 70, 58, 51, 79)
-    elseif id == "Dora" or id == "Breaker" or id == "Restore" then
-        if id == "Dora" then
-            fist(33, 35, metal)
-            fist(61, 58, accent)
+    elseif id == "Snare" then
+        for i = 0, 2 do
+            local x = 12 + i * 24
+            add(accent, x, 69, x + 18, 27, x + 10, 69, x + 28, 24, x + 17, 75)
+        end
+        add(paper, 7, 65, 48, 76, 93, 61, 53, 89)
+        emerald(51, 40, 21)
+    elseif id == "Blindside" then
+        for i = 0, 2 do
+            local x = i * 18
+            add(i == 2 and paper or accent, 10 + x, 23, 40 + x, 48, 11 + x, 83, 26 + x, 47)
+        end
+        flash(77, 51, 17, light)
+    elseif id == "Clutch" or id == "Breaker" or id == "Restore" then
+        if id == "Clutch" then
+            add(light, 12, 52, 30, 17, 52, 9, 42, 25, 30, 59, 53, 83, 37, 88)
+            fist(59, 47, accent)
+            flash(75, 71, 18, paper)
         elseif id == "Breaker" then
             flash(53, 56, 46, paper)
             fist(51, 47, accent)
@@ -261,7 +275,10 @@ local function symbol(id, accent)
                 add(accent, 6, y + 11, 91, y - 6, 93, y, 13, y + 15)
             end
         end
-    elseif id == "Kick" then
+    elseif id == "Skip" then
+        orb(accent, 29, 36, 21)
+        orb(dark, 29, 36, 17)
+        add(paper, 26, 21, 31, 21, 31, 35, 41, 40, 38, 44, 26, 38)
         add(accent, 8, 78, 37, 17, 56, 15, 67, 37, 56, 45, 49, 66, 88, 48, 95, 61, 54, 90)
         add(paper, 32, 71, 42, 51, 55, 57, 79, 47, 82, 53, 52, 74)
         flash(83, 35, 18, light)
@@ -301,10 +318,10 @@ local function symbol(id, accent)
             add(accent, x - 10, y - 14, x + 10, y - 14, x + 10, y - 8, x - 10, y - 8)
             add(paper, x - 3, y - 7, x + 3, y - 7, x + 3, y + 10, x - 3, y + 10)
         end
-    elseif id == "Sword" then
-        sword(22, 54, 34)
-        sword(47, 75, 36)
-        sword(36, 65, 55)
+    elseif id == "Fleche" then
+        add(accent, 6, 81, 42, 74, 64, 54, 79, 18, 82, 46, 65, 75, 37, 87)
+        sword(29, 64, 51)
+        flash(75, 19, 16, paper)
     elseif id == "Blade" or id == "Pierce" or id == "Slash" then
         if id == "Slash" then
             for i = 0, 2 do
@@ -342,12 +359,8 @@ local function symbol(id, accent)
                 add(accent, 7, 28 + i * 17, 73, 23 + i * 14, 24, 32 + i * 18)
             end
             fist(59, 49, accent)
-            if id == "Vine" then
-                emerald(27, 68, 15)
-            elseif id == "Muda" then
+            if id == "Muda" then
                 flash(76, 22, 18, paper)
-            elseif id == "Crimson" then
-                add(paper, 26, 34, 71, 82, 78, 77, 32, 28)
             end
         end
     end

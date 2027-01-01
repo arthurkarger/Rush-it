@@ -93,12 +93,16 @@ env.require = function(m)
     return function() end
 end
 local hotbar = lua.load(fs.readFile("src/client/Hotbar.luau"), { environment = env })()
-local status, update, ends, hint, confirm, suspend = hotbar.new(function(x)
+local status, update, ends, hint, confirm, suspend, indicate = hotbar.new(function(x)
     table.insert(controls, x)
 end)
 assert(#made == 4 and made[1].Name == "Stand" and made[2].Name == "Defesa" and made[3].Name == "M1")
 status("idle", "Star Platinum")
 assert(#made == 9 and made[5].Name == "Ora Barrage")
+indicate("Pressure", 2.5)
+update(1)
+indicate(nil)
+update(1.1)
 local function tap(x, y, blocked)
     input.TouchTapInWorld.fire(r.Vector2.new(x, y), blocked)
 end

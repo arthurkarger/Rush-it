@@ -2,6 +2,7 @@
 local shared = game:GetService("ReplicatedStorage").Stands
 local Flow = require(shared.Flow)
 local Moves = require(shared.Moves)
+local Links = require(script.Parent.Links)
 local V, CF = Vector3.new, CFrame.new
 local zero = V(0, 0, 0)
 local Arena = {}
@@ -66,6 +67,7 @@ function Arena:motion(a)
         or a.caught
         or a.mode == "awakening"
         or id == "Roller"
+        or id == "Clutch" and a.victim
         or (id == "Beatdown" or id == "Prison") and a.victim
     if fixed or a.stun or a.down or a.guard or not roaming(a) then
         self:stopDash(a)
@@ -150,6 +152,7 @@ function Arena:thaw(a, t)
             "skillAt",
             "dodge",
             "followUntil",
+            "popUntil",
             "liftUntil",
             "jumpEnd",
         }
@@ -157,6 +160,9 @@ function Arena:thaw(a, t)
         if a[key] then
             a[key] += dt
         end
+    end
+    if a.reel then
+        a.reel.at += dt
     end
     if a.buffered then
         a.buffered.at += dt
@@ -258,6 +264,7 @@ function Arena:remove(a, t)
         self.io.fx("clearWeb", a.char)
         a.web = nil
     end
+    Links.cleanup(self, a)
     self.people[a.char] = nil
     for i = #self.shots, 1, -1 do
         if self.shots[i].owner == a then
@@ -296,7 +303,7 @@ function Arena:interrupt(a, t)
     local seq = a.seq
     self:stopDash(a)
     self:release(a, t)
-    a.followUntil = nil
+    a.followUntil, a.popUntil, a.finishLanded = nil, nil, nil
     a.guard, a.perfect, a.buffered, a.strike, a.combo = nil, nil, nil, nil, 0
     if seq ~= a.seq and a.user then
         self.io.send(a)
@@ -313,6 +320,12 @@ function Arena:hurt(a, b, dmg, t, push, stun, fall, unblockable, source)
         return false
     end
     local bt = b.frozen or t
+    local id = source or (a.cast and a.cast.id) or a.variant or a.mode
+    local adjusted, pop, consume = Links.modify(a, b, id, t, dmg)
+    if pop then
+        fall, push, stun = false, 5, 0.54
+    end
+    dmg = adjusted
     -- Only the launcher can follow up in the air. Grounded ragdolls remain protected.
     local spike = fall and a.cast and a.cast.air and a.cast.id == source
     if
@@ -392,18 +405,31 @@ function Arena:hurt(a, b, dmg, t, push, stun, fall, unblockable, source)
     if b.h.Health >= old then
         return false
     end
-    local id = source or (a.cast and a.cast.id) or a.variant or a.mode
     local actual = old - math.max(0, b.h.Health)
     if id ~= "Counter" and not (Moves.byId[id] and Moves.byId[id].key == "G") then
         charge(a, actual * (b.user and 1.15 or 0.65))
     end
     charge(b, actual * 0.45)
-    if a.cast and a.cast.id == id then
+    if
+        a.cast
+        and (
+            a.cast.id == id
+            or (id == "Vault" and a.cast.id == "Fleche")
+            or (id == "Mend" and a.cast.id == "Restore")
+        )
+    then
         a.cast.landed = true
     end
-    self.io.hit(a, b, fall or id == "Upper" or push >= 30, id, actual)
+    if id == "finish" then
+        a.finishLanded = true
+    end
+    self.io.hit(a, b, fall or id == "Upper" or pop or push >= 30, id, actual)
     if not alive(b) then
         return true
+    end
+    Links.confirm(self, a, b, id, t, consume)
+    if fall or pop or id == "Upper" then
+        Links.stopReel(self, b)
     end
     if stun > 0 then
         self:interrupt(b, bt)
@@ -416,7 +442,14 @@ function Arena:hurt(a, b, dmg, t, push, stun, fall, unblockable, source)
         b.liftUntil, b.launcher = nil, nil
         self.io.server(b, false)
     end
-    if id == "Upper" and not b.frozen and not b.root.Anchored then
+    if (id == "Upper" or pop) and not b.frozen and not b.root.Anchored then
+        if pop then
+            a.popUntil = t + 0.34
+            if a.cast then
+                a.cast.launch = true
+            end
+            self.io.fx("rise", a.char, b.char, a.kind)
+        end
         b.launcher, b.liftUntil = a, bt + 0.54
         self.io.server(b, true)
         if not a.followUntil or a.followUntil <= t then
@@ -446,9 +479,9 @@ function Arena:hurt(a, b, dmg, t, push, stun, fall, unblockable, source)
         local rhythm = Flow.pattern(a.kind)
         local lift = if id == "Slam" or spike
             then -68
-            elseif id == "Upper" then 45
+            elseif id == "Upper" or pop then 45
             elseif id == "Launch" then 36
-            elseif id == "finish" then rhythm[5]
+            elseif id == "finish" then 1
             elseif style then style[2]
             elseif fall then 21
             else 0
@@ -466,7 +499,7 @@ function Arena:hurt(a, b, dmg, t, push, stun, fall, unblockable, source)
         if horizontal.Magnitude > 24 then
             horizontal = horizontal.Unit * 24
         end
-        if not fall and id ~= "Upper" and b.h.FloorMaterial == Enum.Material.Air then
+        if not fall and not pop and id ~= "Upper" and b.h.FloorMaterial == Enum.Material.Air then
             lift = math.clamp(carry.Y, -48, 18) + lift
         end
         local force = along.Unit * math.min(72, push) + horizontal * (fall and 0.19 or 0.11)
@@ -478,6 +511,8 @@ function Arena:hurt(a, b, dmg, t, push, stun, fall, unblockable, source)
             if not b.force or force.Magnitude > b.force.Magnitude then
                 b.force = force
             end
+        elseif id == "Finger" and delta.Magnitude > 6 then
+            Links.reel(self, a, b, t, 17)
         elseif not b.root.Anchored then
             self.io.push(b, force)
         end
@@ -692,7 +727,18 @@ end
 -- Aim assistance for the centre-screen mobile ray. Acquire once at cast start.
 -- The server checks the same victim again at contact, never redirecting a miss.
 local function validTarget(a, b, id, reach)
-    if not canHit(a, b) or b.caught or b.down or ((b.frozen or b.bound) and not Moves.aim[id]) then
+    if
+        not canHit(a, b)
+        or b.caught
+        or b.down
+        or (
+            (b.frozen or b.bound)
+            and not Moves.aim[id]
+            and id ~= "Skip"
+            and id ~= "Snare"
+            and not (b.bound and (id == "Grapple" or id == "Bind"))
+        )
+    then
         return false
     end
     local d = b.root.Position - a.root.Position
@@ -745,8 +791,50 @@ function Arena:begin(a, key, t, point)
     if ranges[id] or Moves.aim[id] then
         c.target = self:acquire(a, c, point)
     end
-    if id == "Restore" and not c.target then
-        self.io.hint(a, "Mire em outro personagem ferido")
+    if (id == "Skip" or id == "Blindside") and c.target then
+        c.aimed = self.people[c.target].root.Position
+    end
+    if a.link and a.link.untilTime > t and not c.air then
+        c.rising = (id == "Crusher" and a.link.id == "Pressure")
+            or (id == "Chop" and a.link.id == "Blindside")
+    end
+    if id == "Snare" then
+        local target = self.people[c.target]
+        local to = typeof(point) == "Vector3" and (point - a.root.Position)
+        local distance = if to
+                and to.Magnitude > 0.1
+                and to.Magnitude <= 32
+                and to.Unit:Dot(dir) > 0.9
+            then to.Magnitude
+            else 10
+        local goal = target and target.root.Position or a.root.Position + dir * distance
+        local ground = self.io.wall(goal + V(0, 2.8, 0), V(0, -11, 0))
+        if
+            not ground
+            or ground.Normal.Y < 0.68
+            or (ground.Position - a.root.Position).Magnitude > 33
+            or self.io.wall(a.root.Position, ground.Position + V(0, 0.5, 0) - a.root.Position)
+        then
+            return
+        end
+        c.dest = ground.Position
+    elseif id == "Restore" then
+        local linked = a.link and a.link.target
+        if
+            linked
+            and Links.marked(a, linked, "Shard", t)
+            and validTarget(a, linked, id, 30)
+            and not self.io.wall(a.root.Position, linked.root.Position - a.root.Position)
+            and (linked.root.Position - a.root.Position).Unit:Dot(dir) > 0.8
+            and (not c.target or c.target == linked.char)
+        then
+            c.target, c.recall = linked.char, true
+        elseif not c.target and self.io.rubble then
+            c.rubble = self.io.rubble(a.root.Position, dir)
+        end
+    end
+    if id == "Restore" and not c.target and not c.rubble then
+        self.io.hint(a, "Mire em um ferido, em estilhaços ou numa parede quebrada")
         return
     elseif id == "Grapple" and c.target then
         if (self.people[c.target].root.Position - a.root.Position).Magnitude < 4.5 then
@@ -770,7 +858,8 @@ function Arena:begin(a, key, t, point)
     end
     a.cd[key] = t + m.cd
     self.io.cool(a, key, a.cd[key])
-    if key == "E" then
+    a.popUntil = nil
+    if m.barrage then
         Flow.input(a, "press", t)
         return
     end
@@ -791,6 +880,10 @@ local arcs = {
 }
 function Arena:arc(a, c, t)
     local data = arcs[c.id]
+    if c.id == "Pierce" and a.armor then
+        self:melee(a, t, 18, 12.5, 2.9, 3, 0.55, false, a.strike.seen, c.id)
+        return
+    end
     self:melee(a, t, data[1], data[2], data[3], data[4], data[5], data[6], a.strike.seen, c.id)
 end
 function Arena:connect(a, c, t)
@@ -826,6 +919,22 @@ function Arena:connect(a, c, t)
             end
         end
         self.io.fx("time", a.char, id, t, temporal[id])
+    elseif id == "Skip" or id == "Blindside" or id == "Clutch" or id == "Snare" then
+        Links.contact(self, a, c, t, validTarget)
+    elseif id == "Restore" and c.rubble then
+        c.landed = self.io.rebuild(a, c.rubble, t, self.people)
+    elseif id == "Restore" and c.recall then
+        local b = self.people[c.target]
+        if
+            validTarget(a, b, id, 30)
+            and Links.marked(a, b, "Shard", t)
+            and not self.io.wall(pos, b.root.Position - pos)
+            and self:hurt(a, b, 8, t, 0, 0.64, false, false, "Mend")
+        then
+            Links.reel(self, a, b, t, 24)
+        else
+            c.miss = true
+        end
     elseif id == "Restore" or id == "Prison" or id == "Bind" then
         local b = self.people[c.target]
         if not validTarget(a, b, id, ranges[id]) or self.io.wall(pos, b.root.Position - pos) then
@@ -836,7 +945,7 @@ function Arena:connect(a, c, t)
             self.io.fx("heal", b.char, b.h.Health - hp)
         elseif self:hurt(a, b, id == "Bind" and 7 or 10, t, 0, 0.3, false) and alive(b) then
             if id == "Bind" then
-                b.bound = t + 1.6
+                b.bound = t + (Links.marked(a, b, "Snare", t) and 1.26 or 1.6)
             else
                 a.victim, b.caught = b, a
                 b.velocity = zero
@@ -849,6 +958,11 @@ function Arena:connect(a, c, t)
         end
         a.seq += 1
     elseif id == "Beatdown" then
+        -- Cash out our own time stop at the grab frame, even if its final
+        -- fraction of a second would otherwise invalidate the entire special.
+        if self.time and self.time.id == "StarStop" and self.time.owner == a then
+            self:resume(t)
+        end
         local best, near = nil, 8
         for _, b in self.people do
             local d = b.root.Position - pos
@@ -927,6 +1041,7 @@ function Arena:connect(a, c, t)
         end
     elseif id == "Armor" then
         a.armor = t + 6
+        c.landed = true
     elseif id == "Epitaph" then
         a.evasion = t + 1.55
     elseif id == "Web" then
@@ -948,6 +1063,15 @@ function Arena:connect(a, c, t)
     end
 end
 local function recovery(c)
+    if c.recall and c.landed then
+        return 0.715
+    end
+    if c.launch then
+        return Moves.recovery[c.id] or Moves.byId[c.id].length
+    end
+    if c.id == "Crusher" then
+        return Moves.byId[c.id].length
+    end
     return (c.landed and Moves.recovery[c.id]) or Moves.byId[c.id].length
 end
 function Arena:skill(a, t)
@@ -983,6 +1107,33 @@ function Arena:skill(a, t)
             return
         end
         a.root.CFrame = nextFrame
+        if k >= 1 and not c.finished and c.target then
+            c.finished = true
+            local b = self.people[c.target]
+            if
+                validTarget(a, b, id, 7)
+                and not self.io.wall(nextFrame.Position, b.root.Position - nextFrame.Position)
+            then
+                self:hurt(a, b, 9, t, 3, 0.5, false, false, id)
+            end
+        end
+    elseif id == "Clutch" and a.victim and u >= Moves.gripHit then
+        local b = a.victim
+        self:releaseVictim(a)
+        c.finished = true
+        a.seq += 1
+        self:motion(a)
+        if alive(b) then
+            self:hurt(a, b, 9, t, 3, 0.57, false, true, "Clutch")
+        end
+    elseif id == "Fleche" then
+        if not c.opened then
+            c.opened = true
+            self:melee(a, t, 6, 9.5, 2.9, 0, 0.32, false, nil, id)
+        elseif not c.finished and u >= Moves.vaultHit then
+            c.finished = true
+            self:melee(a, t, a.armor and 11 or 8, a.armor and 12.5 or 9.5, 3.2, 5, 0.54, false, nil, "Vault")
+        end
     elseif id == "Prison" and a.victim then
         if u >= 2.12 then
             local b = a.victim
@@ -1025,26 +1176,44 @@ function Arena:skill(a, t)
                     end
                 end
             end
+            if final then
+                local center = c.dest + V(0, 1.2, 0)
+                local floor = self.io.wall(center, V(0, -2, 0))
+                if floor and floor.Normal.Y > 0.55 then
+                    self.io.fx("crater", floor.Position, a.kind, true, floor.Normal)
+                end
+                if self.io.smash then
+                    for i = 1, 8 do
+                        local theta = i * math.pi / 4
+                        self.io.smash(center, V(math.cos(theta), 0, math.sin(theta)) * 10, t)
+                    end
+                end
+            end
         end
-    elseif id == "Kick" or id == "Slash" then
-        local kick = id == "Kick"
-        local due = math.floor((u - m.hit) / (kick and 0.128 or 0.16)) + 1
-        local last = kick and 10 or 6
-        if a.hits <= last and due >= a.hits then
-            local final = due >= last
-            a.hits = math.min(due, last) + 1
-            self:melee(
-                a,
-                t,
-                final and 9 or (kick and 1.9 or 3.2),
-                kick and 8 or 8.6,
-                kick and 3.2 or 4,
-                final and 5 or 0,
-                final and 0.49 or 0.19,
-                final and c.air == true,
-                nil,
-                id
-            )
+    elseif id == "Slash" then
+        if c.air then
+            if not c.finished then
+                c.finished = true
+                self:melee(a, t, 18, 9, 4, 9, 0.6, true, nil, id)
+            end
+        else
+            local due = math.floor((u - m.hit) / 0.16) + 1
+            if a.hits <= 6 and due >= a.hits then
+                local final = due >= 6
+                a.hits = math.min(due, 6) + 1
+                self:melee(
+                    a,
+                    t,
+                    final and 7 or 2.35,
+                    a.armor and 10.5 or 8.6,
+                    4,
+                    final and 3 or 0,
+                    final and 0.52 or 0.19,
+                    false,
+                    nil,
+                    id
+                )
+            end
         end
     end
     if
@@ -1053,7 +1222,7 @@ function Arena:skill(a, t)
     then
         local follow = a.followInput
         self:release(a, t)
-        if follow and t - follow.at < 0.23 and not a.blade and not locked(a, t) then
+        if follow and t - follow.at < 0.26 and not a.blade and not locked(a, t) then
             a.airborne = a.h.FloorMaterial == Enum.Material.Air
             if follow.key == "dash" then
                 self:command(a, "dash", t, follow.point)
@@ -1161,6 +1330,7 @@ function Arena:advance(a, t)
     if a.frozen or not alive(a) then
         return
     end
+    Links.tick(self, a, t, canHit)
     if a.jumpEnd and t >= a.jumpEnd then
         a.jumpEnd = nil
         if not a.down and not a.pulling and not a.liftUntil then
@@ -1236,12 +1406,35 @@ function Arena:advance(a, t)
                     amount,
                     pattern[2] + (heavy and 0.65 or 0),
                     pattern[3],
-                    heavy and pattern[4] or 0,
-                    heavy and 0.48 or (a.hits == Flow.rushCount and 0.26 or pattern[1] + 0.045),
-                    heavy
+                    heavy and 2 or 0,
+                    heavy and 0.57 or (a.hits == Flow.rushCount and 0.29 or pattern[1] + 0.056),
+                    false,
+                    nil,
+                    a.mode
                 )
             end
         end)
+        if a.mode == "idle" then
+            a.followInput = nil
+        end
+        if
+            a.mode == "finish"
+            and a.finishLanded
+            and a.followInput
+            and t - a.start >= Moves.finish[Moves.sets[a.kind].E.id]
+        then
+            local follow = a.followInput
+            idle(a, t)
+            if t - follow.at <= 0.27 and not locked(a, t) then
+                if follow.key == "punch" or follow.key == "upper" then
+                    Flow.input(a, follow.key, t)
+                elseif follow.key == "dash" then
+                    self:command(a, "dash", t, follow.point)
+                else
+                    self:begin(a, follow.key, t, follow.point)
+                end
+            end
+        end
         if a.buffered and a.mode == "idle" then
             local buffer = a.buffered
             a.buffered = nil
@@ -1328,6 +1521,22 @@ function Arena:command(a, key, t, point)
     if a.dash or locked(a, t) or not alive(a) then
         return
     end
+    if a.mode == "finish" and key ~= "toggle" then
+        local move = Moves.sets[a.kind][key]
+        if
+            not a.followInput
+            and t - a.start >= 0.115
+            and (
+                key == "punch"
+                or key == "upper"
+                or key == "dash"
+                or (move and (a.cd[key] or 0) <= t and (key ~= "G" or a.energy >= 100))
+            )
+        then
+            a.followInput = { key = key, at = t, point = typeof(point) == "Vector3" and point or nil }
+        end
+        return
+    end
     if a.cast and not a.guard then
         local slot = key == "press" and "E" or key
         local strike = slot == "punch" or slot == "upper"
@@ -1338,8 +1547,8 @@ function Arena:command(a, key, t, point)
             (strike or (a.cast.landed and Moves.recovery[a.cast.id] and (valid or slot == "dash")))
             and not a.blade
             and not a.cast.miss
-            and not a.victim
-            and left <= Flow.buffer
+            and (not a.victim or a.cast.id == "Clutch")
+            and left <= (a.cast.recall and 0.20 or Flow.buffer)
             and not a.followInput
         then
             a.followInput = { key = slot, at = t, point = typeof(point) == "Vector3" and point or nil }
@@ -1410,7 +1619,7 @@ function Arena:command(a, key, t, point)
         elseif not (a.blade and (key == "punch" or key == "upper")) then
             a.airborne = a.h.FloorMaterial == Enum.Material.Air
             if key == "toggle" then
-                a.buffered = nil
+                a.buffered, a.followInput, a.popUntil = nil, nil, nil
             end
             if not (a.buffered and (key == "punch" or key == "upper")) then
                 Flow.input(a, key, t)

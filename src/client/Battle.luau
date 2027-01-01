@@ -244,7 +244,7 @@ local function fracture(position, normal, kind, slam, groundNormal)
         floor = (wall and 0 or position:Dot(up)) + 0.13,
     }
     table.insert(impacts, cell)
-    local tint, edge = FX.palette(kind)
+    local _, edge = FX.palette(kind)
     local radius = (slam or wall) and 5.4 or 3.65
     local gray = rgb(107, 109, 130)
     local size = mobile and 7 or 12
@@ -314,8 +314,152 @@ local function stepImpacts(dt)
         end
     end
 end
+-- Markers belong to the attacker. They are replaced atomically and expire
+-- locally even if a character goes out of replication range.
+local marks, traps = {}, {}
+local function discard(items, owner)
+    local old = items[owner]
+    if old then
+        old.folder:Destroy()
+        items[owner] = nil
+    end
+end
+local colors = {
+    Pressure = rgb(189, 128, 255),
+    Blindside = rgb(255, 53, 111),
+    Knives = rgb(255, 211, 78),
+    Shard = rgb(255, 121, 177),
+    Pierce = rgb(139, 223, 255),
+    Snare = green,
+}
+local function indicator(owner, target, id, expires)
+    discard(marks, owner)
+    if not owner or not target then
+        return
+    end
+    local folder = Instance.new("Folder")
+    folder.Name = "Combo_" .. id
+    folder.Parent = workspace
+    local item = { folder = folder, target = target, expires = expires, id = id, parts = {} }
+    marks[owner] = item
+    for index = 1, 3 do
+        if id == "Knives" then
+            item.parts[index] = Sculpt.make("Props", "Knives", folder)
+        else
+            local p = cube(folder, "Facet", colors[id])
+            p.Size = if id == "Shard" then V(0.28, 0.46, 0.28) else V(0.08, 0.38, 0.08)
+            item.parts[index] = p
+        end
+    end
+end
+local function tripwire(owner, center, expires)
+    discard(traps, owner)
+    if not owner then
+        return
+    end
+    local folder = Instance.new("Folder")
+    folder.Name = "EmeraldSnare"
+    folder.Parent = workspace
+    local item = { folder = folder, center = center, expires = expires, gems = {} }
+    traps[owner] = item
+    local function vertex(i)
+        local a = i * pi / 3
+        return center + V(cos(a) * Moves.tripRadius, 0.12, sin(a) * Moves.tripRadius)
+    end
+    for i = 1, 6 do
+        local v = vertex(i)
+        tendril(folder, true)(v, vertex(i + 1), i, 0.87, 0.17)
+        if i % 2 == 1 then
+            tendril(folder, true)(v, vertex(i + 2), i, 0.58, 0.18)
+        end
+        local p = cube(folder, "Emerald", green)
+        p.Size = V(0.36, 0.63, 0.36)
+        p.Transparency = 0.16
+        item.gems[i] = { part = p, pos = v }
+    end
+end
+local function drawLinks(now, cam)
+    for owner, mark in marks do
+        local root = mark.target:FindFirstChild("HumanoidRootPart")
+        if now >= mark.expires or not root or not owner.Parent or not mark.target.Parent then
+            discard(marks, owner)
+            continue
+        end
+        if (root.Position - cam.CFrame.Position).Magnitude > 125 then
+            mark.folder.Parent = nil
+            continue
+        end
+        mark.folder.Parent = workspace
+        local fade = ease((mark.expires - now) / 0.22)
+        for i, p in mark.parts do
+            if mark.id == "Knives" then
+                local pin = root.CFrame
+                    * CF((i - 2) * 0.57, 0.44 - (i % 2) * 0.48, -0.87)
+                    * A(-0.24, pi + (i - 2) * 0.42, 0.38 * i)
+                Sculpt.place(p, pin, fade)
+            else
+                p.CFrame = root.CFrame
+                    * A(0, now * 3 + i * 2 * pi / 3, 0)
+                    * CF(0, 0.31 + 0.19 * sin(now * 7 + i), -1.48)
+                    * A(0.5, 0.61, 0.79)
+                p.Transparency = 1 - 0.84 * fade
+            end
+        end
+    end
+    for owner, trap in traps do
+        if now >= trap.expires or not owner.Parent then
+            discard(traps, owner)
+            continue
+        end
+        if (trap.center - cam.CFrame.Position).Magnitude > 125 then
+            trap.folder.Parent = nil
+            continue
+        end
+        trap.folder.Parent = workspace
+        for i, v in trap.gems do
+            v.part.CFrame = CF(v.pos + V(0, 0.25 + 0.12 * sin(i + now * 5), 0)) * A(0.65, now * 2, 0.79)
+        end
+    end
+end
 function Battle.event(event, a, b, c, d, e)
-    if event == "rebound" then
+    if event == "link" then
+        indicator(a, b, c, d)
+    elseif event == "unlink" then
+        discard(marks, a)
+    elseif event == "tripwire" then
+        tripwire(a, b, c)
+    elseif event == "unwire" then
+        discard(traps, a)
+    elseif event == "blink" then
+        local color = FX.palette(d)
+        if a then
+            ghost(a, color, 0.19)
+        end
+        for _, pos in { b, c } do
+            local at = FX.anchor(CF(pos), 0.45)
+            FX.ring(at, 2.7, 0.21, color, 0.28, A(pi / 2, 0, 0))
+            FX.shards(at, 9, 2.7, color, 0.15)
+        end
+        if (b - c).Magnitude > 0.5 then
+            FX.pressure(CFrame.lookAt(b, c), d, (c - b).Magnitude, 0.88, 0.14)
+        end
+        sound(FX.anchor(CF(c), 0.48), "swipe", 0.8, 0.38)
+    elseif event == "rise" or event == "burstLink" then
+        local target = b and b:FindFirstChild("HumanoidRootPart")
+        if target then
+            local color = FX.palette(c)
+            if event == "rise" then
+                slash(target.CFrame, color, 3.2, 1.47)
+                FX.pressure(target.CFrame * A(pi / 2, 0, 0), c, 5, 1.27, 0.22)
+            else
+                debris(target.CFrame, color, 3.6, 8)
+                sound(FX.anchor(target.CFrame, 0.58), "shatter", 1.45, 0.26)
+            end
+        end
+    elseif event == "rebuild" then
+        T.rebuild(CF(a), 0)
+        sound(FX.anchor(CF(a), 0.68), "pulse", 1.4, 0.41)
+    elseif event == "rebound" then
         local cam = workspace.CurrentCamera
         local dist = cam and (a - cam.CFrame.Position).Magnitude or 0
         if dist < 80 then
@@ -590,7 +734,7 @@ function Battle.confirm(char, position, heavy, kind, id, victim)
         cf *= A(-0.42, 0.26, -0.64)
     end
     local rapid = id == "rush"
-        or id == "Kick"
+        or id == "Fleche"
         or id == "Slash"
         or id == "Beatdown"
         or id == "Splash"
@@ -697,15 +841,6 @@ local function init(s, id, root)
         for i = 1, (id == "Knives" and 5 or 7) do
             state.volley[i] = Sculpt.make("Props", id, folder)
         end
-    elseif id == "Kick" then
-        state.legs = {}
-        for j = 1, (mobile and 3 or 5) do
-            local leg = cube(folder, "Kick", j % 2 == 0 and white or c)
-            leg.Size = V(0.88, 1.95, 0.88)
-            local tail = FX.trail(leg, true, s.kind)
-            tail.Enabled = true
-            table.insert(state.legs, leg)
-        end
     end
     local pitch = if id == "Erase" or id == "Roller"
         then 0.48
@@ -755,8 +890,7 @@ local function roller(s, x, t, cf)
         sound(node, "shatter", 0.47, 0.81)
     end
 end
-local repeaters =
-    { Kick = { 0.128, 10 }, Slash = { 0.16, 6 }, Beatdown = { 0.14, 26 }, Roller = { 0.22, 10 } }
+local repeaters = { Slash = { 0.16, 6 }, Beatdown = { 0.14, 26 }, Roller = { 0.22, 10 } }
 function Battle.actor(s, root, now)
     local t = math.max(0, now - s.start)
     local cf = root.CFrame
@@ -792,15 +926,6 @@ function Battle.actor(s, root, now)
         finger(x, right, cf, t)
     elseif x.roller then
         roller(s, x, t, cf)
-    elseif x.legs then
-        for j, leg in x.legs do
-            local u = (t * 5.1 + j / #x.legs) % 1
-            local side = j % 2 == 0 and -1 or 1
-            local goal = V(side * (1.24 + 0.55 * sin(j * 7)), 0.61 + sin(4 * j) * 0.9, -6.5)
-            local tip = V(0.6 * side, -1.1, -3):Lerp(goal, 1 - (1 - u) ^ 2)
-            leg.CFrame = cf * CFrame.lookAt(tip, goal + V(0, 0, -0.08)) * A(pi / 2, 0, 0)
-            leg.Transparency = 1 - 0.64 * sin(u * pi) * ease(t / 0.27) * (1 - ease((t - 1.41) / 0.24))
-        end
     elseif x.volley then
         local k = ease(t / m.hit)
         local origin = id == "Knives" and s.parts["Left Arm"].CFrame * V(0, -1, 0) or (cf * V(1, 0.84, -2.6))
@@ -848,7 +973,20 @@ function Battle.actor(s, root, now)
     end
     if t >= m.hit and not x.active then
         x.active = true
-        if id == "Crusher" or id == "Chop" or id == "Impale" or id == "Pierce" then
+        if id == "Skip" then
+            local foot = s.parts["Right Leg"].CFrame
+            slash(foot, col, 3.15, 1.32)
+            FX.pressure(foot * A(pi / 2, 0, 0), s.kind, 3, 0.84, 0.16)
+        elseif id == "Fleche" or id == "Blindside" then
+            slash(hand, accent, 3.7, id == "Fleche" and 0.93 or -0.52)
+            if id == "Fleche" then
+                sound(arm, "clash", 1.94, 0.24)
+            end
+        elseif id == "Clutch" then
+            FX.ring(FX.anchor(hand, 0.39), 1.8, 0.17, col, 0.24, A(0, 0, 0.37))
+        elseif id == "Snare" and cast.dest then
+            FX.ring(FX.anchor(CF(cast.dest), 0.59), Moves.tripRadius, 0.18, green, 0.36, A(pi / 2, 0, 0))
+        elseif id == "Crusher" or id == "Chop" or id == "Impale" or id == "Pierce" then
             if id == "Chop" then
                 slash(cf * CF(0, 1, -3), col, 5, -1.08)
             elseif id == "Impale" then
@@ -889,8 +1027,20 @@ function Battle.actor(s, root, now)
             end
         end
     end
+    if
+        not x.second
+        and (
+            (id == "Fleche" and t >= Moves.vaultHit)
+            or (id == "Clutch" and cast.connected and t >= Moves.gripHit)
+            or (id == "Grapple" and cast.target and t >= 0.99)
+        )
+    then
+        x.second = true
+        slash(frame, col, id == "Clutch" and 2.1 or 3.5, id == "Fleche" and 1.45 or -0.73)
+        FX.pressure(frame, s.kind, 2.6, 1.22, 0.16)
+    end
     local pattern = repeaters[id]
-    if pattern and (id ~= "Beatdown" or cast.target) then
+    if pattern and not cast.air and (id ~= "Beatdown" or cast.target) then
         local index = math.floor((t - (id == "Beatdown" and 0.79 or m.hit)) / pattern[1])
         if index >= 0 and index < pattern[2] and index > x.beat then
             x.beat = index
@@ -902,9 +1052,6 @@ function Battle.actor(s, root, now)
             end
             if id == "Roller" then
                 FX.shards(FX.anchor(point, 0.39), 6, 2.1, col, 0.15)
-            elseif id == "Kick" then
-                local foot = s.parts[index % 2 == 0 and "Right Leg" or "Left Leg"]
-                FX.pressure(CF(foot.CFrame * V(0, -1, 0)) * cf.Rotation, s.kind, 2.25, 0.87, 0.12)
             end
         end
         if id == "Beatdown" and t >= 4.59 and not x.finish then
@@ -978,6 +1125,7 @@ function Battle.render(live, now, dt, cam, mode)
         Battle.time = nil
     end
     project(dt, now)
+    drawLinks(now, cam)
     stepImpacts(dt)
     local time = Battle.time
     local temporal = 0

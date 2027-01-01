@@ -57,6 +57,37 @@ function Breakables:breakAt(hit, t)
     return count > 0
 end
 
+-- Only the empty columns of the training walls can be reassembled.
+function Breakables:aim(origin, dir)
+    local target, rank = nil, math.huge
+    for brick in self.missing do
+        local p = brick.CFrame.Position + V(0, 2, 0)
+        local delta = p - origin
+        local along = delta:Dot(dir)
+        local offset = (delta - dir * along).Magnitude
+        if along > 0 and delta.Magnitude < 24 and offset < 4 and offset < rank then
+            target, rank = p, offset
+        end
+    end
+    return target
+end
+function Breakables:restore(pos, t, people)
+    local nearby = {}
+    for brick in self.missing do
+        if (brick.CFrame.Position - pos).Magnitude <= 4.5 then
+            self.missing[brick] = t
+            table.insert(nearby, brick)
+        end
+    end
+    self:repair(t, people)
+    for _, brick in nearby do
+        if not self.missing[brick] then
+            self.fx("rebuild", pos)
+            return true
+        end
+    end
+    return false
+end
 function Breakables:repair(t, people)
     for brick, due in self.missing do
         if t < due then

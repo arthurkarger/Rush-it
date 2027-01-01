@@ -248,6 +248,9 @@ function T.rebuild(cf, amount)
             )
             :Play()
     end
+    if amount <= 0 then
+        return
+    end
     local sign = Instance.new("BillboardGui")
     sign.Size = UDim2.fromOffset(100, 32)
     sign.StudsOffset = V(0, 2, 0)

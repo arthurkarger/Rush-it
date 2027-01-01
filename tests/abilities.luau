@@ -20,6 +20,7 @@ local function load(path)
 end
 local moves = load("shared/Moves")
 shared.Moves = moves
+env.script.Parent.Links = load("server/Links")
 local arena = load("server/Arena")
 local motion = load("client/Motion")
 local a, b, sim, clock, signals
@@ -103,9 +104,10 @@ end
 local function input(p, key, point)
     sim:command(p, key, clock, point)
 end
+local step = 1 / 60
 local function run(t)
     while clock < t do
-        clock = math.min(clock + 1 / 60, t)
+        clock = math.min(clock + step, t)
         sim:step(clock)
         for _, p in { a, b } do
             if p.cast then
@@ -216,7 +218,7 @@ setup("The World", -36)
 input(a, "Y")
 run(0.86)
 run(1.31)
-input(a, "T")
+input(a, "R")
 run(2.05)
 assert(#sim.shots == 5 and b.h.Health == 500)
 local pos = sim.shots[1].pos
@@ -448,7 +450,7 @@ input(a, "punch")
 run(0.18)
 input(a, "press")
 run(2.2)
-assert(a.mode == "idle" and signals.hit == 12)
+assert(a.mode == "idle" and signals.hit == flow.rushCount + 2)
 setup("Star Platinum")
 input(a, "punch")
 run(0.18)
@@ -666,12 +668,12 @@ sim:projectiles(0.1)
 assert(b.h.Health == 495.5 and #sim.shots == 0)
 for _, z in { -1.3, -8, -32, -52 } do
     setup("The World", z)
-    input(a, "T", b.root.Position)
+    input(a, "R", b.root.Position)
     run(1.7)
     assert(signals.hit and signals.hit >= 3 and signals.hit <= 5, "Volley at " .. z)
 end
 setup("The World", -32)
-input(a, "T", b.root.Position)
+input(a, "R", b.root.Position)
 b.root.CFrame = CF(3, 3, -32)
 b.root.AssemblyLinearVelocity = V(14, 0, 0)
 run(0.34)
@@ -686,7 +688,7 @@ sim.io.wall = function(pos, d)
         return { Position = pos + d * ((-15 - pos.Z) / d.Z), Normal = V(0, 0, 1) }
     end
 end
-input(a, "T", b.root.Position)
+input(a, "R", b.root.Position)
 assert(not a.cast.target)
 run(1)
 assert(not signals.hit and #sim.shots == 0)
@@ -702,7 +704,7 @@ for _, kind in { "Star Platinum", "Crazy Diamond", "King Crimson", "The World" }
     end
     run(a.start + 0.2)
     assert(b.liftUntil)
-    input(a, kind == "The World" and "T" or "R", b.root.Position)
+    input(a, "R", b.root.Position)
     run(clock + 0.67)
     if kind == "The World" then
         assert(signals.hit >= 6)
@@ -844,3 +846,196 @@ for _ in drops.active do
 end
 assert(count == 8 and drops.active[district[3]].fruit)
 print("Eight non-overlapping slots and rotating respawn verified")
+-- End-to-end routes. Use only legal input, aim and server time. A queued move
+-- must actually hit the intended victim, not merely start or play a cooldown.
+local routes = {
+    ["Star Platinum"] = {
+        { "0:T .43:R 1.01:M", "Finger Crusher Slam", -14 },
+        { "0:E .96:M 1.31:M 1.6:T", "rush finish jab jab Finger" },
+        { "0:M .21:E 1.22:R 1.83:M", "jab finish Crusher Slam" },
+        { "0:M .22:M .51:U .82:R", "jab jab Upper Crusher" },
+        { "0:Y 1.12:T 1.56:E 2.66:G", "time Finger finish Beatdown" },
+    },
+    ["The World"] = {
+        { "0:R .48:T .81:M", "Knives Skip Slam", -12 },
+        { "0:E 1.04:R 1.62:T 1.98:M", "finish Knives Skip Slam" },
+        { "0:M .21:M .5:U .82:R 1.39:T 1.78:M", "jab jab Upper Knives Skip Slam" },
+        { "0:Y 1.3:R 2.12:E 3.23:G", "time finish Knives Roller" },
+        { "0:M .22:M .51:M .82:E 1.88:M 2.27:M 2.56:T 3.02:M", "jab jab jab finish jab jab Skip Slam" },
+    },
+    ["Hierophant Green"] = {
+        { "0:E .5:R", "Snare Splash", -18 },
+        { "0:T .66:Y 1.77:M 2.04:R", "Bind Grapple jab Splash", -24 },
+        { "0:Y 1.02:E 1.55:T 2.24:R", "Grapple Snare Bind Splash", -21 },
+        { "0:E .48:T 1.16:G", "Snare Bind Web", -12 },
+        { "0:M .21:T .93:E 1.53:R", "jab Bind Snare Splash" },
+    },
+    ["Silver Chariot"] = {
+        { "0:E .46:M", "Fleche Vault Slam" },
+        { "0:R .36:E .9:Y", "Pierce Fleche Vault Slash" },
+        { "0:T .34:R .78:G", "Pierce Blade", -11 },
+        { "0:Y 1.04:R 1.5:M", "Slash Pierce jab" },
+        { "0:M .22:M .51:U .82:Y", "jab jab Upper Slash" },
+    },
+    ["King Crimson"] = {
+        { "0:E .33:Y .73:M", "Blindside Chop Slam", -13 },
+        { "0:T .96:E 1.3:R", "time Blindside Impale", -10 },
+        { "0:Y .35:M .64:R", "Chop jab Impale" },
+        { "0:M .22:E .61:Y 1.05:R", "jab Blindside Chop Impale" },
+        { "0:M .21:M .5:U .82:R", "jab jab Upper Impale" },
+    },
+    ["Crazy Diamond"] = {
+        { "0:E .6:R", "Clutch Clutch Breaker" },
+        { "0:Y .56:T 1.18:E 1.89:M", "Recall Mend Clutch jab", -19 },
+        { "0:E .62:T 1.25:R", "Clutch Mend Breaker" },
+        { "0:M .21:Y .81:E 1.54:G", "jab Recall Clutch Prison" },
+        { "0:M .21:M .5:U .82:R", "jab jab Upper Breaker" },
+    },
+}
+local function route(kind, case)
+    setup(kind, case[3])
+    local trace = {}
+    local function record(id)
+        table.insert(trace, id)
+    end
+    sim.io.hit = function(attacker, victim, _, id)
+        assert(attacker == a and victim == b)
+        record(id)
+    end
+    sim.io.fx = function(id)
+        if id == "time" then
+            record(id)
+        end
+    end
+    for stamp, key in string.gmatch(case[1], "([%.%d]+):(%w)") do
+        run(tonumber(stamp))
+        input(a, ({ M = "punch", U = "upper", E = "press" })[key] or key, b.root.Position)
+    end
+    run(clock + 1.9)
+    local index = 1
+    for id in string.gmatch(case[2], "%w+") do
+        index = table.find(trace, id, index)
+        if not index then
+            print("MISS", kind, case[1], id, table.concat(trace, ","))
+            return false
+        end
+        index += 1
+    end
+    return true
+end
+for _, hz in { 24, 30, 60, 120 } do
+    step = 1 / hz
+    local successes = 0
+    for kind, cases in routes do
+        for _, case in cases do
+            if route(kind, case) then
+                successes += 1
+            end
+        end
+    end
+    assert(successes == 30)
+    print("30 routes with confirmed contacts verified", hz, "Hz")
+end
+step = 1 / 60
+
+-- Defense and counterplay. A skipped hit must not spend a follow-up,
+-- transfer a mark to a different victim, or leave a stale capture.
+for _, kind in { "The World", "King Crimson" } do
+    local key = kind == "The World" and "T" or "press"
+    setup(kind, -9)
+    input(a, key, b.root.Position)
+    run(0.1)
+    input(b, "block")
+    run(0.33)
+    assert(a.stun and a.root.Position == V(0, 3, 0) and not signals.hit and not signals.blink)
+    setup(kind, -9)
+    input(a, key, b.root.Position)
+    b.root.CFrame = CF(7, 3, -9)
+    run(0.32)
+    assert(not signals.hit and not signals.blink)
+    setup(kind, -9)
+    input(a, key, b.root.Position)
+    sim.io.wall = function(pos, delta)
+        if delta.Z < 0 then
+            return { Position = pos + delta * 0.25, Normal = V(0, 0, 1) }
+        end
+    end
+    run(0.32)
+    assert(not signals.hit and not signals.blink)
+    setup(kind, -36)
+    sim.io.wall = function()
+        return nil
+    end
+    input(a, key)
+    run(0.32)
+    assert(not signals.hit and a.root.Position == V(0, 3, 0))
+end
+setup("Star Platinum", -30)
+input(a, "press")
+run(0.97)
+input(a, "R")
+run(1.6)
+assert(not a.followInput and not a.cd.R and not signals.hit)
+setup("Star Platinum")
+input(a, "press")
+run(0.94)
+input(a, "R")
+assert(a.followInput)
+sim:hurt(b, a, 2, clock, 0, 0.4, false)
+run(1.68)
+assert(not a.followInput and not a.cd.R)
+setup("Crazy Diamond")
+input(a, "press", b.root.Position)
+run(0.32)
+assert(a.victim == b and b.caught == a and b.root.Anchored)
+sim:remove(a, clock)
+assert(not b.caught and not b.root.Anchored)
+setup("Crazy Diamond", -19)
+input(a, "Y", b.root.Position)
+run(1.2)
+assert(a.link and a.link.target == b)
+input(a, "T", b.root.Position)
+sim.io.wall = function(pos, d)
+    return { Position = pos + d * 0.5, Normal = V(0, 0, 1) }
+end
+run(1.85)
+assert(not b.reel and not signals.heal and b.root.Position.Z == -19)
+setup("Hierophant Green", -22)
+input(a, "press", b.root.Position)
+b.root.CFrame = CF(-10, 3, -22)
+run(1)
+assert(a.trap and not signals.hit)
+b.root.CFrame = CF(0, 3, -22)
+run(1.02)
+assert(b.bound and not a.trap and signals.hit == 1)
+run(2.5)
+assert(not b.bound and not b.root.Anchored and signals.hit == 1)
+setup("Hierophant Green", -25)
+input(a, "press", b.root.Position)
+b.root.CFrame = CF(-12, 3, -25)
+run(5.3)
+assert(not a.trap and not signals.hit and signals.unwire == 1)
+setup("The World", -11)
+input(a, "R", b.root.Position)
+run(0.89)
+assert(a.link and a.link.count == 5 and a.link.target == b)
+local other = character("Star Platinum", -6)
+b.root.CFrame = CF(12, 3, -11)
+input(a, "T", other.root.Position)
+run(1.3)
+assert(other.h.Health == 490 and not signals.burstLink)
+run(3.5)
+assert(not a.link)
+setup("The World", -11)
+input(a, "R", b.root.Position)
+run(0.89)
+input(a, "T", b.root.Position)
+run(1.27)
+assert(not a.link and signals.burstLink == 1 and b.h.Health == 462.5)
+setup("Silver Chariot")
+input(a, "R")
+run(0.35)
+input(a, "G")
+run(1.1)
+assert(b.h.Health == 436 and signals.burstLink == 1 and a.energy == 0)
+print("Parries, dodges, whiffs, interruptions, cover, trap expiry, link isolation and bonuses verified")

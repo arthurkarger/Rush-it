@@ -102,7 +102,10 @@ function Motion.solve(s, t, now, root, dt)
             or id == "Breaker"
             or id == "Prison"
             or id == "Beatdown"
-            or id == "Kick"
+            or id == "Skip"
+            or id == "Clutch"
+            or id == "Blindside"
+            or id == "Fleche"
             or id == "Slash"
             or id == "Pierce"
         travel = close and smooth(t / m.hit * 1.2) * (1 - smooth((t - duration + 0.27) / 0.27)) or 0
@@ -125,8 +128,69 @@ function Motion.solve(s, t, now, root, dt)
                     end
                 end
             end
-        elseif (id == "Slash" or id == "Kick") and t < m.hit then
-            local from = sample(id == "Slash" and "SilverRest" or "WorldRest", 0)
+        elseif s.cast.rising then
+            local load = smooth(t / m.hit)
+            local peak = load * (1 - smooth((t - m.hit) / 0.28))
+            pose = sample("Upper", u)
+            pose[1] *= CF(0, 0.48 * peak - 0.4 * sin(load * pi), -0.14 * peak) * A(
+                0.13 * peak,
+                0,
+                0.27 * peak
+            )
+        elseif id == "Skip" then
+            -- Chamber, extend the knee past the shoulder and recover on the other foot.
+            local rise = smooth((t - 0.11) / 0.12)
+            local snap = rise * (1 - smooth((t - 0.265) / 0.21))
+            local wind = sin(math.pi * math.clamp(t / 0.23, 0, 1))
+            pose = sample("WorldRest", 0)
+            pose[1] *= CF(0.28 * snap, 0.65 * snap - 0.27 * wind, -0.51 * snap) * A(
+                0.42 * snap,
+                -0.71 * snap + 0.36 * wind,
+                0.18 * snap
+            )
+            pose[5] *= A(1.71 * snap + 0.75 * wind, 0.13, -0.20 * snap)
+            pose[6] *= A(-0.59 * snap, 0, 0.23 * snap)
+            pose[3] *= A(-0.84 * snap, 0, 0.61 * snap)
+            pose[4] *= A(0.72 * snap, 0, -0.15 * snap)
+        elseif id == "Blindside" then
+            local slash = smooth((t - 0.12) / 0.12) * (1 - smooth((t - 0.26) / 0.21))
+            pose = sample("Chop", u)
+            pose[1] *= CF(0.48 * (1 - slash), -0.31, -0.31 * slash) * A(-0.14, 0.62 * slash, -0.32 * slash)
+            pose[3] *= A(0.34 * slash, 0.2 * slash, -0.92 * slash)
+        elseif id == "Fleche" then
+            local up = smooth((t - 0.24) / 0.15) * (1 - smooth((t - 0.42) / 0.25))
+            local sweep = sin(math.pi * math.clamp((t - 0.18) / 0.21, 0, 1))
+            pose = sample("Thrust", math.min(1, t / 0.27))
+            local finish = sample("Upper", math.clamp((t - 0.21) / 0.36, 0, 1))
+            for j = 1, 8 do
+                pose[j] = pose[j]:Lerp(finish[j], smooth((t - 0.18) / 0.12))
+            end
+            pose[1] *= CF(-0.38 * sweep, 0.65 * up - 0.43 * sweep, -0.42 * up) * A(
+                0.13 * up,
+                0.4 * sweep,
+                -0.17 * up
+            )
+            pose[3] *= A(0.34 * up, -0.4 * sweep, 0.7 * sweep)
+        elseif id == "Clutch" then
+            local grasp = smooth(t / 0.21) * (1 - smooth((t - 0.51) / 0.21))
+            local hammer = smooth((t - 0.36) / 0.19) * (1 - smooth((t - 0.59) / 0.23))
+            pose = sample("DiamondRest", 0)
+            pose[1] *= CF(0.25 * grasp, -0.21 * grasp, -0.37 * hammer) * A(
+                -0.14 * grasp,
+                0.54 * grasp - 0.98 * hammer,
+                0
+            )
+            pose[4] = pose[4]:Lerp(A(1.58, -0.35, 0.16), grasp)
+            pose[3] = pose[3]:Lerp(A(0.5, -0.78, -1.17), grasp):Lerp(A(1.61, 0, -0.21), hammer)
+            pose[8] = CF(0, 0, -0.52 * grasp)
+        elseif id == "Snare" then
+            local sweep = smooth(t / m.hit) * (1 - smooth((t - m.hit - 0.04) / 0.3))
+            pose = sample("Bind", u)
+            pose[1] *= CF(0, -0.36 * sweep, 0) * A(-0.24 * sweep, 0, 0)
+            pose[4] *= A(-0.37 * sweep, 0, 0.44 * sweep)
+            pose[3] *= A(0.98 * sweep, 0, -0.41 * sweep)
+        elseif id == "Slash" and t < m.hit then
+            local from = sample("SilverRest", 0)
             local chamber = sample(id, 0.83)
             local contact = sample(id, 0)
             pose = {}
@@ -135,12 +199,12 @@ function Motion.solve(s, t, now, root, dt)
                     :Lerp(chamber[i], smooth(t / m.hit * 1.65))
                     :Lerp(contact[i], smooth((t / m.hit - 0.58) / 0.42))
             end
-        elseif id == "Slash" or id == "Kick" then
-            local interval = if id == "Slash" then 0.16 else 0.128
-            local last = m.hit + interval * (id == "Kick" and 9 or 5)
+        elseif id == "Slash" then
+            local interval = 0.16
+            local last = m.hit + interval * (s.cast.air and 0 or 5)
             pose = sample(id, ((math.min(last, t) - m.hit) / (2 * interval)) % 1)
             if t > last then
-                local rest = sample(id == "Kick" and "WorldRest" or "SilverRest", 0)
+                local rest = sample("SilverRest", 0)
                 for j = 1, 8 do
                     pose[j] = pose[j]:Lerp(rest[j], smooth((t - last - 0.055) / (m.length - last - 0.055)))
                 end
@@ -154,7 +218,7 @@ function Motion.solve(s, t, now, root, dt)
         else
             pose = sample(id, u)
         end
-        if s.cast.air then
+        if s.cast.air and id ~= "Skip" then
             local dive = smooth(t / m.hit) * (1 - smooth((t - m.hit - 0.035) / 0.31))
             pose[1] *= CF(0, -0.72 * dive, 0) * A(-0.64 * dive, 0, 0.12 * dive)
         elseif id == "Knives" then
@@ -308,7 +372,10 @@ function Motion.solve(s, t, now, root, dt)
     if s.cast and (s.cast.id == "Bind" or s.cast.id == "Grapple" or s.cast.id == "Restore") then
         local bind = s.cast.id == "Bind"
         local target = s.cast.target and s.cast.target:FindFirstChild("HumanoidRootPart")
-        local goal = (target and target.Position) or s.cast.dest or root.Position + s.cast.dir * 32
+        local goal = (target and target.Position)
+            or s.cast.rubble
+            or s.cast.dest
+            or root.Position + s.cast.dir * 32
         local k = smooth(t / s.move.hit) * (1 - smooth((t - s.move.hit - 0.09) / 0.33))
         local shoulder = body * V(bind and -1 or 1, 0.5, 0)
         if (shoulder - goal).Magnitude > 0.1 then

@@ -82,7 +82,7 @@ for _, fps in { 24, 30, 60, 120 } do
             Flow.input(s, "release", t)
         end
     end
-    assert(n == 11 and finish == 1 and s.mode == "idle")
+    assert(n == Flow.rushCount + 1 and finish == 1 and s.mode == "idle")
     print("Combo, cancellation, single tap barrage", fps, n, "contacts")
 end
 local s = ready()
@@ -94,7 +94,7 @@ for i = 1, 120 do
         taps += 1
     end)
 end
-assert(taps == 11 and s.mode == "idle")
+assert(taps == Flow.rushCount + 1 and s.mode == "idle")
 for name, frames in clips do
     for _, frame in frames do
         assert(#frame == 21, name)
@@ -476,7 +476,7 @@ do
         icon("Guard")
         for id, m in moves.byId do
             icon(id)
-            item.mode = m.key == "E" and "rush" or "skill"
+            item.mode = m.barrage and "rush" or "skill"
             item.kind = m.kind
             item.move = m
             item.cast = {
@@ -487,7 +487,7 @@ do
                 target = char,
                 connected = true,
             }
-            if m.key == "E" then
+            if m.barrage then
                 item.cast = nil
             end
             for i = 0, math.ceil(m.length * 20) do
@@ -537,6 +537,18 @@ do
         tick(3.1)
         assert(motor.C0 == CF(0, 1, 0))
         char.FindFirstChild = old
+        for _, id in { "Knives", "Blindside", "Pressure", "Snare", "Shard", "Pierce" } do
+            battle.event("link", char, char, id, 8)
+            tick(0.1)
+            battle.event("burstLink", char, char, "King Crimson")
+            battle.event("unlink", char)
+        end
+        battle.event("blink", char, root.Position, root.Position + V(0, 0, 4), "The World", V(0, 0, 1))
+        battle.event("rise", char, char, "The World")
+        battle.event("tripwire", char, V(0, 0, -6), 6)
+        tick(0.4)
+        battle.event("unwire", char)
+        battle.event("rebuild", root.Position)
         battle.event("web", char, root.Position)
         for _, id in { "StarStop", "WorldStop", "Erase" } do
             battle.event("time", char, id, 0, 5)
@@ -600,7 +612,7 @@ for _, disconnect in { true, false } do
             Flow.input(state, "held", t)
         end
     end
-    assert(state.mode == "idle" and regular == 10 and heavy == 1)
+    assert(state.mode == "idle" and regular == Flow.rushCount and heavy == 1)
     if not disconnect then
         Flow.input(state, "release", 6)
     end

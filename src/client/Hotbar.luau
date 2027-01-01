@@ -115,17 +115,13 @@ function Hotbar.new(send)
         Position = rel(0.5, 0.957),
         BackgroundTransparency = 1,
     })
-    local meter = ui(
-        "Frame",
-        row,
-        {
-            Name = "Special",
-            Position = px(110, -36),
-            Size = px(298, 22),
-            BorderSizePixel = 0,
-            BackgroundColor3 = ink,
-        }
-    )
+    local meter = ui("Frame", row, {
+        Name = "Special",
+        Position = px(110, -36),
+        Size = px(298, 22),
+        BorderSizePixel = 0,
+        BackgroundColor3 = ink,
+    })
     local energyFill =
         ui("Frame", meter, { Size = rel(0, 1), BorderSizePixel = 0, BackgroundColor3 = rgb(140, 84, 213) })
     for _, part in { meter, energyFill } do
@@ -135,9 +131,9 @@ function Hotbar.new(send)
     local message = label(row, "", px(106, -89), px(306, 43))
     message.Visible = false
     local untilTime = 0
-    local function hint(text)
+    local function hint(text, span)
         message.Text, message.Visible = text, true
-        untilTime = workspace:GetServerTimeNow() + 1.65
+        untilTime = workspace:GetServerTimeNow() + (span or 1.65)
     end
     local scale = ui("UIScale", row, {})
     local q, caption, litQ, pressQ = slot(row, 1, "Stand", "Q", rgb(202, 149, 255), rgb(69, 32, 119))
@@ -254,6 +250,19 @@ function Hotbar.new(send)
         end
     end
     gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+    -- A thin ring points to moves enhanced by the current target mark.
+    local linked = {
+        Knives = { T = true },
+        Pressure = { R = true },
+        Shard = { T = true, R = true },
+        Blindside = { R = true, Y = true },
+        Snare = { R = true },
+        Pierce = { G = true },
+    }
+    local linkKeys, linkUntil = nil, 0
+    local function indicate(id, expires)
+        linkKeys, linkUntil = linked[id], expires or 0
+    end
     local suspended = false
     local function toggle()
         if suspended then
@@ -362,8 +371,30 @@ function Hotbar.new(send)
             ui("UICorner", cover, { CornerRadius = UDim.new(0, 8) })
             local counter = label(b, "", px(12, 23), px(70, 37))
             counter.ZIndex = 6
-            abilities[key] =
-                { button = b, lit = lit, press = press, cover = cover, counter = counter, move = m }
+            local guide = ui(
+                "Frame",
+                b,
+                {
+                    Name = "FollowUp",
+                    Position = px(-2, -2),
+                    Size = px(98, 98),
+                    BackgroundTransparency = 1,
+                    Visible = false,
+                    ZIndex = 5,
+                }
+            )
+            ui("UICorner", guide, { CornerRadius = UDim.new(0, 13) })
+            local edge = ui("UIStroke", guide, { Color = rgb(255, 228, 137), Thickness = 2.4 })
+            abilities[key] = {
+                guide = guide,
+                edge = edge,
+                button = b,
+                lit = lit,
+                press = press,
+                cover = cover,
+                counter = counter,
+                move = m,
+            }
             bind(b, key)
         end
     end
@@ -457,6 +488,7 @@ function Hotbar.new(send)
         if mode == "empty" then
             result.Visible, target, deadline = false, nil, 0
             table.clear(ends)
+            indicate(nil)
         end
         if not active then
             stop("F")
@@ -519,6 +551,15 @@ function Hotbar.new(send)
         end
         for key, v in abilities do
             local left = math.max(0, (ends[key] or 0) - t)
+            v.guide.Visible = active
+                and left == 0
+                and t < linkUntil
+                and linkKeys ~= nil
+                and linkKeys[key] == true
+                and (key ~= "G" or ready)
+            if v.guide.Visible then
+                v.edge.Transparency = 0.24 + 0.2 * math.sin(t * 13)
+            end
             v.cover.Visible = left > 0 or (key == "G" and energy < 100)
             if key == "G" and left == 0 then
                 v.cover.Size = px(88, 88 * (1 - energy / 100))
@@ -540,6 +581,6 @@ function Hotbar.new(send)
             stop("F")
         end
     end
-    return status, update, ends, hint, confirm, suspend
+    return status, update, ends, hint, confirm, suspend, indicate
 end
 return Hotbar

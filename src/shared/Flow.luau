@@ -18,7 +18,7 @@ local Flow = {
     damage = { 5, 5, 6, 11 },
     wind = 0.22,
     beat = 0.083,
-    rushCount = 10,
+    rushCount = 7,
     restoreBeats = { 0.87, 1.27, 1.68 },
     finishHit = 0.22,
     finish = 0.62,
@@ -70,7 +70,10 @@ local function jab(s, t, upper)
     s.combo = if t - s.last <= Flow.comboWindow then s.combo % 4 + 1 else 1
     s.last = t
     switch(s, "jab", t)
-    if s.combo == 3 and upper and not s.airborne then
+    if s.popUntil and t <= s.popUntil then
+        s.popUntil = nil
+        s.combo, s.variant = 4, "Slam"
+    elseif s.combo == 3 and upper and not s.airborne then
         s.variant = "Upper"
     elseif s.combo == 4 then
         s.variant = (s.airborne or (s.followUntil and t <= s.followUntil)) and "Slam" or "Launch"
@@ -93,6 +96,7 @@ function Flow.input(s, command, t)
         end
     elseif command == "press" and mode == "idle" then
         s.combo = 0
+        s.finishLanded = nil
         switch(s, "rush", t)
     end
 end

@@ -24,6 +24,7 @@ floorParams.FilterDescendantsInstances = {
     workspace:WaitForChild("PracticeWalls"),
 }
 local magnitude = 0
+local linkedTarget
 -- On a phone, the centre ray often hits the floor just behind the avatar.
 -- Prefer a visible torso near the reticle. The server rechecks the choice.
 local function touchTarget(cam, id)
@@ -57,7 +58,7 @@ local function touchTarget(cam, id)
         if
             visible
             and distance < limit
-            and d.Magnitude <= (Moves.range[id] or Moves.aim[id])
+            and d.Magnitude <= (id == "Restore" and linkedTarget == model and 30 or Moves.range[id] or Moves.aim[id])
             and not workspace:Raycast(root.Position, d, floorParams)
         then
             limit, best = distance, r.Position
@@ -94,7 +95,7 @@ task.spawn(function()
         register(p)
     end
 end)
-local hud, updateBar, cooldowns, hint, confirm, suspend = Hotbar.new(function(command)
+local hud, updateBar, cooldowns, hint, confirm, suspend, indicate = Hotbar.new(function(command)
     if mode == "carry" then
         if command == "toggle" or command == "punch" then
             remote:FireServer("use")
@@ -109,11 +110,12 @@ local hud, updateBar, cooldowns, hint, confirm, suspend = Hotbar.new(function(co
         and mode ~= "idle"
         and mode ~= "jab"
         and mode ~= "skill"
+        and mode ~= "finish"
     then
         return
     end
     local point
-    if command == "R" or command == "Y" or command == "T" or command == "G" then
+    if command == "press" or command == "R" or command == "Y" or command == "T" or command == "G" then
         local cam = workspace.CurrentCamera
         if cam then
             local touch = UIS.TouchEnabled and UIS:GetLastInputType() == Enum.UserInputType.Touch
@@ -125,7 +127,7 @@ local hud, updateBar, cooldowns, hint, confirm, suspend = Hotbar.new(function(co
             local result = workspace:Raycast(ray.Origin, ray.Direction * 180, params)
             point = result and result.Position or ray.Origin + ray.Direction * 95
             local stand = live[me.Character]
-            local m = stand and Moves.sets[stand.kind][command]
+            local m = stand and Moves.sets[stand.kind][command == "press" and "E" or command]
             if (touch or Lock.active) and m and (Moves.range[m.id] or Moves.aim[m.id]) then
                 point = touchTarget(cam, m.id) or point
             end
@@ -143,6 +145,7 @@ local function clear(char)
     live[char] = nil
 end
 local function reset()
+    linkedTarget = nil
     magnitude = 0
     setMode("empty")
     Ritual.ground(true)
@@ -169,6 +172,38 @@ remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind, cast, vari
             elseif b == me.Character then
                 hint("Guarda rompida!")
             end
+        end
+        if a == me.Character then
+            if char == "link" then
+                linkedTarget = c == "Shard" and b or nil
+                indicate(c, d)
+            elseif char == "unlink" then
+                linkedTarget = nil
+                indicate(nil)
+            end
+        end
+        if char == "blink" and a == me.Character and kind and (Lock.active or UIS.TouchEnabled) then
+            local cam = workspace.CurrentCamera
+            if cam and cam.CameraType ~= Enum.CameraType.Scriptable then
+                local old = cam.CFrame.LookVector
+                local heading = Vector3.new(old.X, 0, old.Z)
+                if heading.Magnitude > 0.001 then
+                    local yaw = math.atan2(heading:Cross(kind).Y, heading:Dot(kind))
+                    local turn = CFrame.Angles(0, yaw, 0)
+                    local focus = c + Vector3.new(0, 1.4, 0)
+                    local distance = math.clamp((cam.Focus.Position - cam.CFrame.Position).Magnitude, 6, 40)
+                    local rotation = turn * cam.CFrame.Rotation
+                    local wall = workspace:Raycast(focus, -rotation.LookVector * distance, floorParams)
+                    if wall then
+                        distance = math.max(0.5, wall.Distance - 0.35)
+                    end
+                    cam.Focus = CFrame.new(focus)
+                    cam.CFrame = CFrame.new(focus - rotation.LookVector * distance) * rotation
+                end
+            end
+        end
+        if char == "rise" and a == me.Character then
+            hint(UIS.TouchEnabled and "Soco ↓" or "M1 ↓", 0.38)
         end
         if char == "evade" then
             Locomotion.dodge(a)

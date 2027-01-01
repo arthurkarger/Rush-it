@@ -71,6 +71,17 @@ surface.FilterDescendantsInstances = { workspace.Baseplate, walls.folder, map }
 function io.wall(pos, delta)
     return workspace:Raycast(pos, delta, surface)
 end
+function io.rubble(pos, dir)
+    local target = walls:aim(pos, dir)
+    if target and not io.wall(pos, target - pos) then
+        return target
+    end
+    return nil
+end
+function io.rebuild(a, target, t, people)
+    local step = target - a.root.Position
+    return step.Magnitude < 25 and not io.wall(a.root.Position, step) and walls:restore(target, t, people)
+end
 function io.smash(pos, delta, t)
     walls:breakAt(io.wall(pos, delta), t)
 end
@@ -313,6 +324,20 @@ remote.OnServerEvent:Connect(function(player, cmd, point)
                         io.cool(s, key, stamp)
                     end
                 end
+            end
+            if s.link and s.link.untilTime > t then
+                remote:FireClient(
+                    player,
+                    "fx",
+                    "link",
+                    s.char,
+                    s.link.target.char,
+                    s.link.id,
+                    s.link.untilTime
+                )
+            end
+            if s.trap and s.trap.expires > t then
+                remote:FireClient(player, "fx", "tripwire", s.char, s.trap.pos, s.trap.expires)
             end
             if s.web then
                 remote:FireClient(player, "fx", "web", s.char, s.web.center)

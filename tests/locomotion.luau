@@ -115,9 +115,12 @@ for _, n in { "Right", "Left" } do
     joint(torso, n .. " Hip", CF(side, -1, 0) * a, CF(side * 0.5, 1, 0) * a)
 end
 local services = {
-    ReplicatedStorage = { Stands = { Flow = require("../src/shared/Flow"), Moves = require(
-        "../src/shared/Moves"
-    ) } },
+    ReplicatedStorage = {
+        Stands = {
+            Flow = require("../src/shared/Flow"),
+            Moves = require("../src/shared/Moves"),
+        },
+    },
     CollectionService = {
         GetTagged = function()
             return {}
@@ -176,7 +179,7 @@ function env.workspace:GetServerTimeNow()
 end
 local book = services.ReplicatedStorage.Stands.Moves
 for id, m in book.byId do
-    local rush = m.key == "E"
+    local rush = m.barrage
     assert(rush or book.style[id], id)
     movement.state(char, rush and "rush" or "skill", 0, 0, not rush and { id = id } or nil, nil, m.kind)
     stamp = 0

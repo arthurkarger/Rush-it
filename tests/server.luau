@@ -145,7 +145,7 @@ env.Random = {
             NextInteger = function(_, a, b)
                 assert(a == 1 and b == 6)
                 draws += 1
-                return 5
+                return 1
             end,
         }
     end,
@@ -190,7 +190,9 @@ env.RaycastParams = {
         return {}
     end,
 }
-env.script = { Parent = { Arena = lua.load(fs.readFile("src/server/Arena.luau"), { environment = env })() } }
+env.script = { Parent = {} }
+env.script.Parent.Links = lua.load(fs.readFile("src/server/Links.luau"), { environment = env })()
+env.script.Parent.Arena = lua.load(fs.readFile("src/server/Arena.luau"), { environment = env })()
 for _, module in { "Breakables", "Practice", "Finds" } do
     env.script.Parent[module] =
         lua.load(fs.readFile("src/server/" .. module .. ".luau"), { environment = env })()
@@ -223,7 +225,7 @@ prompt.fire(owner[caster])
 prompt.fire(owner[caster])
 input("use")
 input("use")
-assert(caster.root.Anchored and draws == 1 and announced == "King Crimson")
+assert(caster.root.Anchored and draws == 1 and announced == "Star Platinum")
 input("punch")
 tick(2.1)
 assert(target.hum.Health == 100)
@@ -247,7 +249,7 @@ input("press")
 for i = 1, 87 do
     tick(1.6 + i * 0.02)
 end
-assert(math.abs(target.hum.Health - 73.5) < 0.001)
+assert(math.abs(target.hum.Health - 76.95) < 0.001)
 assert(
     rear.hum.Health == 100 and side.hum.Health == 100 and far.hum.Health == 100 and caster.hum.Health == 100
 )
@@ -259,7 +261,7 @@ side.root.Position = side.root.CFrame.Position
 input("punch")
 caster.hum.Health = 0
 tick(4.25)
-assert(math.abs(target.hum.Health - 73.5) < 0.001)
+assert(math.abs(target.hum.Health - 76.95) < 0.001)
 print("Server damage, directional bounds, deduplication and death verified")
 -- Exercise real collision parts, per-column damage and safe reassembly.
 local walls = lua.load(fs.readFile("src/server/Breakables.luau"), { environment = table.clone(r) })()
@@ -285,7 +287,18 @@ for _, part in panels.folder:GetChildren() do
     assert(part.Transparency == 0 and part.CanQuery and part.CanCollide)
 end
 assert(not next(panels.missing))
-print("Breakable walls, duplicate impacts and delayed repair around players verified")
+local rebuilt = 0
+panels.fx = function(id)
+    if id == "rebuild" then
+        rebuilt += 1
+    end
+end
+assert(panels:breakAt(crash, 15))
+local focus = panels:aim(pos + r.Vector3.new(0, 0, 12), r.Vector3.new(0, 0, -1))
+assert(focus and not panels:aim(pos + r.Vector3.new(0, 0, 12), r.Vector3.new(0, 0, 1)))
+assert(not panels:restore(focus, 16, { { root = { Position = pos } } }) and not brick.CanCollide)
+assert(panels:restore(focus, 16.1, {}) and brick.CanCollide and rebuilt == 1)
+print("Breakable walls, duplicate impacts, targeted rebuild and delayed repair around players verified")
 
 -- Real R6 constraints with a small Humanoid stub (no physics solver in Lune).
 local tree = r.Instance.new("Model")
