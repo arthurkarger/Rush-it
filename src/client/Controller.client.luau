@@ -215,6 +215,13 @@ remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind, cast, vari
         return
     end
     if action == "fx" then
+        if char == "block" or char == "break" then
+            local source = char == "break" and "Break" or b and "Parry" or "Guard"
+            Locomotion.hit(a, char == "break", char == "break" and b or c, source)
+            if live[a] then
+                live[a].blockAt = workspace:GetServerTimeNow()
+            end
+        end
         if char == "block" and b and a == me.Character then
             hint("Defesa perfeita!")
         elseif char == "break" then
@@ -259,7 +266,9 @@ remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind, cast, vari
         if char == "rise" and a == me.Character then
             hint(UIS.TouchEnabled and "Soco ↓" or "M1 ↓", 0.38)
         end
-        if char == "evade" or char == "wallKick" then
+        if char == "wallKick" then
+            Locomotion.kickOff(a, c)
+        elseif char == "evade" then
             Locomotion.dodge(a)
         end
         Battle.event(char, a, b, c, d, kind)
@@ -281,7 +290,7 @@ remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind, cast, vari
     if action == "hit" then
         -- Hit packets end with attack ID, victim model and actual health lost.
         local victim, damage = kind, cast
-        Locomotion.hit(victim, b, char)
+        Locomotion.hit(victim, b, char, d)
         if char == me.Character and damage then
             confirm(victim, damage, b)
             if damage > 0 then
@@ -301,13 +310,7 @@ remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind, cast, vari
             local peak = attacker.cast and attacker.move.hit
                 or attacker.mode == "finish" and Flow.finishHit
                 or Flow.contact[attacker.combo]
-            if
-                at - attacker.start >= peak - 0.04
-                and at - attacker.start < peak + 0.105
-                and not attacker.pause
-            then
-                attacker.pause = { at = at, pose = peak, span = b and 0.06 or 0.033 }
-            end
+            Display.impact(attacker, at, peak, b)
         end
         if workspace.CurrentCamera and (a - workspace.CurrentCamera.CFrame.Position).Magnitude < 150 then
             Battle.confirm(char, a, b, c, d, victim)
@@ -374,6 +377,8 @@ Run:BindToRenderStep("StandDisplay", Enum.RenderPriority.Camera.Value + 1, funct
                 local swap = Display.new(char, s.kind, light)
                 Display.change(swap, s.mode, s.start, s.combo, s.seq, s.cast, s.move)
                 swap.action, swap.variant = s.action, s.variant
+                swap.pose, swap.offset, swap.base, swap.travel = s.pose, s.offset, s.base, s.travel
+                swap.contact, swap.confirmed, swap.pause = s.contact, s.confirmed, s.pause
                 if s.action then
                     s.action.folder.Parent = swap.model
                 end
@@ -392,6 +397,7 @@ Run:BindToRenderStep("StandDisplay", Enum.RenderPriority.Camera.Value + 1, funct
                 s.dashAt = now
             end
             s.dashing = dash
+            s.velocity = root.CFrame:VectorToObjectSpace(root.AssemblyLinearVelocity)
             s.guarding = char:GetAttribute("Guard")
             s.down = hum.PlatformStand
             s.staggered = char:GetAttribute("Staggered")

@@ -41,6 +41,15 @@ local patterns = {
     ["King Crimson"] = { 0.088, 7.35, 3.06, 51, 18, 1.32, 0.23 },
     ["Crazy Diamond"] = { 0.094, 7.60, 3.20, 46, 32, 1.14, -0.18 },
 }
+-- Keep advancing gently during network latency. Never speculate past contact.
+function Flow.windup(age, cap)
+    local lead = cap * 0.68
+    if age <= lead then
+        return age
+    end
+    local tail = cap - lead
+    return cap - tail * math.exp(-(age - lead) / tail)
+end
 function Flow.pattern(kind)
     return patterns[kind] or patterns["Star Platinum"]
 end

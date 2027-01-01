@@ -38,7 +38,8 @@ function Display.preview(s, command, now, move, root, point, airborne, airMove)
         start = now,
         base = s.base,
         entry = s.travel,
-        blend = s.pose,
+        handoff = s.pose and { pose = s.pose, offset = s.offset, age = 0, span = 0.068 },
+        velocity = s.velocity,
         travel = s.travel,
         combo = 0,
     }
@@ -49,8 +50,13 @@ function Display.preview(s, command, now, move, root, point, airborne, airMove)
             local delta = point and point - root.Position
             local dir = if delta and delta.Magnitude > 0.01 then delta.Unit else root.LookVector
             p.mode, p.move, p.cap = "skill", move, move.hit * 0.72
-            p.cast = { id = move.id, dir = dir, origin = root, dest = root.Position + dir * 9, air = airborne
-                and airMove }
+            p.cast = {
+                id = move.id,
+                dir = dir,
+                origin = root,
+                dest = root.Position + dir * 9,
+                air = airborne and airMove,
+            }
         end
     elseif command == "punch" or command == "upper" then
         p.mode = "jab"
@@ -68,9 +74,11 @@ function Display.preview(s, command, now, move, root, point, airborne, airMove)
     s.preview = p
     return p
 end
-local function resolve(s)
-    if s.preview and s.preview.drawn then
-        s.handoff = { poses = s.poses, frame = s.preview.drawn, age = 0 }
+local function handoff(s, span)
+    local prev = s.preview and s.preview.drawn and s.preview or s
+    if prev.pose then
+        s.handoff = { pose = prev.pose, offset = prev.offset, age = 0, span = span }
+        s.base, s.travel = prev.base, prev.travel
     end
     s.preview = nil
 end
@@ -78,27 +86,66 @@ function Display.change(s, mode, stamp, combo, seq, cast, move)
     if seq <= s.seq then
         return
     end
-    resolve(s)
+    -- Updates like a grab confirmation change targeting, not the animation.
+    if
+        s.mode == mode
+        and s.start == stamp
+        and cast
+        and s.cast
+        and cast.id == s.cast.id
+        and cast.reply == s.cast.reply
+    then
+        s.cast, s.seq = cast, seq
+        return
+    end
+    local p = s.preview
+    s.lead = nil
+    if p and p.drawn and mode == p.mode and combo == p.combo and move == p.move then
+        s.lead = math.clamp(stamp - p.start, 0, p.cap * 0.75)
+    end
+    handoff(s, p and 0.05 or mode == "idle" and 0.112 or 0.082)
     if mode == "jab" then
         s.lastJab = stamp
     end
     s.cast, s.move = cast, move
-    s.entry, s.blend = s.travel, s.pose
+    s.entry = s.travel
     s.mode, s.start, s.combo, s.seq = mode, stamp, combo, seq
     s.contact, s.pause, s.variant = 0, nil, nil
+    s.confirmed, s.drawAge = nil, 0
     s.burst = mode == "show" or mode == "hide"
+end
+function Display.impact(s, at, peak, heavy)
+    local age = at - s.start
+    if age < peak - 0.04 or s.confirmed then
+        return
+    end
+    s.confirmed = true
+    -- Late packets can still confirm the hit. Never pull a recovering
+    -- shoulder back to the contact key to show it again.
+    if age < peak + 0.066 then
+        s.pause =
+            { at = math.max(at, s.start + peak), pose = math.max(peak, s.drawAge or 0), span = heavy and 0.048
+                or 0.03 }
+    end
 end
 function Display.draw(s, root, now, dt)
     local t = math.max(0, now - s.start)
-    -- Freeze only the animated wrist/pose. Catch up before the next swing.
-    if s.pause then
-        local dtHit = now - s.pause.at
-        local u = math.clamp((dtHit - s.pause.span) / 0.06, 0, 1)
-        t = s.pause.pose + (t - s.pause.pose) * u
+    if s.lead then
+        local contact = s.move and s.move.hit or s.mode == "rush" and Flow.wind or Flow.contact[s.combo]
+        local u = math.clamp(t / contact, 0, 1)
+        t += s.lead * (1 - u * u * (3 - 2 * u))
+        if u >= 1 then
+            s.lead = nil
+        end
+    end
+    if s.pause and now >= s.pause.at then
+        local u = math.clamp((now - s.pause.at - s.pause.span) / 0.08, 0, 1)
+        t = s.pause.pose + (t - s.pause.pose) * u * u * (3 - 2 * u)
         if u >= 1 then
             s.pause = nil
         end
     end
+    s.drawAge = t
     if s.mode == "awakening" and t < Flow.reveal then
         return 0
     end
@@ -108,28 +155,15 @@ function Display.draw(s, root, now, dt)
     local poses, visibility
     local p = s.preview
     if p and (now - p.start > Flow.previewLife or s.frozen or s.staggered or s.down or s.guarding) then
-        resolve(s)
+        handoff(s, 0.074)
         p = nil
     end
     if p then
-        p.drawn = root.CFrame
-        poses, visibility = Motion.solve(p, math.clamp(now - p.start, 0, p.cap), now, root.CFrame, dt)
+        p.drawn, p.velocity = true, s.velocity
+        poses, visibility =
+            Motion.solve(p, Flow.windup(math.max(0, now - p.start), p.cap), now, root.CFrame, dt)
     else
         poses, visibility = Motion.solve(s, t, now, root.CFrame, dt)
-    end
-    local fade = s.handoff
-    if fade then
-        -- Blend in character space, even if the player is turning mid-dash.
-        fade.age += dt
-        local weight = math.min(1, fade.age / 0.05)
-        if weight < 1 then
-            local transform = root.CFrame * fade.frame:Inverse()
-            for name, pose in poses do
-                poses[name] = (transform * fade.poses[name]):Lerp(pose, weight)
-            end
-        else
-            s.handoff = nil
-        end
     end
     visibility *= 1 - s.recoil
     if s.erased then

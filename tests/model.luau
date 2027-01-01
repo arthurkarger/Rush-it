@@ -38,6 +38,7 @@ for _, name in
         "Locomotion",
         "Stride",
         "StrideClips",
+        "ActingClips",
         "TravelInput",
         "ShoulderLock",
         "WitnessDialog",

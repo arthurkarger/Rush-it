@@ -4,7 +4,8 @@ local lua = require("@lune/luau")
 local CF, A, V = r.CFrame.new, r.CFrame.Angles, r.Vector3.new
 local env = table.clone(r)
 local clips = require("../src/client/StrideClips")
-env.script = { Parent = { StrideClips = clips } }
+local acting = require("../src/client/ActingClips")
+env.script = { Parent = { StrideClips = clips, ActingClips = acting } }
 env.require = function(m)
     return m
 end
@@ -12,6 +13,19 @@ local function load(name)
     return lua.load(fs.readFile("src/client/" .. name .. ".luau"), { environment = env, debugName = name })()
 end
 local stride = load("Stride")
+local total = 0
+for name, frames in acting do
+    total += 1
+    assert(#frames == 21, name)
+    for _, row in frames do
+        assert(#row == 14)
+    end
+    for i, v in frames[1] do
+        assert(v == 0 and frames[21][i] == 0, name)
+    end
+end
+assert(total == 44)
+
 env.script.Parent.Stride = stride
 for name, frames in clips do
     assert(#frames > 25 and #frames[1] == 12)
@@ -67,12 +81,28 @@ for _, fps in { 24, 30, 60, 120 } do
 end
 print("R6 stride loops, eight headings and upright landings at 24/30/60/120 fps verified")
 
+for _, fps in { 24, 30, 60, 120 } do
+    for name, m in require("../src/shared/Moves").byId do
+        local state = stride.new()
+        local action = { clip = name, at = m.hit, span = m.length }
+        local v =
+            { x = 0, y = 0, f = 0, turn = 0, stand = true, attack = true, ground = true, action = action }
+        for i = 1, math.ceil(fps * m.length) do
+            v.actionAge = i / fps
+            local p = stride.solve(state, v, 1 / fps)
+            local torso = CF(0, 3, 0) * p[1]
+            local floor = math.min(lowest(torso * p[5]), lowest(torso * p[6]))
+            assert(floor >= -0.002 and floor < 0.5, name .. " foot depth " .. floor)
+        end
+    end
+end
+print("44 R6 curves and grounded foot clearance at four frame rates verified")
 -- Exercise the client animation layer with stock R6 joint orientations.
 local signal = {}
 function signal:Connect(fn)
     self.tick = fn
 end
-local root = { Parent = true, CFrame = CF(), AssemblyLinearVelocity = V(0, 0, -16) }
+local root = { Parent = true, CFrame = CF(), Position = V(0, 0, 0), AssemblyLinearVelocity = V(0, 0, -16) }
 local torso = {}
 local hum = { Parent = true, Health = 100, WalkSpeed = 16 }
 function hum:GetState()
@@ -206,6 +236,32 @@ local rising = relative(base)
 stamp += 0.4
 tick(24)
 assert(rising.LookVector:Dot(relative(base).LookVector) < 0.95)
+for _, id in { "Prison", "Beatdown", "Roller", "Clutch", "Slash", "Muda" } do
+    local m = book.byId[id]
+    movement.state(
+        char,
+        m.barrage and "rush" or "skill",
+        0,
+        0,
+        { id = id, connected = true, target = char },
+        nil,
+        m.kind
+    )
+    for i = 1, math.floor(m.length * 60) do
+        stamp = i / 60
+        if i % 8 == 0 then
+            movement.hit(char, false, char, id)
+        end
+        tick(1)
+        assert(relative(base).Position.Magnitude < 2)
+    end
+end
+movement.state(char, "idle")
+movement.kickOff(char, V(1, 0, 0))
+tick(8)
+local kicked = relative(base)
+tick(22)
+assert(kicked.LookVector:Dot(relative(base).LookVector) < 0.99)
 print("Paired player poses for 30 skills, uppercut, slam, dodge and get-up verified")
 char.Parent = nil
 tick(2)

@@ -22,6 +22,49 @@ local Motion = loadMod("Motion", {
         return m
     end,
 })
+-- Compare successive *joint* poses. World movement, particles and
+-- camera shake must not conceal an accidental cut or a locked shoulder.
+do
+    local moves = require("../src/shared/Moves")
+    local target = {
+        FindFirstChild = function()
+            return { Position = V(0, 3, -6) }
+        end,
+    }
+    local step = 1 / 120
+    for id, m in moves.byId do
+        local s = {
+            mode = m.barrage and "rush" or "skill",
+            kind = m.kind,
+            move = m,
+            cast = not m.barrage
+                    and { id = id, target = target, connected = true, origin = CF(), dir = V(0, 0, -1), dest = V(
+                        1,
+                        0,
+                        -12
+                    ) }
+                or nil,
+        }
+        local prev, torso, still = nil, nil, 0
+        local span = if m.barrage then Flow.wind + Flow.rate(m.kind) * (Flow.rushCount - 1) else m.length
+        for i = 0, math.floor(span / step) do
+            local pose = Motion.solve(s, i * step, i * step, CF(0, 3, 0), step)
+            if prev then
+                local shift = (torso.Position - pose.Torso.Position).Magnitude
+                local angle = 0
+                for j = 1, 6 do
+                    local _, a = prev[j]:ToObjectSpace(s.pose[j]):ToAxisAngle()
+                    angle = math.max(angle, math.min(a, math.pi * 2 - a))
+                end
+                assert(shift < 0.72 and angle < math.rad(45), id .. " cut at " .. i * step)
+                still = if shift < 0.004 and angle < math.rad(0.12) then still + step else 0
+                assert(still < 0.092, id .. " inactive at " .. i * step)
+            end
+            prev, torso = s.pose, pose.Torso
+        end
+    end
+    print("All 30 base actions sampled at 120 Hz for unscripted holds and cuts")
+end
 local function nohit()
     error("unexpected contact")
 end
@@ -349,6 +392,56 @@ do
     print(
         "Local wind-up, stale acknowledgments, rollback and authoritative contact verified on 30 skills and all jabs"
     )
+    for _, hz in { 24, 30, 60, 120 } do
+        local frame = 1 / hz
+        local item = display.new({}, "Star Platinum")
+        display.change(item, "idle", 0, 0, 1)
+        display.draw(item, root, 0.5, frame)
+        local rest = item.offset
+        item.guarding = true
+        display.draw(item, root, 0.5 + frame, frame)
+        assert((item.offset - rest).Magnitude < 1.8)
+        for i = 1, hz do
+            display.draw(item, root, 0.55 + i * frame, frame)
+        end
+        assert(item.offset.Z < -2)
+        item.guarding = false
+        for i = 1, hz do
+            display.draw(item, root, 1.6 + i * frame, frame)
+        end
+        assert(item.offset.Z > 1)
+        local seq = 1
+        for _, delay in { 0, 0.04, 0.095, 0.175 } do
+            seq += 1
+            local start = 3 + seq
+            display.preview(item, "punch", start, nil, root.CFrame)
+            for i = 1, math.floor(delay / frame) do
+                display.draw(item, root, start + i * frame, frame)
+            end
+            local stamp = start + delay * 0.5
+            display.change(item, "jab", stamp, 1, seq)
+            local prev = 0
+            local contacted = false
+            for i = 0, math.ceil(0.36 / frame) do
+                local now = start + delay + i * frame
+                if not contacted and now - stamp >= 0.15 + delay * 0.5 then
+                    display.impact(item, now, 0.15, false)
+                    contacted = true
+                end
+                display.draw(item, root, now, frame)
+                assert(item.drawAge >= prev - 0.0001, "impact rewound a recovering limb")
+                prev = item.drawAge
+                if now - stamp >= 0.151 then
+                    assert(item.contact == 1)
+                end
+            end
+            seq += 1
+            display.change(item, "idle", start + 0.55, 1, seq)
+            display.draw(item, root, start + 0.6, 0.14)
+        end
+        item.model:Destroy()
+    end
+    print("Guard transitions, prediction, delayed hits and recovery at 24/30/60/120 Hz verified")
     assert(#world:GetChildren() == 0)
     print("Display, stale updates and rapier FX alignment verified")
 end

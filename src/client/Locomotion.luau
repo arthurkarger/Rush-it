@@ -43,35 +43,35 @@ local function clear(rig)
     end
     rig.facing = nil
 end
-local jabs = { { 1, 16, 0.52 }, { -1, 27, 0.75 }, { 1, 33, 0.8 }, { -1, 36, 1.08 } }
 local function buildAction(mode, start, combo, cast, variant, kind)
-    local at, span, side, turn, weight, beat
+    local at, span, clip, beat
     if mode == "jab" then
         at, span = Flow.contact[combo], Flow.gap[combo]
-        side, turn, weight = table.unpack(jabs[combo])
-    elseif mode == "rush" or mode == "finish" then
+        clip = (variant == "Upper" or variant == "Slam") and variant or "Jab" .. combo
+    elseif mode == "rush" then
+        beat = Flow.rate(kind)
+        at, span = Flow.wind, Flow.wind + beat * Flow.rushCount
+        clip = kind == "The World" and "Muda" or "Ora"
+    elseif mode == "finish" then
         at, span = Flow.finishHit, Flow.finish
-        local p = Flow.pattern(kind)
-        side, turn, weight = 1, 27 + p[7] * 28, 0.78
-        if mode == "rush" then
-            beat = Flow.rate(kind)
-            span = Flow.wind + beat * Flow.rushCount
-        end
+        clip = kind == "The World" and "Heel" or "Finish"
     elseif cast then
-        local m, s = Moves.byId[cast.id], Moves.style[cast.id]
-        if not s then
+        local m = Moves.byId[cast.id]
+        if not m then
             return
         end
-        at, span, side, turn, weight = m.hit, m.length, s[4], s[5], s[6]
+        at, span, clip = m.hit, m.length, m.id
         if cast.air then
             variant = "Slam"
         end
         if cast.reply then
-            at, span, turn, weight = Moves.replyHit, Moves.replyEnd, 56, 1.1
+            at, span, clip = Moves.replyHit, Moves.replyEnd, "Impale"
+        elseif cast.rising then
+            clip, variant = "Upper", "Upper"
+        elseif cast.miss then
+            span = math.min(span, 0.8)
         elseif cast.id == "Splash" then
             beat = Moves.shotGap
-        elseif cast.id == "Skip" then
-            variant = "Upper"
         elseif cast.id == "Clutch" then
             beat = 0.34
         elseif cast.id == "Fleche" then
@@ -82,15 +82,23 @@ local function buildAction(mode, start, combo, cast, variant, kind)
     else
         return
     end
+    local sequence
+    if cast and cast.id == "Beatdown" and cast.target then
+        sequence = Moves.oraBeats
+    elseif cast and cast.id == "Prison" and cast.connected then
+        sequence = Flow.restoreBeats
+    end
     return {
         stamp = start,
         at = at,
         span = span,
-        side = side,
-        turn = turn,
-        weight = weight,
+        clip = clip,
         beat = beat,
         variant = variant,
+        sequence = sequence,
+        final = sequence and (cast.id == "Prison" and Moves.prisonEnd or Moves.collapse),
+        source = cast and cast.id or variant or mode,
+        connected = cast and (cast.connected or cast.landed),
     }
 end
 function Locomotion.state(char, mode, start, combo, cast, variant, kind)
@@ -99,7 +107,13 @@ function Locomotion.state(char, mode, start, combo, cast, variant, kind)
         rig.preview, rig.smooth = nil, 0.05
     end
     modes[char] = mode
-    actions[char] = buildAction(mode, start, combo, cast, variant, kind)
+    local old = actions[char]
+    local nextAction = buildAction(mode, start, combo, cast, variant, kind)
+    if old and nextAction and old.stamp == start and old.clip == nextAction.clip then
+        nextAction.connected = nextAction.connected or old.connected
+        nextAction.accent = old.accent
+    end
+    actions[char] = nextAction
 end
 function Locomotion.preview(char, p)
     local rig = rigs[char]
@@ -143,12 +157,25 @@ function Locomotion.dodge(char)
         rigs[char].pose.dodge = 0
     end
 end
-function Locomotion.hit(char, heavy, from)
+function Locomotion.kickOff(char, normal)
+    local rig = char and rigs[char]
+    if rig then
+        local dir = rig.root.CFrame:VectorToObjectSpace(normal)
+        rig.pose.wall = 0
+        rig.pose.wallSide = dir.X > 0 and -1 or 1
+    end
+end
+function Locomotion.hit(char, heavy, from, source)
+    local attack = actions[from]
+    if attack and source == attack.source then
+        attack.connected = true
+        attack.accent = workspace:GetServerTimeNow() - attack.stamp
+    end
     local rig = char and rigs[char]
     if rig then
         local root = from and from:FindFirstChild("HumanoidRootPart")
         local localDir = root and rig.root.CFrame:PointToObjectSpace(root.Position)
-        Stride.hit(rig.pose, heavy, localDir)
+        Stride.hit(rig.pose, heavy, localDir, source)
     end
 end
 local function apply(rig, mode, pose)
@@ -218,6 +245,7 @@ local function update(char, dt, cam)
     v.x, v.f, v.y = velocity.X, -velocity.Z, velocity.Y
     v.ground = state ~= Enum.HumanoidStateType.Jumping and state ~= Enum.HumanoidStateType.Freefall
     v.guard = char:GetAttribute("Guard")
+    v.held = char:GetAttribute("CaughtPose") or char:GetAttribute("Bound")
     v.attack = mode == "skill" or mode == "jab" or mode == "rush" or mode == "finish"
     v.stand = v.attack or mode == "show" or mode == "idle" or char:GetAttribute("Training") == "Duel"
     v.action = actions[char]
@@ -243,7 +271,7 @@ local function update(char, dt, cam)
         local now = workspace:GetServerTimeNow()
         v.actionAge = v.action and math.max(0, now - v.action.stamp)
         if v.action and v.action.cap then
-            v.actionAge = math.min(v.actionAge, v.action.cap)
+            v.actionAge = Flow.windup(v.actionAge, v.action.cap)
         end
         v.rise = rise and math.max(0, now - rise)
     else
