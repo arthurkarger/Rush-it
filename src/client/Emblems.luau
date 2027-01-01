@@ -127,7 +127,50 @@ local function symbol(id, accent)
         74
     )
     orb(dark, 53, 53, 36)
-    if id == "Guard" then
+    local function disc(x, y, r)
+        orb(accent, x, y, r + 2)
+        orb(paper, x, y, r)
+        add("8DFFE0", x - r, y, x - 0.67 * r, y - 0.65 * r, x + r, y, x + 0.64 * r, y + 0.66 * r)
+        add("C6AFFC", x, y - r, x + 0.65 * r, y - 0.66 * r, x, y + r, x - 0.68 * r, y + 0.63 * r)
+        orb(dark, x, y, r * 0.44)
+        orb(paper, x, y, r * 0.22)
+    end
+    if id == "Extract" then
+        add(accent, 12, 78, 28, 57, 26, 35, 43, 16, 70, 19, 83, 46, 69, 51, 67, 71, 48, 71, 42, 87)
+        add(dark, 41, 33, 92, 25, 88, 42, 39, 49)
+        disc(70, 32, 22)
+        add(paper, 21, 86, 33, 64, 63, 55, 47, 75)
+        flash(87, 15, 10, paper)
+    elseif id == "Melt" then
+        add("8DFFE0", 3, 79, 26, 68, 55, 66, 85, 72, 98, 80, 62, 89, 31, 87)
+        add(accent, 50, 7, 83, 48, 80, 65, 65, 79, 36, 79, 22, 67, 18, 52)
+        add(dark, 26, 54, 48, 43, 74, 54, 51, 67)
+        orb("8DFFE0", 50, 54, 10)
+        orb(dark, 50, 54, 5)
+        flash(34, 37, 10, paper)
+        orb(light, 83, 28, 7)
+        orb(light, 14, 39, 5)
+    elseif id == "DiscArc" then
+        add(accent, 5, 53, 21, 23, 58, 9, 86, 17, 61, 21, 26, 36, 20, 53)
+        add(paper, 4, 46, 32, 34, 14, 66)
+        add("8DFFE0", 94, 61, 77, 87, 49, 93, 19, 81, 50, 84, 73, 70)
+        disc(57, 48, 26)
+        flash(80, 34, 14, paper)
+    elseif id == "Mirage" then
+        for i = 0, 2 do
+            local x = 23 + i * 20
+            local col = i == 0 and metal or i == 1 and accent or "8DFFE0"
+            add(col, x - 18, 86, x - 8, 40, x + 14, 48, x + 4, 76, x + 17, 89)
+            orb(col, x + 7, 28, 13)
+            add(dark, x - 9, 24, x + 19, 31, x + 17, 38, x - 10, 30)
+        end
+        flash(77, 32, 12, paper)
+    elseif id == "TwinDISC" then
+        add(accent, 14, 10, 31, 23, 49, 4, 63, 24, 87, 11, 77, 46, 20, 46)
+        disc(67, 44, 25)
+        disc(35, 62, 28)
+        flash(63, 71, 19, "8DFFE0")
+    elseif id == "Guard" then
         add(accent, 51, 11, 82, 25, 78, 63, 51, 91, 24, 63, 20, 25)
         add(paper, 51, 18, 73, 31, 70, 58, 51, 79)
     elseif id == "Snare" then

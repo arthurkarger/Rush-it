@@ -1,6 +1,7 @@
 -- Geometry from Blender, already shaded and tiled. This representation also works
 -- on clients without editable image/mesh permission or texture downloads.
 local atlas = require(script.Parent.Reliefs)
+require(script.Parent.Serpent)(atlas)
 local CF, A, V = CFrame.new, CFrame.Angles, Vector3.new
 local colors = {}
 for i, hex in atlas.Palette do
@@ -39,6 +40,9 @@ function Sculpt.make(name, bone, parent, echo)
         local p = part()
         p.Name = "Cell"
         p.Color = colors[v[1]]
+        if v[12] then
+            p.Shape = Enum.PartType.Cylinder
+        end
         if echo then
             p.Material = Enum.Material.Neon
         end

@@ -7,6 +7,7 @@ local Flow = {
         "Silver Chariot",
         "King Crimson",
         "Crazy Diamond",
+        "Whitesnake",
     }),
     duration = 4.65,
     reveal = 2.33,
@@ -34,6 +35,7 @@ local Flow = {
 -- One beat map for contact, recovery, movement, sound and both R6 rigs.
 -- period, reach, radius, final impulse, lift, leading step, recoil side.
 local patterns = {
+    Whitesnake = { 0.086, 7.65, 2.85, 44, 18, 1.16, 0.16 },
     ["Star Platinum"] = { 0.083, 7.55, 2.85, 49, 25, 1.18, 0 },
     ["The World"] = { 0.091, 7.75, 3.15, 55, 15, 1.05, -0.12 },
     ["Hierophant Green"] = { 0.098, 8.45, 2.70, 39, 21, 0.55, 0.19 },
@@ -71,11 +73,22 @@ function Flow.take(s, t)
     switch(s, "carry", t)
     return true
 end
+-- Arrow rolls are deliberately separate from the combat roster.
+local arrows =
+    { "Star Platinum", "The World", "Hierophant Green", "Silver Chariot", "King Crimson", "Crazy Diamond" }
+function Flow.disc(s, t)
+    if s.mode ~= "empty" or s.kind then
+        return false
+    end
+    s.kind = "Whitesnake"
+    switch(s, "awakening", t)
+    return true
+end
 function Flow.use(s, t, random)
     if s.mode ~= "carry" then
         return false
     end
-    s.kind = Flow.roster[random:NextInteger(1, #Flow.roster)]
+    s.kind = arrows[random:NextInteger(1, #arrows)]
     switch(s, "awakening", t)
     return true
 end

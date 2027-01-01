@@ -25,6 +25,8 @@ env.script.Parent.Links = load("server/Links")
 env.script.Parent.Duels = load("server/Duels")
 env.script.Parent.Chains = load("server/Chains")
 env.script.Parent.Mobility = load("server/Mobility")
+env.script.Parent.Discs = load("server/Discs")
+shared.Hideout = load("shared/Hideout")
 local arena = load("server/Arena")
 local motion = load("client/Motion")
 local a, b, sim, clock, signals
@@ -186,7 +188,7 @@ for _, kind in flow.roster do
         print("ok", m.title, math.round(500 - b.h.Health))
     end
 end
-assert(count == 30)
+assert(count == 35)
 setup("Star Platinum", -13)
 input(a, "G")
 run(0.4)
@@ -262,7 +264,7 @@ run(2)
 assert(a.frozen)
 sim:remove(b, clock)
 assert(not a.frozen and not a.root.Anchored)
-print("30 skills, interruption, temporal exclusion, projectiles and guard verified")
+print("35 skills, interruption, temporal exclusion, projectiles and guard verified")
 -- A target is chosen before the vine leaves the hand. Do not swap victims
 -- during anticipation, spend restoration on ourselves or heal beyond MaxHealth.
 setup("Hierophant Green", -21)
@@ -439,7 +441,7 @@ for _, air in { false, true } do
         assert(b.h.Health == 466)
     end
 end
-print("M1 active window, walls, ground/air finishers and wake-up protection verified on all six sets")
+print("M1 active window, walls, ground/air finishers and wake-up protection verified on all seven sets")
 setup("Star Platinum")
 input(a, "punch")
 run(0.18)
@@ -665,7 +667,7 @@ run(0.78)
 assert(b.h.Health == 487 and not b.down)
 run(1.15)
 assert(a.h.Health == 500 and b.h.Health == 459 and b.down and not a.evasion)
-print("Six special unlocks, valid damage, no self-refill, invalid cast and Fatal Counter verified")
+print("Seven special unlocks, valid damage, no self-refill, invalid cast and Fatal Counter verified")
 
 -- A lateral target crosses the whole volley segment between server ticks.
 setup("The World", -6)
@@ -854,6 +856,55 @@ for _ in drops.active do
 end
 assert(count == 8 and drops.active[district[3]].fruit)
 print("Eight non-overlapping slots and rotating respawn verified")
+do
+    setup("Star Platinum")
+    local spot = shared.Hideout.disc
+    sim.io.wall = drops.arena.io.wall
+    local desk = finds.new(sim, {}, rng)
+    table.clear(delays)
+    desk:start()
+    local cd = desk.active[spot]
+    assert(cd.disc and not cd.fruit)
+    local function try()
+        desk:collect(cd, a.user)
+        assert(desk.active[spot] == cd and #delays == 0)
+    end
+    a.root.CFrame = CF(spot + V(0, 0.4, 0))
+    try()
+    a.mode = "off"
+    try()
+    a.mode = "empty"
+    try() -- even an inconsistent mode cannot overwrite an owned Stand
+    a.kind = nil
+    a.mode = "carry"
+    try()
+    a.mode = "empty"
+    a.stun = 0.5
+    try()
+    a.stun = nil
+    a.root.CFrame = CF(0, 3, 0)
+    try()
+    a.root.CFrame = CF(spot + V(0, 0.4, 0))
+    local clear = sim.io.wall
+    sim.io.wall = function()
+        return true
+    end
+    try()
+    sim.io.wall = clear
+    b.kind, b.mode, b.root.CFrame = nil, "empty", a.root.CFrame
+    desk:collect(cd, a.user)
+    desk:collect(cd, b.user)
+    assert(a.kind == "Whitesnake" and a.mode == "awakening" and a.root.Anchored and not b.kind)
+    assert(not desk.active[spot] and #delays == 1 and delays[1][1] == 45)
+    run(flow.duration + 0.1)
+    assert(a.mode == "idle" and not a.root.Anchored)
+    delays[1][2]()
+    desk:collect(cd, b.user)
+    assert(not b.kind and desk.active[spot].disc and desk.active[spot] ~= cd)
+    print(
+        "Whitesnake CD: fixed desk, empty slot, blocked sight, stale prompt, race, reveal and respawn verified"
+    )
+end
 -- End-to-end routes. Use only legal input, aim and server time. A queued move
 -- must actually hit the intended victim, not merely start or play a cooldown.
 local routes = {
@@ -895,6 +946,13 @@ local routes = {
         { "0:Y .35:M .64:R", "Chop jab Impale" },
         { "0:M .22:E .61:Y 1.05:R", "jab Blindside Chop Impale" },
         { "0:M .21:M .5:U .82:R", "jab jab Upper Impale" },
+    },
+    Whitesnake = {
+        { "0:M .22:R 1.01:E 1.48:M", "jab Melt Melt Melt Extract Extract jab" },
+        { "0:T .72:Y 1.24:E", "DiscArc DiscArc Mirage Mirage Extract Extract", -24 },
+        { "0:Y .48:R 1.24:E", "Mirage Mirage Melt Melt Melt Extract Extract", -13 },
+        { "0:R .71:E 1.21:G", "Melt Melt Melt Extract Extract TwinDISC" },
+        { "0:E .43:Y .95:M", "Extract Extract Mirage Mirage jab" },
     },
     ["Crazy Diamond"] = {
         { "0:E .6:R", "Clutch Clutch Breaker" },
@@ -945,7 +1003,7 @@ for _, hz in { 24, 30, 60, 120 } do
             end
         end
     end
-    assert(successes == 34)
+    assert(successes == 39)
     print(successes, "routes with confirmed contacts verified", hz, "Hz")
 end
 step = 1 / 60
@@ -1434,7 +1492,86 @@ local function pressure(kind, initial, commands, expected, ender)
         kind .. " gap " .. table.concat(trace, " ")
     )
 end
+local function discChecks()
+    setup("Whitesnake")
+    input(a, "press")
+    run(1.02)
+    assert(b.discSeal and b.char.DiscSeal and not b.stun and b.kind == "The World" and signals.extract == 1)
+    for _, key in { "press", "R", "T", "Y", "G" } do
+        input(b, key)
+    end
+    assert(not b.cast and b.mode == "idle" and not next(b.cd) and b.energy == 100)
+    input(b, "block")
+    assert(b.guard)
+    input(b, "unblock")
+    input(b, "punch")
+    assert(b.mode == "jab")
+    run(2.12)
+    input(b, "R")
+    assert(not b.char.DiscSeal and b.cast and b.cast.id == "Knives" and b.kind == "The World")
+    setup("Whitesnake")
+    input(b, "block")
+    input(a, "press")
+    run(0.77)
+    assert(not b.discSeal and b.h.Health == 500 and not signals.extract)
+    setup("Whitesnake")
+    input(a, "R", b.root.Position)
+    run(0.73)
+    assert(b.h.Health == 485 and a.link.target == b)
+    input(a, "press")
+    run(1.29)
+    assert(b.h.Health == 468 and b.discSeal and not a.link and signals.burstLink == 1)
+    setup("Whitesnake")
+    input(a, "G")
+    run(0.62)
+    assert(signals.hit == 2)
+    sim:interrupt(a, clock)
+    run(2.4)
+    assert(signals.hit == 2 and not b.discSeal and a.energy == 0)
+    setup("Whitesnake")
+    a.h.FloorMaterial = r.Enum.Material.Air
+    input(a, "Y", b.root.Position)
+    run(0.49)
+    assert(b.ragdoll and b.forceLog.Y < -40 and b.h.Health == 480)
+    setup("Whitesnake", -19)
+    sim.io.wall = function(p, d)
+        if d.Z < 0 and p.Z + d.Z < -10 then
+            return { Position = p + d * ((-10 - p.Z) / d.Z), Normal = V(0, 0, 1) }
+        end
+    end
+    input(a, "T", b.root.Position)
+    run(1.03)
+    assert(b.h.Health == 500 and not b.reel)
+    setup("Whitesnake")
+    local behind = character("The World", -9)
+    local far = character("The World", -25)
+    local floor = sim.io.wall
+    sim.io.wall = function(p, d)
+        if d.Z < 0 and p.Z + d.Z < -7 then
+            return { Position = p + d * ((-7 - p.Z) / d.Z), Normal = V(0, 0, 1) }
+        end
+        return floor(p, d)
+    end
+    input(a, "G", b.root.Position)
+    run(1.75)
+    assert(b.h.Health == 465 and b.discSeal and b.down and behind.h.Health == 500 and far.h.Health == 500)
+end
 local function chainChecks()
+    discChecks()
+    pressure(
+        "Whitesnake",
+        -6,
+        { { 0, "punch" }, { 0.22, "R" }, { 1.01, "press" }, { 1.48, "G" } },
+        "jab Melt Melt Melt Extract Extract TwinDISC TwinDISC TwinDISC TwinDISC TwinDISC TwinDISC",
+        3.42
+    )
+    pressure(
+        "Whitesnake",
+        -26,
+        { { 0, "T" }, { 0.72, "Y" }, { 1.23, "G" } },
+        "DiscArc DiscArc Mirage Mirage TwinDISC TwinDISC TwinDISC TwinDISC TwinDISC TwinDISC",
+        3.12
+    )
     pressure(
         "Silver Chariot",
         -6,
@@ -1534,7 +1671,9 @@ for _, hz in { 24, 30, 60, 120 } do
     step = 1 / hz
     chainChecks()
 end
-print("Moving combos vs guard each frame, bank, mark priority, sweeps, prison and cover at 24/30/60/120 Hz")
+print(
+    "Whitesnake seal, counterplay, aerial slam, bonus and area cover. Moving combos vs guard each frame, bank, mark priority, sweeps, prison and cover at 24/30/60/120 Hz"
+)
 
 local function bounceChecks()
     local function collide()
@@ -1725,7 +1864,7 @@ local function mobilityChecks(hz)
     input(a, "wallJump", x)
     assert(signals.wallKick == 2)
     print(
-        "Six kits: lateral M1, curved dash, confirm-only cancel, launch pursuit and wall jump verified",
+        "Seven kits: lateral M1, curved dash, confirm-only cancel, launch pursuit and wall jump verified",
         hz,
         "Hz"
     )

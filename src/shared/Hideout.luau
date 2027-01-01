@@ -8,6 +8,7 @@ local entryZ, halfWidth, height = -14.9, 3.1, 8.4
 local roomWidth, roomDepth = 15.4, 22.5
 local axes = CF(405, 0, -87) * A(0, -0.24, 0)
 local room = axes * CF(1.25, sill, entryZ) * A(0, pi / 2, 0)
+Hideout.disc = room * V(0, 2.82, -8.35)
 local function fill(k, cf, tint)
     return function(x0, x1, z0, z1, lo, hi)
         lo, hi = lo or sill, hi or ceiling

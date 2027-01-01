@@ -5,6 +5,7 @@ local Moves = require(game:GetService("ReplicatedStorage").Stands.Moves)
 local pi, sin = math.pi, math.sin
 local Motion = {}
 local prefix = {
+    Whitesnake = "Snake",
     ["Star Platinum"] = "Star",
     ["The World"] = "World",
     ["Hierophant Green"] = "Green",
@@ -12,8 +13,15 @@ local prefix = {
     ["King Crimson"] = "Crimson",
     ["Crazy Diamond"] = "Diamond",
 }
-local rushClips =
-    { Star = "Ora", World = "Kick", Green = "Vine", Silver = "Sword", Crimson = "Crimson", Diamond = "Dora" }
+local rushClips = {
+    Snake = "Ora",
+    Star = "Ora",
+    World = "Kick",
+    Green = "Vine",
+    Silver = "Sword",
+    Crimson = "Crimson",
+    Diamond = "Dora",
+}
 local function smooth(x)
     x = math.clamp(x, 0, 1)
     return x * x * (3 - 2 * x)
@@ -24,7 +32,109 @@ local function mixPose(p, other, k)
     end
     return p
 end
+-- DISC choreography. Rows specify seconds, chest height, pitch, twist,
+-- lean, right lift/spread, left lift/spread and the leading knee.
+-- Interpolate in joint space. Wind-up can flow into the next gesture without
+-- inserting a neutral pose between hits.
+-- stylua: ignore
+local snake = {
+    SnakeReveal = {
+        {0,-.4,-23,-58,13,65,-38,64,38,24},
+        {.37,.19,12,26,-7,129,39,46,-47,-21},
+        {.74,.08,6,4,4,93,-22,17,-8,14},
+        {1,0,-3,-16,3,24,-4,8,-13,10},
+    },
+    Extract = {
+        {0,0,4,-28,8,46,18,31,-21,10},
+        {.08,-.17,2,32,-9,57,24,34,-49,-14},
+        {.18,0,-11,-28,9,36,18,104,15,24},
+        {.265,.11,4,-43,6,56,55,71,-15,12},
+        {.36,.02,-15,32,-7,116,-14,23,-24,-17},
+        {.47,.19,11,-24,9,95,34,49,13,21},
+        {.71,0,-3,-16,3,24,-4,8,-13,10},
+    },
+    Melt = {
+        {0,0,-4,24,4,44,-12,34,-28,13},
+        {.12,.39,15,-23,9,157,26,106,-52,5},
+        {.25,-.44,-37,18,-9,83,-9,68,14,-26},
+        {.47,-.28,-24,-18,6,64,49,87,-23,-11},
+        {.69,.23,8,14,-7,77,76,94,-81,24},
+        {.85,.12,4,18,-2,98,-22,79,24,13},
+        {1.04,0,-3,-16,3,24,-4,8,-13,10},
+    },
+    DiscArc = {
+        {0,-.1,3,-41,9,54,59,61,8,12},
+        {.085,.03,9,-54,11,93,76,63,19,17},
+        {.16,.04,-12,31,-13,100,-22,28,-51,-12},
+        {.32,-.15,-8,59,-6,87,-51,-18,-36,-23},
+        {.52,.05,7,8,6,34,23,63,-32,9},
+        {.72,.08,-12,-29,8,61,45,105,11,20},
+        {.81,.15,8,16,-4,23,16,62,22,4},
+        {.97,0,-3,-16,3,24,-4,8,-13,10},
+    },
+    Mirage = {
+        {0,0,3,25,-12,46,-36,67,36,18},
+        {.12,-.37,-26,-42,17,18,64,60,-56,-24},
+        {.23,.16,-14,39,-14,104,-21,24,-31,22},
+        {.32,.39,15,56,-9,56,32,144,-35,32},
+        {.40,-.13,-21,-22,11,36,17,109,11,-21},
+        {.55,-.18,-15,-36,15,63,-9,65,27,-13},
+        {.75,0,-3,-16,3,24,-4,8,-13,10},
+    },
+    TwinDISC = {
+        {0,0,4,-18,4,52,-22,49,21,13},
+        {.21,-.22,-16,-8,6,88,-32,82,29,24},
+        {.34,.34,11,6,-2,141,65,149,-72,-14},
+        {.54,-.04,-16,36,-9,115,-8,46,-41,21},
+        {.78,.06,-11,-39,12,54,44,108,17,-18},
+        {1,-.11,-12,38,-14,105,-21,34,-55,19},
+        {1.28,.28,9,-28,6,136,44,145,-28,32},
+        {1.45,.51,22,13,-8,174,4,160,-9,9},
+        {1.62,-.36,-36,2,2,111,-18,112,19,-24},
+        {1.81,-.23,-19,17,-5,71,65,78,-63,-15},
+        {2.09,0,-3,-16,3,24,-4,8,-13,10},
+    },
+}
+local function coils(rows, t)
+    local i = 2
+    while i < #rows and rows[i][1] < t do
+        i += 1
+    end
+    local a, b = rows[i - 1], rows[i]
+    local span = b[1] - a[1]
+    local u = math.clamp((t - a[1]) / span, 0, 1)
+    local first, last = rows[i - 2] or a, rows[i + 1] or b
+    local function curve(j)
+        local v = (b[j] - first[j]) * span / (b[1] - first[1])
+        local w = (last[j] - a[j]) * span / (last[1] - a[1])
+        return a[j] + (b[j] - a[j]) * smooth(u) + u * (1 - u) * ((1 - u) * v - u * w)
+    end
+    local pitch, twist, roll = math.rad(curve(3)), math.rad(curve(4)), math.rad(curve(5))
+    local knee = math.rad(curve(10))
+    return {
+        CF(0, curve(2), 0) * A(pitch, twist, roll),
+        A(-pitch * 0.72, -twist * 0.85, -roll * 0.74),
+        A(math.rad(curve(6)), -twist * 0.24, math.rad(curve(7))),
+        A(math.rad(curve(8)), -twist * 0.24, math.rad(curve(9))),
+        A(knee - pitch * 0.44, 0, 0.09 - roll * 0.32),
+        A(-knee * 0.82 - pitch * 0.41, 0, -0.13 - roll * 0.32),
+        CF(0, 0, -math.max(0, twist) * 0.45),
+        CF(0, 0, math.min(0, twist) * 0.45),
+    }
+end
 local function sample(name, u)
+    if name == "SnakeReveal" then
+        return coils(snake.SnakeReveal, u)
+    end
+    if name == "SnakeRest" then
+        local p = coils(snake.SnakeReveal, 1)
+        local breath = sin(2 * pi * u)
+        p[1] *= A(0.035 * breath, 0.07 * breath, 0)
+        p[2] *= A(-0.035 * breath, -0.05 * breath, 0.055)
+        p[3] *= A(0.12 * breath, 0, 0.15)
+        p[4] *= A(-0.07 * breath, 0, 0.035 * breath)
+        return p
+    end
     local frames = clips[name]
     local t = math.clamp(u, 0, 1) * (#frames - 1)
     local n = math.floor(t) + 1
@@ -185,7 +295,10 @@ function Motion.solve(s, t, now, root, dt)
         local beat = id == "Beatdown" and s.cast.target
         local duration = if s.cast.miss and id ~= "Bind" then 0.8 else m.length
         local u = if t < m.hit then 0.5 * t / m.hit else 0.5 + 0.5 * (t - m.hit) / (duration - m.hit)
-        local close = id == "Chop"
+        local close = id == "Extract"
+            or id == "Mirage"
+            or id == "TwinDISC"
+            or id == "Chop"
             or id == "Impale"
             or id == "Crusher"
             or id == "Breaker"
@@ -201,7 +314,12 @@ function Motion.solve(s, t, now, root, dt)
         if close then
             travel = travel + (1 - travel) * (s.entry or 0) * (1 - smooth(t / m.hit))
         end
-        if s.cast.reply then
+        if snake[id] then
+            pose = coils(snake[id], t)
+            if id == "Mirage" then
+                visibility = 1 - 0.82 * smooth(t / 0.18) * (1 - smooth((t - 0.2) / 0.1))
+            end
+        elseif s.cast.reply then
             local first = smooth(t / 0.23)
             local second = smooth((t - 0.37) / (Moves.replyHit - 0.37))
             local hold = 1 - smooth((t - 0.63) / 0.31)
@@ -732,6 +850,13 @@ function Motion.solve(s, t, now, root, dt)
                 0.06 * wind
             )
             pose[4] *= A(-0.38 * wind, 0, -0.29 * wind)
+        elseif style == "Snake" then
+            pose[1] *= CF(side * 0.26 * arc, 0.18 * wind, -0.23 * follow) * A(
+                -0.12 * wind,
+                0.22 * side * arc,
+                -0.15 * side * wind
+            )
+            pose[2] *= A(0, -0.21 * side * arc, 0)
         elseif style == "Crimson" then
             pose[1] *= CF(side * 0.39 * arc, -0.28 * wind, -0.21 * follow) * A(
                 -0.21 * wind,

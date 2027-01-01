@@ -1,4 +1,5 @@
 -- Local, disposable presentation. Only the server decides what was hit.
+local DiscEffects = require(script.Parent.DiscEffects)
 local T = require(script.Parent.Techniques)
 local DuelEffects = require(script.Parent.DuelEffects)
 local F = require(script.Parent.FateEffects)
@@ -374,6 +375,7 @@ local colors = {
     Shard = rgb(255, 121, 177),
     Pierce = rgb(139, 223, 255),
     Snare = green,
+    Melt = rgb(114, 255, 212),
 }
 local function indicator(owner, target, id, expires)
     discard(marks, owner)
@@ -468,7 +470,12 @@ local function drawLinks(now, cam)
     end
 end
 function Battle.event(event, a, b, c, d, e)
-    if event == "chain" then
+    if event == "extract" then
+        local node = DiscEffects.eject(b, c)
+        if node then
+            sound(node, "shatter", 1.41, 0.39)
+        end
+    elseif event == "chain" then
         local root = Chains.play(a, b, c, slash)
         if root then
             local heavy = a == "prism" or a == "cathedral" or a == "fold" or a == "dive"
@@ -1055,6 +1062,9 @@ function Battle.actor(s, root, now)
     DuelEffects.warn(s, x, t, cf)
     F.warn(s, x, t, cf)
     Chains.wind(s, x, t, hand)
+    if Moves.discs[id] and not s.distant then
+        DiscEffects.draw(s, x, t, hand, slash, ghost, sound)
+    end
     if cast.reply and not x.reply and t >= 0.19 then
         x.reply = true
         ghost(s.char, rgb(244, 23, 75), 0.36)

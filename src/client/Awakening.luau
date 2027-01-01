@@ -66,7 +66,7 @@ function Ritual.state(char, mode, stamp, kind)
     end
     local r = cast[char]
     if not r then
-        r = { arrow = Sculpt.make("Arrow", "Relic", nil), joints = {} }
+        r = { arrow = Sculpt.make(kind == "Whitesnake" and "DISC" or "Arrow", "Relic", nil), joints = {} }
         cast[char] = r
     end
     r.stamp, r.mode, r.kind = stamp, mode, kind
@@ -166,6 +166,13 @@ function Ritual.draw(now)
                 local cf = CF(hand)
                     * root.CFrame.Rotation
                     * A(0.2, 0.23, 0.44 - smooth((t - 0.42) / 0.56) * 0.83)
+                if r.kind == "Whitesnake" then
+                    local insert = smooth((t - 0.34) / 0.84)
+                    local slot = root.CFrame * V(0, 1.61, -1.25 + insert * 1.22)
+                    cf = CF(hand:Lerp(slot, insert) + V(0, math.sin(insert * math.pi) * 0.51, 0))
+                        * root.CFrame.Rotation
+                        * A(0.94 * (1 - insert), t * 10, 0)
+                end
                 Sculpt.place(r.arrow, cf, 1 - smooth((t - 1.08) / 0.23))
                 r.arrow.model.Parent = workspace
             end

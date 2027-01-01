@@ -4,6 +4,7 @@ local Flow = require(shared.Flow)
 local Moves = require(shared.Moves)
 local Links = require(script.Parent.Links)
 local Duels = require(script.Parent.Duels)
+local Discs = require(script.Parent.Discs)
 local Fates = require(script.Parent.Fates)
 local Chains = require(script.Parent.Chains)
 local Mobility = require(script.Parent.Mobility)
@@ -42,7 +43,7 @@ local function flag(a, name, value)
     end
 end
 local function idle(a, t)
-    a.cast, a.followInput = nil, nil
+    a.cast, a.followInput, a.discSweep = nil, nil, nil
     a.mode, a.start, a.seq, a.hits = "idle", t, a.seq + 1, 0
     a.queued, a.combo = false, 0
     a.strike, a.variant, a.buffered = nil, nil, nil
@@ -118,6 +119,7 @@ function Arena:motion(a)
     flag(a, "GuardHP", a.guardHP)
     flag(a, "Staggered", a.stun ~= nil)
     flag(a, "LightArmor", a.armor ~= nil)
+    flag(a, "DiscSeal", a.discSeal)
     flag(a, "Disarmed", a.blade ~= nil)
     flag(a, "Prediction", a.evasion ~= nil)
     flag(a, "CaughtPose", a.caught and a.caught.cast and a.caught.cast.id or nil)
@@ -150,6 +152,7 @@ function Arena:thaw(a, t)
             "armor",
             "blade",
             "evasion",
+            "discSeal",
             "swing",
             "parried",
             "guardRegen",
@@ -511,6 +514,9 @@ function Arena:hurt(a, b, dmg, t, push, stun, fall, unblockable, source, epicent
         return true
     end
     Links.confirm(self, a, b, id, t, consume)
+    if id == "Extract" and a.hits == 2 then
+        Discs.seal(self, a, b, t, false)
+    end
     if fall or pop or id == "Upper" then
         Links.stopReel(self, b)
     end
@@ -864,7 +870,7 @@ function Arena:begin(a, key, t, point)
     if not m or t < (a.cd[key] or 0) or a.mode ~= "idle" or a.guard then
         return
     end
-    if a.blade or (key == "G" and a.energy < 100) then
+    if (a.discSeal and t < a.discSeal) or a.blade or (key == "G" and a.energy < 100) then
         return
     end
     local id = m.id
@@ -885,7 +891,10 @@ function Arena:begin(a, key, t, point)
         c.primed = Links.marked(a, b, "Snare", t)
             or (a.web and (c.aimed - a.web.center).Magnitude <= Moves.gardenRadius)
     end
-    if (id == "Skip" or id == "Blindside") and c.target then
+    if Moves.discs[id] and not Discs.prepare(self, a, c) then
+        return
+    end
+    if (id == "Skip" or id == "Blindside" or id == "Mirage") and c.target then
         c.aimed = self.people[c.target].root.Position
         if id == "Skip" then
             c.marked = Links.marked(a, self.people[c.target], "Knives", t)
@@ -1244,7 +1253,9 @@ function Arena:skill(a, t)
     if u < m.hit then
         return
     end
-    if a.hits == 0 then
+    if Moves.discs[id] then
+        Discs.step(self, a, c, t, u, canHit, validTarget)
+    elseif a.hits == 0 then
         a.hits = 1
         self:connect(a, c, t)
     elseif arcs[id] and a.strike then
@@ -1430,7 +1441,7 @@ function Arena:jab(a, t)
         i == 3 and 3.35 or 2.72,
         if slam then 9 elseif upper then 5 elseif i == 4 then 44 else ({ 4, 5, 7 })[i],
         upper and 0.54
-            or ((a.kind == "Silver Chariot" or a.kind == "Crazy Diamond") and i < 4 and 0.46)
+            or ((a.kind == "Whitesnake" or a.kind == "Silver Chariot" or a.kind == "Crazy Diamond") and i < 4 and 0.46)
             or ({ 0.30, 0.32, 0.35, 0.53 })[i],
         i == 4,
         a.strike.seen,
@@ -1501,6 +1512,9 @@ function Arena:footwork(a, t)
     end
 end
 function Arena:advance(a, t)
+    if a.discSeal and not a.frozen and t >= a.discSeal then
+        a.discSeal = nil
+    end
     if a.sprintUntil and t >= a.sprintUntil then
         a.sprintUntil = nil
     end
@@ -1751,6 +1765,13 @@ function Arena:command(a, key, t, point)
         end
         return
     end
+    if
+        a.discSeal
+        and t < a.discSeal
+        and (key == "press" or key == "E" or key == "R" or key == "T" or key == "Y" or key == "G")
+    then
+        return
+    end
     local slidingPunch = a.sideDash and (key == "punch" or key == "upper")
     if
         a.dash
@@ -1813,7 +1834,7 @@ function Arena:command(a, key, t, point)
         local move = Moves.sets[a.kind][slot]
         local valid = move and (a.cd[slot] or 0) <= t and (slot ~= "G" or a.energy >= 100)
         local left = recovery(a.cast) - (t - a.start)
-        local quick = a.kind == "Silver Chariot" or a.kind == "Crazy Diamond"
+        local quick = a.kind == "Whitesnake" or a.kind == "Silver Chariot" or a.kind == "Crazy Diamond"
         if
             (strike or (a.cast.landed and Moves.recovery[a.cast.id] and (valid or slot == "dash")))
             and not a.blade

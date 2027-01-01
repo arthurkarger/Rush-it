@@ -109,6 +109,12 @@ take('Breaker',(-11,-15,-12,-38,-11,7,-22,21,72,9,-21,20,-6,4),low,step)
 take('Restore',guard,cast,tuck)
 take('Recall',mirror(sweep),cross,mirror(guard))
 take('Prison',high,cast,brace,pass_at=14)
+# DISC extraction, acidic pour, sidearm spin, vanishing flank and double release.
+take('Extract', mirror(guard), (9,-6,-12,32,-7,-11,93,12,-23,47,25,-12,10,-5), mirror(hook))
+take('Melt', (-8,3,11,-16,-8,7,129,13,56,93,19,48,3,6), low, mirror(sweep))
+take('DiscArc', (7,-8,7,-46,-9,9,46,11,77,54,-12,-31,-4,1), hook, mirror(point))
+take('Mirage', mirror(tuck), (-9,-13,-19,-35,11,5,23,18,36,95,11,-28,-6,18), step)
+take('TwinDISC', cross, (0,5,12,0,-3,0,141,3,55,141,3,55,7,6), cast, pass_at=15)
 take('Finish',tuck,cross,low)
 take('Heel',mirror(guard),vault,step)
 # Locomotion shapes. Mirror only on the runtime rig, relative to the camera.

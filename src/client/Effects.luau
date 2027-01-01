@@ -11,6 +11,9 @@ local rgb = Color3.fromRGB
 local violet, lavender, gold, white =
     rgb(125, 54, 255), rgb(203, 160, 255), rgb(255, 194, 63), rgb(255, 250, 234)
 local function palette(kind)
+    if kind == "Whitesnake" then
+        return rgb(146, 83, 254), rgb(86, 255, 201), rgb(239, 234, 255)
+    end
     if kind == "Crazy Diamond" then
         return rgb(246, 65, 127), rgb(126, 229, 255), rgb(255, 231, 246)
     elseif kind == "King Crimson" then

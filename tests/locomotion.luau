@@ -24,7 +24,7 @@ for name, frames in acting do
         assert(v == 0 and frames[21][i] == 0, name)
     end
 end
-assert(total == 44)
+assert(total == 49)
 
 env.script.Parent.Stride = stride
 for name, frames in clips do
@@ -96,7 +96,7 @@ for _, fps in { 24, 30, 60, 120 } do
         end
     end
 end
-print("44 R6 curves and grounded foot clearance at four frame rates verified")
+print("49 R6 curves and grounded foot clearance at four frame rates verified")
 -- Exercise the client animation layer with stock R6 joint orientations.
 local signal = {}
 function signal:Connect(fn)
@@ -262,7 +262,7 @@ tick(8)
 local kicked = relative(base)
 tick(22)
 assert(kicked.LookVector:Dot(relative(base).LookVector) < 0.99)
-print("Paired player poses for 30 skills, uppercut, slam, dodge and get-up verified")
+print("Paired player poses for 35 skills, uppercut, slam, dodge and get-up verified")
 char.Parent = nil
 tick(2)
 print("Motor6D conversion, ritual ownership, time stop and ragdoll handoff verified")

@@ -161,6 +161,24 @@ for name, set in svc.ReplicatedStorage.Stands.Moves.sets do
     assert(not next(ends))
     status("idle", name)
     assert(made[#made].Name == set.G.title)
+    if name == "Whitesnake" then
+        table.clear(controls)
+        for j = 4, 0, -1 do
+            made[#made - j].InputBegan.fire(first)
+        end
+        assert(table.concat(controls, ",") == "press,R,T,Y,G")
+        local player = svc.Players.LocalPlayer
+        local getter = player.Character.GetAttribute
+        player.Character.GetAttribute = function(self, k)
+            return k == "DiscSeal" and 2 or getter(self, k)
+        end
+        table.clear(controls)
+        update(1.3)
+        made[#made - 4].InputBegan.fire(first)
+        input.InputBegan.fire(key, false)
+        assert(#controls == 0)
+        player.Character.GetAttribute = getter
+    end
 end
 table.clear(controls)
 made[3].InputBegan.fire(first)

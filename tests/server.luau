@@ -196,6 +196,7 @@ env.script.Parent.Links = lua.load(fs.readFile("src/server/Links.luau"), { envir
 env.script.Parent.Duels = lua.load(fs.readFile("src/server/Duels.luau"), { environment = env })()
 env.script.Parent.Chains = lua.load(fs.readFile("src/server/Chains.luau"), { environment = env })()
 env.script.Parent.Mobility = lua.load(fs.readFile("src/server/Mobility.luau"), { environment = env })()
+env.script.Parent.Discs = lua.load(fs.readFile("src/server/Discs.luau"), { environment = env })()
 env.script.Parent.Arena = lua.load(fs.readFile("src/server/Arena.luau"), { environment = env })()
 for _, module in { "Breakables", "Practice", "Finds" } do
     env.script.Parent[module] =

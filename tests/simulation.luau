@@ -37,13 +37,14 @@ do
             mode = m.barrage and "rush" or "skill",
             kind = m.kind,
             move = m,
-            cast = not m.barrage
-                    and { id = id, target = target, connected = true, origin = CF(), dir = V(0, 0, -1), dest = V(
-                        1,
-                        0,
-                        -12
-                    ) }
-                or nil,
+            cast = not m.barrage and {
+                id = id,
+                target = target,
+                connected = true,
+                origin = CF(),
+                dir = V(0, 0, -1),
+                dest = V(1, 0, -12),
+            } or nil,
         }
         local prev, torso, still = nil, nil, 0
         local span = if m.barrage then Flow.wind + Flow.rate(m.kind) * (Flow.rushCount - 1) else m.length
@@ -63,7 +64,7 @@ do
             prev, torso = s.pose, pose.Torso
         end
     end
-    print("All 30 base actions sampled at 120 Hz for unscripted holds and cuts")
+    print("All 35 base actions sampled at 120 Hz for unscripted holds and cuts")
 end
 local function nohit()
     error("unexpected contact")
@@ -229,7 +230,7 @@ draw({}, 1)
 draw({}, 2)
 assert(counts.Frame >= 138)
 local atlas = require("../src/client/Reliefs")
-env.script = { Parent = { Reliefs = atlas } }
+env.script = { Parent = { Reliefs = atlas, Serpent = require("../src/client/Serpent") } }
 env.require = function(m)
     return m
 end
@@ -390,7 +391,7 @@ do
         item.model:Destroy()
     end
     print(
-        "Local wind-up, stale acknowledgments, rollback and authoritative contact verified on 30 skills and all jabs"
+        "Local wind-up, stale acknowledgments, rollback and authoritative contact verified on 35 skills and all jabs"
     )
     for _, hz in { 24, 30, 60, 120 } do
         local frame = 1 / hz
@@ -586,6 +587,7 @@ do
         env.script.Parent.DuelEffects = loadMod("DuelEffects", env)
         env.script.Parent.FateEffects = loadMod("FateEffects", env)
         env.script.Parent.ChainEffects = loadMod("ChainEffects", env)
+        env.script.Parent.DiscEffects = loadMod("DiscEffects", env)
         local battle = loadMod("Battle", env)
         local cam = {
             CFrame = CF(0, 4, 15),
@@ -593,6 +595,8 @@ do
             ViewportSize = r.Vector2.new(lite and 390 or 1280, 784),
         }
         local item = { model = fake("Model"), char = char, parts = {}, start = 0, combo = 0 }
+        item.model.FindFirstChild = char.FindFirstChild
+        item.model.GetChildren = char.GetChildren
         local live = { [char] = item }
         local function tick(t)
             battle.render(live, t, 0.05, cam, item.mode)
@@ -649,6 +653,7 @@ do
         for id, m in moves.byId do
             battle.confirm(char, V(0, 3, -6), true, m.kind, id, char)
         end
+        battle.event("extract", char, char, true)
         battle.event("heal", char, 35)
         for i, id in { "Knives", "Splash", "Blade", "Web", "Recall" } do
             battle.event("shot", i, id, V(0, 3, 0), V(0, 0, -90), 1)
@@ -803,7 +808,7 @@ do
             tick(2 + i * 0.05)
         end
         assert(cam.FieldOfView == 70)
-        print("30 skill effects, emblems, camera release and projectiles verified", lite)
+        print("35 skill effects, emblems, camera release and projectiles verified", lite)
     end
 end
 
@@ -903,5 +908,13 @@ for _, limit in { 1, 4.7 } do
     ritual.stop(char)
     assert(cam.CameraType == "Custom" and cam.FieldOfView == 70 and cam.CFrame.Position.Z == 12)
 end
-print("Pickup, reveal, interruption and camera recovery verified")
+ritual.state(char, "awakening", 0, "Whitesnake")
+for i = 0, 145 do
+    clock = i / 30
+    pre.fire()
+    ritual.draw(clock)
+end
+ritual.stop(char)
+assert(cam.CameraType == "Custom" and cam.FieldOfView == 70)
+print("Pickup, DISC reveal, interruption and camera recovery verified")
 assert(require("./locomotion"))

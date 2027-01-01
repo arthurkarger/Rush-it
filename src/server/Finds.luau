@@ -1,5 +1,6 @@
 -- Each neighborhood has its own pair of drops. Rotate only among checked spots.
 local Flow = require(game:GetService("ReplicatedStorage").Stands.Flow)
+local Hideout = require(game:GetService("ReplicatedStorage").Stands.Hideout)
 local V, CF, A, rgb = Vector3.new, CFrame.new, CFrame.Angles, Color3.fromRGB
 local Finds = {}
 Finds.__index = Finds
@@ -56,9 +57,9 @@ function Finds.safe(wall, spot)
     end
     return true
 end
-function Finds.model(spot, fruit)
+function Finds.model(spot, fruit, disc)
     local model = Instance.new("Model")
-    model.Name = fruit and "Rokakaka" or "Flecha"
+    model.Name = disc and "Whitesnake" or fruit and "Rokakaka" or "Flecha"
     local frame = CF(spot + V(0, fruit and 0.88 or 1.33, 0)) * A(0, 0.55, fruit and 0.12 or -0.58)
     local function part(size, offset, color, shape)
         local p = Instance.new("Part")
@@ -73,7 +74,27 @@ function Finds.model(spot, fruit)
     end
     local core
     local tint = fruit and rgb(255, 74, 111) or rgb(255, 211, 84)
-    if fruit then
+    if disc then
+        frame = CF(spot + V(0, 1, 0)) * A(-0.48, -0.24, -0.24)
+        tint = rgb(147, 255, 217)
+        local function layer(y, d, h, col, mat)
+            local p = part(V(h, d, d), CF(0, y, 0) * A(0, 0, math.pi / 2), col, Enum.PartType.Cylinder)
+            p.Material = mat
+            return p
+        end
+        core = layer(0, 1.64, 0.074, rgb(125, 82, 215), Enum.Material.Neon)
+        for _, side in { -1, 1 } do
+            layer(side * 0.05, 1.55, 0.04, rgb(204, 211, 247), Enum.Material.Metal)
+            layer(side * 0.08, 0.91, 0.04, rgb(78, 55, 121), Enum.Material.Metal)
+            layer(side * 0.11, 0.53, 0.04, tint, Enum.Material.Neon)
+            layer(side * 0.14, 0.28, 0.04, rgb(27, 21, 52), Enum.Material.Metal)
+            for i = 1, 8 do
+                local cf = A(0, i * math.pi / 4, 0) * CF(0, side * 0.079, -0.6)
+                part(V(0.07, 0.025, 0.28), cf, i % 2 == 0 and tint or rgb(248, 197, 255)).Material =
+                    Enum.Material.Neon
+            end
+        end
+    elseif fruit then
         core = part(V(1.27, 1.38, 1.27), CF(), rgb(202, 36, 77), Enum.PartType.Ball)
         for i = 1, 6 do
             local spin = A(0, i * math.pi / 3, 0)
@@ -101,10 +122,10 @@ function Finds.model(spot, fruit)
     local glow = Instance.new("PointLight")
     glow.Color, glow.Brightness, glow.Range, glow.Parent = tint, 1.25, 5, core
     local prompt = Instance.new("ProximityPrompt")
-    prompt.ActionText = fruit and "Examinar" or "Pegar"
+    prompt.ActionText = disc and "Usar CD" or fruit and "Examinar" or "Pegar"
     prompt.ObjectText = model.Name
     prompt.KeyboardKeyCode = Enum.KeyCode.V
-    prompt.HoldDuration, prompt.MaxActivationDistance = 0, 8
+    prompt.HoldDuration, prompt.MaxActivationDistance = 0, disc and 6 or 8
     prompt.RequiresLineOfSight = false
     prompt.ClickablePrompt = true
     prompt.Parent = core
@@ -137,6 +158,9 @@ function Finds:eligible(drop, player)
         return
     end
     local to = drop.spot + V(0, 1, 0) - a.root.Position
+    if drop.disc and (not Hideout.inside(a.root.Position) or a.kind or to.Magnitude > 6.5) then
+        return
+    end
     if to.Magnitude > 8.6 or self.arena.io.wall(a.root.Position, to) then
         return
     end
@@ -168,6 +192,12 @@ function Finds:collect(drop, player)
         self.serial += 1
         self.pending[player] = { actor = a, drop = drop, token = self.serial, expires = io.now() + 10 }
         self.remote:FireClient(player, "fruit", a.char, self.serial, a.kind, drop.spot)
+    elseif drop.disc then
+        if Flow.disc(a, io.now()) then
+            self:consume(drop)
+            self.arena:motion(a)
+            io.send(a)
+        end
     elseif Flow.take(a, io.now()) then
         self:consume(drop)
         io.send(a)
@@ -199,7 +229,11 @@ function Finds:consume(drop)
     end
     drop.model:Destroy()
     task.delay(self.rng:NextInteger(45, 75), function()
-        self:spawn(drop.area, drop.fruit, drop.spot)
+        if drop.disc then
+            self:place(Hideout.disc, nil, false, true)
+        else
+            self:spawn(drop.area, drop.fruit, drop.spot)
+        end
     end)
 end
 function Finds:spawn(area, fruit, old)
@@ -216,8 +250,14 @@ function Finds:spawn(area, fruit, old)
         return
     end
     local spot = pool[self.rng:NextInteger(1, #pool)]
-    local model, prompt = Finds.model(spot, fruit)
-    local drop = { area = area, spot = spot, fruit = fruit, model = model }
+    self:place(spot, area, fruit, false)
+end
+function Finds:place(spot, area, fruit, disc)
+    if self.active[spot] then
+        return
+    end
+    local model, prompt = Finds.model(spot, fruit, disc)
+    local drop = { area = area, disc = disc, spot = spot, fruit = fruit, model = model }
     self.active[spot] = drop
     prompt.Triggered:Connect(function(player)
         self:collect(drop, player)
@@ -227,6 +267,7 @@ end
 function Finds:start()
     self.folder = Instance.new("Folder")
     self.folder.Name, self.folder.Parent = "Achados", workspace
+    self:place(Hideout.disc, nil, false, true)
     for _, area in Finds.areas do
         self:spawn(area, true)
         self:spawn(area, false)

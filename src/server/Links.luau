@@ -41,6 +41,9 @@ function Links.modify(a, b, id, t, dmg)
             consume = true
             dmg += a.link.count
         end
+    elseif id == "Extract" and a.hits == 2 and Links.marked(a, b, "Melt", t) then
+        dmg += 4
+        consume = true
     elseif id == "Vault" then
         pop = true
         if Links.marked(a, b, "Pierce", t) then
@@ -94,7 +97,7 @@ function Links.confirm(arena, a, b, id, t, consume)
         return
     elseif id == "Recall" or id == "Clutch" then
         mark(arena, a, b, "Shard", t, 3.5)
-    elseif id == "Blindside" or id == "Snare" or id == "Pierce" then
+    elseif id == "Melt" or id == "Blindside" or id == "Snare" or id == "Pierce" then
         mark(arena, a, b, id, t, 2.25)
     end
 end
@@ -147,7 +150,7 @@ local function blink(arena, a, c, b)
         local center = b.root.Position
         local back = -flat(b.root.CFrame.LookVector)
         local side = back:Cross(Vector3.yAxis)
-        local offsets = if c.id == "Blindside"
+        local offsets = if c.id == "Blindside" or c.id == "Mirage"
             then { flat(back + side), flat(back - side), back }
             else { back, flat(back + side), flat(back - side) }
         for _, offset in offsets do
@@ -321,7 +324,7 @@ function Links.contact(arena, a, c, t, valid)
     local id = c.id
     if id == "Snare" then
         Links.placeTrap(arena, a, c, t)
-    elseif id == "Skip" or id == "Blindside" then
+    elseif id == "Skip" or id == "Blindside" or id == "Mirage" then
         if
             c.target
             and (
@@ -352,6 +355,10 @@ function Links.contact(arena, a, c, t, valid)
         end
         if not blink(arena, a, c, b) then
             c.miss = true
+            return
+        end
+        if id == "Mirage" then
+            arena:melee(a, t, 5, 7.5, 3.65, 1, 0.32, false, nil, id)
             return
         end
         if b then

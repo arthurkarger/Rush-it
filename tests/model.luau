@@ -14,7 +14,7 @@ assert(
     storage.Stands.Moves.ClassName == "ModuleScript"
         and place:GetService("ServerScriptService").Stands.Arena.ClassName == "ModuleScript"
 )
-for _, name in { "Practice", "Breakables", "Links", "Duels", "Fates", "Mobility" } do
+for _, name in { "Practice", "Breakables", "Links", "Duels", "Fates", "Mobility", "Discs" } do
     assert(place:GetService("ServerScriptService").Stands:FindFirstChild(name).ClassName == "ModuleScript")
 end
 assert(place:GetService("StarterPlayer").EnableMouseLockOption == false)
@@ -23,6 +23,8 @@ assert(not app.Controller.Disabled and not place:GetService("ServerScriptService
 for _, name in
     {
         "Sculpt",
+        "Serpent",
+        "DiscEffects",
         "Reliefs",
         "Awakening",
         "Clips",
@@ -210,6 +212,25 @@ do
         end
         return false
     end
+    local spot = modules.Hideout.disc
+    local cd, prompt = finds.model(spot, false, true)
+    local center = cd.PrimaryPart.CFrame.Position
+    local approach = at(0, 3.07, -5.4)
+    assert(modules.Hideout.inside(center) and blocked(0, 2.8, -8.35))
+    assert((center - approach).Magnitude < prompt.MaxActivationDistance)
+    assert(
+        prompt.ClickablePrompt
+            and prompt.ActionText == "Usar CD"
+            and prompt.HoldDuration == 0
+            and prompt.KeyboardKeyCode == r.Enum.KeyCode.V
+    )
+    for i = 1, 16 do
+        local p = approach:Lerp(center, i / 16)
+        for _, b in blocks do
+            assert(not contains(b, p), "Obstructed CD prompt")
+        end
+    end
+    cd:Destroy()
     for _, z in { 11.5, 13.5, 15.1 } do
         for _, x in { -4, -3.3, -3, 0, 3, 3.3, 4 } do
             for _, y in { 0.3, 3, 5.6, 8.3, 8.6 } do
@@ -473,7 +494,12 @@ do
         end
         towers += 1
         for _, normal in
-            { part.CFrame.LookVector, part.CFrame.RightVector, -part.CFrame.LookVector, -part.CFrame.RightVector }
+            {
+                part.CFrame.LookVector,
+                part.CFrame.RightVector,
+                -part.CFrame.LookVector,
+                -part.CFrame.RightVector,
+            }
         do
             local half = math.abs(normal:Dot(part.CFrame.LookVector)) > 0.9 and part.Size.Z / 2
                 or part.Size.X / 2

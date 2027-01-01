@@ -1,11 +1,26 @@
 -- One authoritative order for input, emblems, server clocks and animation cues.
 local Moves = { keys = { "E", "R", "T", "Y", "G" }, byId = {}, sets = {} }
 Moves.rollerAim = 25
-Moves.range =
-    { Bind = 36, Grapple = 58, Restore = 13, Prison = 8, Skip = 18, Blindside = 16, Clutch = 8, Snare = 32 }
-Moves.aim = { Knives = 76, Blade = 92, Recall = 36, Splash = 64 }
+Moves.range = {
+    Mirage = 17,
+    Melt = 22,
+    TwinDISC = 12,
+    Bind = 36,
+    Grapple = 58,
+    Restore = 13,
+    Prison = 8,
+    Skip = 18,
+    Blindside = 16,
+    Clutch = 8,
+    Snare = 32,
+}
+Moves.aim = { DiscArc = 30, Knives = 76, Blade = 92, Recall = 36, Splash = 64 }
 -- Only a confirmed hit unlocks this shorter recovery. Multi-hits must finish first.
 Moves.recovery = {
+    Extract = 0.49,
+    Melt = 0.78,
+    DiscArc = 0.79,
+    Mirage = 0.53,
     Finger = 0.51,
     Pierce = 0.43,
     Chop = 0.40,
@@ -24,7 +39,7 @@ Moves.recovery = {
     Recall = 0.6,
     Bind = 0.74,
 }
-Moves.air = { Crusher = true, Breaker = true, Slash = true, Impale = true, Skip = true }
+Moves.air = { Mirage = true, Crusher = true, Breaker = true, Slash = true, Impale = true, Skip = true }
 -- Launches lead into a single aerial basic attack or one of the air finishers.
 Moves.finish = { Ora = 0.34, Muda = 0.35 }
 -- Geometry is shared by the preview, the authoritative cast and late joiners.
@@ -204,11 +219,37 @@ moves("Crazy Diamond", 0xFF89B6, {
     { "Recall", "Shard Fan", 12, 0.33, 0.89 },
     { "Prison", "Cathedral Fall", 8, 0.43, 2.48 },
 })
+moves("Whitesnake", 0xAA87FF, {
+    { "Extract", "Extração", 10, 0.18, 0.71 },
+    { "Melt", "Ácido Onírico", 13, 0.25, 1.04 },
+    { "DiscArc", "Disco Bumerangue", 9, 0.16, 0.97 },
+    { "Mirage", "Miragem", 12, 0.23, 0.75 },
+    { "TwinDISC", "Dois DISCs", 8, 0.34, 2.09 },
+})
+-- One timeline drives the strike sweeps, poses and visible pulses.
+Moves.discs = {
+    Extract = { 0.18, 0.36 },
+    Melt = { 0.25, 0.47, 0.69 },
+    DiscArc = { 0.16, 0.44, 0.72 },
+    Mirage = { 0.23, 0.40 },
+    TwinDISC = { 0.34, 0.54, 0.78, 1.0, 1.28, 1.62 },
+}
+Moves.acidRadius = { 5.5, 7.5, 9 }
+Moves.eclipseRadius = { 11, 10.5, 10, 9.5, 9, 11 }
+function Moves.discPoint(c, phase)
+    -- Stop at the apex, then accelerate home along the same lane.
+    return c.origin.Position + c.dir * (c.range or 30) * (1 - (phase - 1) ^ 2)
+end
 Moves.byId.Beatdown.beats = Moves.oraBeats
 -- Advance in studs, contact height velocity, lateral bias, body lead,
 -- torso turn (degrees), anticipation depth. Authored per action, including
 -- non-damaging casts. The server alone applies steps and knockback.
 Moves.style = {
+    Extract = { 1.42, 0, -0.12, 1, 39, 0.72 },
+    Melt = { 0.38, 0, 0, -1, 31, 0.96 },
+    DiscArc = { 0, 0, 0, 1, 54, 0.85 },
+    Mirage = { 0, 0, 0.12, 1, 46, 0.99 },
+    TwinDISC = { 0.66, 0, 0, 1, 28, 1.06 },
     Crusher = { 1.84, 9, -0.08, 1, 38, 1.19 },
     Finger = { 0.68, 2, 0, 1, 19, 0.55 },
     Beatdown = { 1.34, 23, 0.05, 1, 34, 1.22 },

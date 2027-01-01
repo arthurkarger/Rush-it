@@ -251,6 +251,7 @@ function Hotbar.new(send)
         Knives = { T = true },
         Pressure = { R = true },
         Shard = { T = true, R = true },
+        Melt = { E = true },
         Blindside = { R = true, Y = true },
         Snare = { R = true, T = true },
         Pierce = { E = true, G = true },
@@ -282,6 +283,10 @@ function Hotbar.new(send)
             return
         end
         if key ~= "F" then
+            if player.Character and player.Character:GetAttribute("DiscSeal") then
+                hint("DISC extraído • esquive ou defenda")
+                return
+            end
             abilities[key].press(false)
             if
                 key == "G"
@@ -541,9 +546,11 @@ function Hotbar.new(send)
                 send(route)
             end
         end
+        local seal = char and char:GetAttribute("DiscSeal")
         for key, v in abilities do
             local left = math.max(0, (ends[key] or 0) - t)
             v.guide.Visible = active
+                and not seal
                 and left == 0
                 and t < linkUntil
                 and linkKeys ~= nil
@@ -560,7 +567,11 @@ function Hotbar.new(send)
                 then ""
                 elseif left < 1 then string.format("%.1f", math.ceil(left * 10) / 10)
                 else tostring(math.ceil(left))
-            if left > 0 then
+            if seal then
+                v.cover.Visible = true
+                v.cover.Size = px(88, 88)
+                v.counter.Text = "CD"
+            elseif left > 0 then
                 v.cover.Size = px(88, 88 * math.clamp(left / v.move.cd, 0, 1))
             end
         end
