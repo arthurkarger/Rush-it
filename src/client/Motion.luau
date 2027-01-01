@@ -112,6 +112,19 @@ function Motion.solve(s, t, now, root, dt)
                 then 0.5 + 0.45 * (t - m.hit) / (2.12 - m.hit)
                 else 0.95 + 0.05 * (t - 2.12) / 0.36
             pose = sample(id, endU)
+            if s.cast.connected then
+                for index, stamp in Flow.restoreBeats do
+                    local shift = t - stamp
+                    if math.abs(shift) < 0.19 then
+                        local weight = 1 - smooth(math.abs(shift) / 0.19)
+                        local punch = sample("Dora", ((index - 1) * 0.5 + shift / 0.48) % 1)
+                        for j = 1, 8 do
+                            pose[j] = pose[j]:Lerp(punch[j], weight)
+                        end
+                        pose[1] *= CF(0, 0, -0.34 * weight) * A(0, (-1) ^ index * 0.19 * weight, 0)
+                    end
+                end
+            end
         elseif (id == "Slash" or id == "Kick") and t < m.hit then
             local from = sample(id == "Slash" and "SilverRest" or "WorldRest", 0)
             local chamber = sample(id, 0.83)
@@ -140,6 +153,20 @@ function Motion.solve(s, t, now, root, dt)
             pose = if t < 2.69 then sample("Muda", (t / 0.22) % 1) else sample("Crusher", (t - 2.69) / 0.74)
         else
             pose = sample(id, u)
+        end
+        if s.cast.air then
+            local dive = smooth(t / m.hit) * (1 - smooth((t - m.hit - 0.035) / 0.31))
+            pose[1] *= CF(0, -0.72 * dive, 0) * A(-0.64 * dive, 0, 0.12 * dive)
+        elseif id == "Knives" then
+            local release = smooth((t - m.hit + 0.115) / 0.115) * (1 - smooth((t - m.hit) / 0.23))
+            pose[1] *= A(0, -0.37 * release, 0.08 * release)
+            pose[4] *= A(0.39 * release, 0, 0.32 * release)
+        elseif id == "Epitaph" then
+            local brace = smooth(t / m.hit) * (1 - smooth((t - m.hit) / 0.29))
+            pose[1] *= CF(0, -0.21 * brace, 0.22 * brace) * A(0, 0.39 * brace, 0)
+        elseif id == "Blade" then
+            local drive = smooth(t / m.hit) * (1 - smooth((t - m.hit) / 0.27))
+            pose[1] *= CF(0, -0.16 * drive, -0.9 * drive) * A(-0.18 * drive, 0, 0)
         end
         if not close then
             offset += V(-0.85, 0.14, -2.88) * smooth(t / m.hit) * (1 - smooth((t - duration + 0.28) / 0.28))
@@ -178,11 +205,34 @@ function Motion.solve(s, t, now, root, dt)
         travel = 1 - smooth((t - 0.32) / 0.30)
         if not blade then
             pose = sample("Finish", t / Flow.finish)
+            local p = Flow.pattern(s.kind)
+            local accent = smooth(t / Flow.finishHit) * (1 - smooth((t - Flow.finishHit) / 0.26))
+            pose[1] *= CF(p[7] * accent, (p[5] - 20) * 0.025 * accent, -0.28 * accent) * A(
+                (p[5] - 20) * 0.022 * accent,
+                p[7] * accent,
+                0
+            )
         end
     else
         pose = if s.guarding
             then sample("Block", 0.5 + 0.06 * sin(cycle))
             else sample(style .. "Rest", (now / 2.26) % 1)
+        if
+            mode == "idle"
+            and s.dashAt
+            and now - s.dashAt < 0.32
+            and not s.guarding
+            and not s.staggered
+            and not s.disarmed
+        then
+            local age = now - s.dashAt
+            local drive = smooth(age / 0.14) * (1 - smooth((age - 0.17) / 0.15))
+            local jab = sample(blade and "Thrust" or "Jab1", blade and 2 / 3 or 10 / 19)
+            for j = 1, 8 do
+                pose[j] = pose[j]:Lerp(jab[j], drive)
+            end
+            offset = offset:Lerp(V(0.18, 0.34, blade and -2.05 or -3.26), drive)
+        end
         if s.guarding then
             offset = V(0.1, 0.42, -2.2)
         end

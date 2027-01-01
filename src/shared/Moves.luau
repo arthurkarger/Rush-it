@@ -1,6 +1,20 @@
 -- One authoritative order for input, emblems, server clocks and animation cues.
 local Moves = { keys = { "E", "R", "T", "Y", "G" }, byId = {}, sets = {} }
 Moves.range = { Bind = 36, Grapple = 58, Restore = 13, Prison = 8 }
+Moves.aim = { Knives = 76, Blade = 92, Recall = 36, Splash = 64 }
+-- Only a confirmed hit unlocks this shorter recovery. Multi-hits must finish first.
+Moves.recovery = {
+    Finger = 0.51,
+    Pierce = 0.43,
+    Chop = 0.40,
+    Kick = 1.51,
+    Slash = 1.11,
+    Knives = 0.55,
+    Splash = 0.64,
+    Recall = 0.6,
+    Bind = 0.74,
+}
+Moves.air = { Crusher = true, Breaker = true, Slash = true, Impale = true }
 local function moves(kind, color, list)
     local set = { color = color }
     Moves.sets[kind] = set
@@ -20,46 +34,46 @@ local function moves(kind, color, list)
     end
 end
 moves("Star Platinum", 0xB483FF, {
-    { "Ora", "Ora Barrage", 8, 0.22, 2.5 },
+    { "Ora", "Ora Barrage", 8, 0.22, 1.8 },
     { "Crusher", "Skull Crusher", 10, 0.42, 0.93 },
     { "Finger", "Star Finger", 12, 0.34, 0.8 },
-    { "Beatdown", "Ora Beatdown", 40, 0.32, 5.12 },
-    { "StarStop", "Time Stop", 60, 0.64, 1.04 },
+    { "StarStop", "Time Stop", 31, 0.64, 1.04 },
+    { "Beatdown", "Final Ora Ora Barrage", 8, 0.32, 5.12 },
 })
 moves("The World", 0xFFD050, {
-    { "Muda", "Muda Barrage", 8, 0.22, 2.5 },
-    { "Kick", "Kick Barrage", 12, 0.26, 1.76 },
-    { "Knives", "Knife Throw", 10, 0.32, 0.79 },
-    { "Roller", "Road Roller", 45, 0.96, 3.55 },
-    { "WorldStop", "Time Stop", 75, 0.79, 1.21 },
+    { "Muda", "Muda Barrage", 8, 0.22, 1.8 },
+    { "Kick", "Rising Kicks", 12, 0.26, 1.76 },
+    { "Knives", "Knife Volley", 10, 0.32, 0.79 },
+    { "WorldStop", "Time Stop", 36, 0.79, 1.21 },
+    { "Roller", "Road Roller", 8, 0.96, 3.55 },
 })
 moves("Hierophant Green", 0x57F8AA, {
-    { "Vine", "Stand Barrage", 8, 0.22, 2.5 },
+    { "Vine", "Stand Barrage", 8, 0.22, 1.8 },
     { "Splash", "Emerald Splash", 10, 0.38, 0.99 },
     { "Bind", "Tentacle Bind", 15, 0.45, 0.94 },
     { "Grapple", "Tentacle Grapple", 12, 0.32, 1.16 },
-    { "Web", "20 Meter Emerald Splash", 45, 0.72, 1.23 },
+    { "Web", "20 Meter Emerald Splash", 8, 0.72, 1.23 },
 })
 moves("Silver Chariot", 0x99DDFF, {
-    { "Sword", "Sword Barrage", 8, 0.22, 2.5 },
+    { "Sword", "Sword Barrage", 8, 0.22, 1.8 },
     { "Pierce", "Piercing Thrust", 10, 0.27, 0.69 },
-    { "Blade", "Blade Launch", 15, 0.32, 0.76 },
-    { "Slash", "Rapid Slash", 14, 0.21, 1.33 },
-    { "Armor", "Armor Off", 45, 0.47, 0.84 },
+    { "Armor", "Armor Off", 18, 0.47, 0.84 },
+    { "Slash", "Crosscut", 14, 0.21, 1.33 },
+    { "Blade", "Last Shot", 8, 0.32, 0.76 },
 })
 moves("King Crimson", 0xFF547D, {
-    { "Crimson", "Crimson Barrage", 8, 0.22, 2.5 },
+    { "Crimson", "Crimson Barrage", 8, 0.22, 1.8 },
     { "Impale", "Impale", 15, 0.39, 1.1 },
-    { "Epitaph", "Epitaph", 25, 0.19, 0.5 },
+    { "Erase", "Time Erasure", 24, 0.52, 0.86 },
     { "Chop", "Chop", 10, 0.21, 0.62 },
-    { "Erase", "Time Erasure", 60, 0.52, 0.86 },
+    { "Epitaph", "Fatal Counter", 8, 0.19, 0.5 },
 })
 moves("Crazy Diamond", 0xFF89B6, {
-    { "Dora", "Dora Barrage", 8, 0.22, 2.5 },
+    { "Dora", "Dora Barrage", 8, 0.22, 1.8 },
     { "Breaker", "Diamond Breaker", 11, 0.41, 0.92 },
     { "Restore", "Restoration", 16, 0.46, 1.08 },
     { "Recall", "Shard Recall", 12, 0.33, 0.89 },
-    { "Prison", "Rock Prison", 42, 0.43, 2.48 },
+    { "Prison", "Restorative Beatdown", 8, 0.43, 2.48 },
 })
 -- Advance in studs, contact height velocity, lateral bias, body lead,
 -- torso turn (degrees), anticipation depth. Authored per action, including
@@ -69,7 +83,7 @@ Moves.style = {
     Finger = { 0.68, 2, 0, 1, 19, 0.55 },
     Beatdown = { 1.34, 23, 0.05, 1, 34, 1.22 },
     StarStop = { 0, 0, 0, -1, 31, 0.84 },
-    Kick = { 1.5, 26, -0.15, -1, 32, 0.91 },
+    Kick = { 1.5, 6, -0.15, -1, 32, 0.91 },
     Knives = { 0, 0, 0, -1, 39, 0.68 },
     Roller = { 0, 32, 0, 0, 12, 1.16 },
     WorldStop = { 0, 0, 0, 0, 8, 1.25 },
@@ -79,7 +93,7 @@ Moves.style = {
     Web = { 0, 0, 0, 0, 17, 1.12 },
     Pierce = { 3.65, 5, 0, 1, 36, 0.87 },
     Blade = { 0.52, 12, 0.12, 1, 26, 0.62 },
-    Slash = { 1.77, 18, 0.34, 1, 41, 0.75 },
+    Slash = { 1.77, 3, 0.34, 1, 41, 0.75 },
     Armor = { 0, 0, 0, 0, 14, 1 },
     Impale = { 2.15, 19, 0, 1, 43, 1.15 },
     Epitaph = { 0, 0, 0, 1, 15, 0.39 },

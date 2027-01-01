@@ -13,12 +13,12 @@ local legal = {
     walk = true,
     dash = true,
     use = true,
+    eat = true,
+    decline = true,
     toggle = true,
     punch = true,
     upper = true,
     press = true,
-    held = true,
-    release = true,
     sync = true,
     R = true,
     T = true,
@@ -29,6 +29,7 @@ local legal = {
     unblock = true,
 }
 local io = { practice = require(script.Parent.Practice) }
+local arena = Arena.new(io)
 function io.now()
     return workspace:GetServerTimeNow()
 end
@@ -173,6 +174,17 @@ function io.coast(a, u)
         return
     end
     local speed = 12 + 50 * (1 - math.max(0, (u - 0.37) / 0.63) ^ 2) * (0.43 + 0.57 * math.min(1, u * 6))
+    if a.rushHit then
+        for _, other in arena.people do
+            if other ~= a and not other.erased and not other.down and other.root.Parent then
+                local delta = other.root.Position - a.root.Position
+                local along = dir:Dot(delta)
+                if along > 0 and along < 9 and (delta - dir * along).Magnitude < 2.8 then
+                    speed = math.min(speed, math.max(0, along - 3.5) * 18)
+                end
+            end
+        end
+    end
     local hit = io.wall(a.root.Position, dir * (1.35 + speed * 0.06))
     if hit then
         speed = math.min(speed, math.max(0, hit.Distance - 1.32) * 15)
@@ -249,7 +261,10 @@ function io.ragdoll(a, on)
         a.rig = nil
     end
 end
-local arena = Arena.new(io)
+local finds = require(script.Parent.Finds).new(arena, remote, Random.new())
+task.spawn(function()
+    finds:start()
+end)
 local function actor(player)
     if player.Character then
         return arena:add(player.Character, player)
@@ -279,7 +294,7 @@ remote.OnServerEvent:Connect(function(player, cmd, point)
     requests[player] = gate
     gate.budget = math.min(16, gate.budget + (t - gate.at) * 15)
     gate.at = t
-    if gate.budget < 1 and cmd ~= "release" and cmd ~= "unblock" and cmd ~= "walk" then
+    if gate.budget < 1 and cmd ~= "unblock" and cmd ~= "walk" then
         return
     end
     gate.budget = math.max(0, gate.budget - 1)
@@ -316,7 +331,11 @@ remote.OnServerEvent:Connect(function(player, cmd, point)
     if not s or s.h.Health <= 0 then
         return
     end
-    if cmd == "use" then
+    if cmd == "eat" or cmd == "decline" then
+        if type(point) == "number" then
+            finds:answer(player, point, cmd == "eat")
+        end
+    elseif cmd == "use" then
         if not s.dash and not s.frozen and Flow.use(s, t, rng) then
             arena:motion(s)
             io.send(s)
@@ -355,6 +374,7 @@ end)
 Players.PlayerRemoving:Connect(function(player)
     arena:remove(arena.people[player.Character], io.now())
     requests[player] = nil
+    finds.pending[player] = nil
 end)
 local titles = { Target = "Alvo livre", Guard = "Defesa", Duel = "Duelo" }
 local function practice(rig, position, role)

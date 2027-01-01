@@ -39,6 +39,7 @@ for _, name in
         "TravelInput",
         "ShoulderLock",
         "WitnessDialog",
+        "FruitDialog",
     }
 do
     assert(app:FindFirstChild(name).ClassName == "ModuleScript")
@@ -54,11 +55,13 @@ local env = table.clone(r)
 env.require = function(m)
     return m
 end
-env.script = { Parent = {
-    WaitForChild = function(_, name)
-        return assert(modules[name])
-    end,
-} }
+env.script = {
+    Parent = {
+        WaitForChild = function(_, name)
+            return assert(modules[name])
+        end,
+    },
+}
 for _, name in { "District", "Heights", "Landscape" } do
     modules[name] = luau.load(storage.Stands[name].Source, { debugName = name, environment = env })()
 end
@@ -106,6 +109,44 @@ local function contains(b, point)
     local d = b.cf:PointToObjectSpace(point):Abs()
     return d.X <= b.half.X and d.Y <= b.half.Y and d.Z <= b.half.Z
 end
+env.game = {
+    GetService = function()
+        return { Stands = modules }
+    end,
+}
+local finds = luau.load(
+    place:GetService("ServerScriptService").Stands.Finds.Source,
+    { environment = table.clone(env) }
+)()
+local checked = 0
+for _, area in finds.areas do
+    for _, spot in area do
+        for _, offset in { V(0, 0, 0), V(2, 0, 0), V(-2, 0, 0), V(0, 0, 2), V(0, 0, -2) } do
+            local foot = spot + offset
+            local support = false
+            for _, b in blocks do
+                if contains(b, foot - V(0, 0.05, 0)) then
+                    assert(math.abs(b.max.Y - spot.Y) < 0.08, `Bad floor {b.name} at {foot}`)
+                    support = true
+                end
+                for _, y in { 0.2, 1, 2, 3, 4, 5.4 } do
+                    assert(not contains(b, foot + V(0, y, 0)), `Obstacle {b.name} on item {foot}`)
+                end
+            end
+            assert(support, `Unsupported drop {foot}`)
+        end
+        checked += 1
+    end
+end
+for _, fruit in { true, false } do
+    local item, prompt = finds.model(finds.areas[1][1], fruit)
+    assert(item.PrimaryPart and prompt.ClickablePrompt and prompt.HoldDuration == 0)
+    for _, p in item:GetChildren() do
+        assert(p.Anchored and not p.CanCollide and not p.CanQuery)
+    end
+    item:Destroy()
+end
+print("Pickup models, prompts and clear terrain verified", checked)
 local samples = 0
 local function route(points, width)
     for i = 2, #points do
@@ -141,40 +182,40 @@ local function route(points, width)
     end
 end
 route({ V(0, 0, 0), V(-56, 0, 0), V(-56, 0, -112), V(-96, 0.32, -112) }, 3)
-route(
-    {
-        V(0, 0, 0),
-        V(0, 0, 56),
-        V(154, 0, 56),
-        V(172, 0.32, 56),
-        V(260, 0.32, 56),
-        V(378, 44, 56),
-        V(390, 44, 56),
-        V(390, 44, 22),
-        V(378, 44, 22),
-        V(275, 86, 22),
-        V(263, 86, 22),
-        V(263, 86, -10),
-        V(275, 86, -10),
-        V(357, 127, -10),
-        V(369, 127, -10),
-        V(369, 127, -43),
-        V(357, 127, -43),
-        V(284, 168, -43),
-        V(272, 168, -43),
-        V(272, 168, -104),
-        V(316, 168, -104),
-    },
-    3
-)
+route({
+    V(0, 0, 0),
+    V(0, 0, 56),
+    V(154, 0, 56),
+    V(172, 0.32, 56),
+    V(260, 0.32, 56),
+    V(378, 44, 56),
+    V(390, 44, 56),
+    V(390, 44, 22),
+    V(378, 44, 22),
+    V(275, 86, 22),
+    V(263, 86, 22),
+    V(263, 86, -10),
+    V(275, 86, -10),
+    V(357, 127, -10),
+    V(369, 127, -10),
+    V(369, 127, -43),
+    V(357, 127, -43),
+    V(284, 168, -43),
+    V(272, 168, -43),
+    V(272, 168, -104),
+    V(316, 168, -104),
+}, 3)
 route(
     { V(-87, 0.32, 2.5), V(-93, 0.32, 2.5), V(-128, 29.32, 2.5), V(-131, 29.32, 2.5), V(-131, 29.32, 14) },
     1.8
 )
-route(
-    { V(-1, 0.32, -86), V(-1, 0.32, -91.5), V(-1, 29.32, -131.5), V(-1, 29.32, -134.5), V(-15, 29.32, -134.5) },
-    1.8
-)
+route({
+    V(-1, 0.32, -86),
+    V(-1, 0.32, -91.5),
+    V(-1, 29.32, -131.5),
+    V(-1, 29.32, -134.5),
+    V(-15, 29.32, -134.5),
+}, 1.8)
 route(
     { V(-111, 0.32, 85), V(-111, 0.32, 91), V(-111, 20.32, 130), V(-111, 20.32, 133), V(-95, 20.32, 133) },
     1.8

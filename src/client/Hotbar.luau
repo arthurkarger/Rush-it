@@ -71,6 +71,7 @@ local function slot(row, i, title: string, key, tint, shade, icon)
     local long = #title > 11 and icon ~= nil
     local caption = if not long
         then title
+        elseif icon == "Beatdown" then "Final Ora Ora\nBarrage"
         elseif icon == "Web" then "20 Meter\nEmerald Splash"
         else title:gsub(" ", "\n", 1)
     if long and emblem then
@@ -114,7 +115,24 @@ function Hotbar.new(send)
         Position = rel(0.5, 0.957),
         BackgroundTransparency = 1,
     })
-    local message = label(row, "", px(106, -86), px(306, 43))
+    local meter = ui(
+        "Frame",
+        row,
+        {
+            Name = "Special",
+            Position = px(110, -36),
+            Size = px(298, 22),
+            BorderSizePixel = 0,
+            BackgroundColor3 = ink,
+        }
+    )
+    local energyFill =
+        ui("Frame", meter, { Size = rel(0, 1), BorderSizePixel = 0, BackgroundColor3 = rgb(140, 84, 213) })
+    for _, part in { meter, energyFill } do
+        ui("UICorner", part, { CornerRadius = UDim.new(0, 6) })
+    end
+    local meterLabel = label(meter, "", px(2, 1), px(294, 19))
+    local message = label(row, "", px(106, -89), px(306, 43))
     message.Visible = false
     local untilTime = 0
     local function hint(text)
@@ -203,7 +221,7 @@ function Hotbar.new(send)
         )
     end
     local abilities, ends = {}, {}
-    local active, kind, holding, blocking, striking, current
+    local active, kind, blocking, striking, current
     local repeatAt = 0
     local compact = false
     local function resize()
@@ -236,51 +254,48 @@ function Hotbar.new(send)
         end
     end
     gui:GetPropertyChangedSignal("AbsoluteSize"):Connect(resize)
+    local suspended = false
     local function toggle()
+        if suspended then
+            return
+        end
         pressQ(false)
         send("toggle")
     end
-    local suspended = false
     local function stop(which)
-        if which == "E" and holding then
-            holding = nil
-            abilities.E.press(false)
-            send("release")
-        elseif which == "F" and blocking then
+        if which == "F" and blocking then
             blocking = nil
             pressF(false)
             send("unblock")
         end
     end
     local function begin(key, input)
-        if not active or not kind or (ends[key] or 0) > workspace:GetServerTimeNow() then
+        if suspended or not active or not kind or (ends[key] or 0) > workspace:GetServerTimeNow() then
             return
         end
-        if key ~= "E" and key ~= "F" then
+        if blocking then
+            return
+        end
+        if key ~= "F" then
             abilities[key].press(false)
-            send(key)
-            return
-        end
-        if holding or blocking then
-            return
-        end
-        if key == "E" then
-            holding = input
-            abilities.E.press(true)
-            send("press")
-        else
-            blocking = input
-            pressF(true)
-            send("block")
-        end
-        task.spawn(function()
-            local function held()
-                return (key == "E" and holding or blocking) == input
+            if
+                key == "G"
+                and (not player.Character or (player.Character:GetAttribute("SpecialEnergy") or 0) < 100)
+            then
+                hint("Encha a barra especial")
+                return
             end
-            while held() do
+            send(key == "E" and "press" or key)
+            return
+        end
+        blocking = input
+        pressF(true)
+        send("block")
+        task.spawn(function()
+            while blocking == input do
                 task.wait(0.46)
-                if held() then
-                    send(key == "E" and "held" or "blocking")
+                if blocking == input then
+                    send("blocking")
                 end
             end
         end)
@@ -288,7 +303,7 @@ function Hotbar.new(send)
     local Kind = Enum.UserInputType
     local route = "punch"
     local function startPunch(input, lift)
-        if blocking or holding or striking then
+        if suspended or blocking or striking then
             return
         end
         if current == "idle" or current == "jab" then
@@ -364,16 +379,12 @@ function Hotbar.new(send)
         if ended(striking) then
             striking = nil
         end
-        if ended(holding) then
-            stop("E")
-        end
         if ended(blocking) then
             stop("F")
         end
     end)
     UIS.WindowFocusReleased:Connect(function()
         striking = nil
-        stop("E")
         stop("F")
     end)
     local function inside(p)
@@ -407,8 +418,12 @@ function Hotbar.new(send)
         elseif input.UserInputType == Kind.MouseButton1 and not inside(input.Position) then
             startPunch(input)
         else
-            for _, key in Moves.keys do
-                if input.KeyCode == Enum.KeyCode[key] then
+            for i, key in Moves.keys do
+                if
+                    input.KeyCode == Enum.KeyCode[key]
+                    or input.KeyCode
+                        and input.KeyCode.Name == ({ "One", "Two", "Three", "Four", "Five" })[i]
+                then
                     begin(key, input)
                     return
                 end
@@ -416,7 +431,7 @@ function Hotbar.new(send)
         end
     end)
     UIS.TouchTapInWorld:Connect(function(p, processed)
-        if suspended or processed or holding or blocking or inside(p) or UIS:GetFocusedTextBox() then
+        if suspended or processed or blocking or inside(p) or UIS:GetFocusedTextBox() then
             return
         end
         local v = workspace.CurrentCamera.ViewportSize
@@ -428,9 +443,7 @@ function Hotbar.new(send)
     local function status(mode, name, cast)
         active = mode == "idle" or mode == "rush" or mode == "jab" or mode == "finish" or mode == "skill"
         if current == "awakening" and mode == "idle" then
-            hint(
-                if UIS.TouchEnabled then "Segure ↑ para o combo aéreo" else "Segure X para o combo aéreo"
-            )
+            hint(if UIS.TouchEnabled then "3º soco com ↑ lança no ar" else "X no 3º soco lança no ar")
             untilTime += 1.6
         end
         current = mode
@@ -445,9 +458,6 @@ function Hotbar.new(send)
             result.Visible, target, deadline = false, nil, 0
             table.clear(ends)
         end
-        if not active or mode == "finish" or mode == "idle" then
-            stop("E")
-        end
         if not active then
             stop("F")
         end
@@ -455,6 +465,7 @@ function Hotbar.new(send)
             build(name)
         end
         row.Visible = mode ~= "empty" and mode ~= "awakening"
+        meter.Visible = active
         shield.Visible = active
         caption.Text = mode == "carry" and "Usar flecha" or "Stand"
         litQ(active)
@@ -467,11 +478,26 @@ function Hotbar.new(send)
             v.lit(key == "E" and (mode == "rush" or mode == "finish") or cast ~= nil and cast.id == v.move.id)
         end
     end
+    local previousEnergy, previousKind, previousReady
     local function update(t)
         if t > untilTime then
             message.Visible = false
         end
         local char = player.Character
+        local energy = char and char:GetAttribute("SpecialEnergy") or 0
+        local ready = energy >= 100 and (ends.G or 0) <= t
+        if
+            active
+            and kind
+            and (previousEnergy ~= energy or previousKind ~= kind or previousReady ~= ready)
+        then
+            previousEnergy, previousKind, previousReady = energy, kind, ready
+            energyFill.Size = rel(energy / 100, 1)
+            energyFill.BackgroundColor3 = Color3.fromHex(string.format("%06x", Moves.sets[kind].color))
+                :Lerp(ink, ready and 0.08 or 0.43)
+            meterLabel.Text = ready and (UIS.TouchEnabled and "ESPECIAL PRONTO" or "ESPECIAL PRONTO   G / 5")
+                or ("ESPECIAL   " .. energy .. "%")
+        end
         local guarding = char and char:GetAttribute("Guard")
         litF(guarding == true)
         local hp = char and char:GetAttribute("GuardHP") or Flow.guardMax
@@ -483,7 +509,7 @@ function Hotbar.new(send)
         if t > deadline then
             result.Visible, target = false, nil
         end
-        if striking and t >= repeatAt and not holding and not blocking then
+        if striking and t >= repeatAt and not blocking then
             if UIS:GetFocusedTextBox() then
                 striking = nil
             else
@@ -493,7 +519,10 @@ function Hotbar.new(send)
         end
         for key, v in abilities do
             local left = math.max(0, (ends[key] or 0) - t)
-            v.cover.Visible = left > 0
+            v.cover.Visible = left > 0 or (key == "G" and energy < 100)
+            if key == "G" and left == 0 then
+                v.cover.Size = px(88, 88 * (1 - energy / 100))
+            end
             v.counter.Text = if left == 0
                 then ""
                 elseif left < 1 then string.format("%.1f", math.ceil(left * 10) / 10)
@@ -508,7 +537,6 @@ function Hotbar.new(send)
         gui.Enabled = not value
         if value then
             striking = nil
-            stop("E")
             stop("F")
         end
     end

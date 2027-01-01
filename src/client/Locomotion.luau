@@ -57,7 +57,7 @@ function Locomotion.state(char, mode, start, combo, cast, variant, kind)
         side, turn, weight = 1, 27 + p[7] * 28, 0.78
         if mode == "rush" then
             beat = Flow.rate(kind)
-            span = 2.5
+            span = Flow.wind + beat * Flow.rushCount
         end
     elseif cast then
         local m, s = Moves.byId[cast.id], Moves.style[cast.id]
@@ -65,6 +65,9 @@ function Locomotion.state(char, mode, start, combo, cast, variant, kind)
             return
         end
         at, span, side, turn, weight = m.hit, m.length, s[4], s[5], s[6]
+        if cast.air then
+            variant = "Slam"
+        end
         if cast.id == "Kick" then
             beat = 0.128
         elseif cast.id == "Slash" then
@@ -73,8 +76,16 @@ function Locomotion.state(char, mode, start, combo, cast, variant, kind)
     else
         return
     end
-    actions[char] =
-        { stamp = start, at = at, span = span, side = side, turn = turn, weight = weight, beat = beat, variant = variant }
+    actions[char] = {
+        stamp = start,
+        at = at,
+        span = span,
+        side = side,
+        turn = turn,
+        weight = weight,
+        beat = beat,
+        variant = variant,
+    }
 end
 function Locomotion.dodge(char)
     if char and rigs[char] then

@@ -83,18 +83,18 @@ for _, fps in { 24, 30, 60, 120 } do
         end
     end
     assert(n == 11 and finish == 1 and s.mode == "idle")
-    print("Combo, cancellation, barrage release", fps, n, "contacts")
+    print("Combo, cancellation, single tap barrage", fps, n, "contacts")
 end
 local s = ready()
 Flow.input(s, "press", 1)
 Flow.input(s, "release", 1.005)
 local taps = 0
-for i = 1, 80 do
+for i = 1, 120 do
     Flow.advance(s, 1 + i / 60, function()
         taps += 1
     end)
 end
-assert(taps == 2 and s.mode == "idle")
+assert(taps == 11 and s.mode == "idle")
 for name, frames in clips do
     for _, frame in frames do
         assert(#frame == 21, name)
@@ -559,6 +559,9 @@ do
         battle.confirm(char, root.Position, true, "Star Platinum", "Slam", char)
         battle.confirm(char, root.Position, true, "Star Platinum", "Launch", char)
         battle.confirm(char, root.Position, true, "Star Platinum", "Upper", char)
+        for _, id in { "Blade", "Counter", "Prison", "Dash", "Knives" } do
+            battle.confirm(char, root.Position, id == "Counter" or id == "Blade", "King Crimson", id, char)
+        end
         battle.event("rebound", V(0, 3, -31), V(0, 0, 1), "The World", true)
         for i = 1, 9 do
             battle.event("crater", V(i, 0, 0), "Star Platinum", i % 2 == 0)
@@ -597,7 +600,7 @@ for _, disconnect in { true, false } do
             Flow.input(state, "held", t)
         end
     end
-    assert(state.mode == "rush" and regular == 58 and heavy == 0)
+    assert(state.mode == "idle" and regular == 10 and heavy == 1)
     if not disconnect then
         Flow.input(state, "release", 6)
     end
@@ -605,7 +608,7 @@ for _, disconnect in { true, false } do
         Flow.advance(state, 6 + i / 60, contact)
     end
     assert(state.mode == "idle" and heavy == 1)
-    print("Held barrage", regular, heavy)
+    print("Legacy hold ignored", regular, heavy)
 end
 
 -- Camera takeover and recovery, including reset during the first half of a reveal.

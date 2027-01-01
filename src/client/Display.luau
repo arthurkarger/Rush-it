@@ -72,7 +72,7 @@ function Display.draw(s, root, now, dt)
     local heavy = false
     local rapid = s.mode == "rush"
     if rapid then
-        step = math.floor((t - Flow.wind) / Flow.rate(s.kind)) + 1
+        step = math.min(Flow.rushCount, math.floor((t - Flow.wind) / Flow.rate(s.kind)) + 1)
     elseif s.mode == "jab" and t >= Flow.contact[s.combo] then
         step = s.combo
         heavy = step == 4

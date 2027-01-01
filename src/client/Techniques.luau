@@ -1,3 +1,4 @@
+local Flow = require(game:GetService("ReplicatedStorage").Stands.Flow)
 -- Continuous geometry lives under the cast or the victim. No per-frame instances.
 local FX = require(script.Parent.Effects)
 local Sculpt = require(script.Parent.Sculpt)
@@ -202,6 +203,14 @@ function T.prison(folder)
             return
         end
         local burst = finished and ease((t - 2.12) / 0.31) or 0
+        -- Chips jump out and are drawn back in before the final fracture.
+        local fracture = 0
+        for _, stamp in Flow.restoreBeats do
+            local age = t - stamp
+            if age > 0 and age < 0.36 then
+                fracture = sin(age / 0.36 * pi)
+            end
+        end
         for i, group in rocks do
             local u = ease((t - 0.43 - i % 4 * 0.045) / 0.48)
             local angle = 2 * pi * i / count
@@ -209,6 +218,7 @@ function T.prison(folder)
                 * A(0, angle + 0.6 * (1 - u), 0)
                 * CF(0, -0.57 - 3.6 * (1 - u) + burst * (i % 4 - 0.5), -1.87 - (1 - u) * 3 - burst * 5)
                 * A(-0.24 * (1 - u) + burst * 3, burst * 2, 0.07 * sin(i) + burst * i)
+            f *= CF(0, fracture * 0.19, -fracture * (i % 3 + 1) * 0.25) * A(0.24 * fracture, 0, 0)
             group[1].CFrame = f
             group[2].CFrame = f * CF(5.8 / count, 0, -0.36)
             group[3].CFrame = f * CF(0, 1.89, 0.31) * A(-0.65, 0, 0)

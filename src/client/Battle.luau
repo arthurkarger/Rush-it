@@ -235,9 +235,14 @@ local function fracture(position, normal, kind, slam, groundNormal)
     -- Keep the rim tangent to the slope and stop chips as they cross it.
     local up = groundNormal or Vector3.yAxis
     local surface = CFrame.fromMatrix(position, up:Cross(Vector3.zAxis).Unit, up)
-    local cell =
-        { root = base, age = 0, chips = {}, scars = {}, up = up, floor = (wall and 0 or position:Dot(up))
-            + 0.13 }
+    local cell = {
+        root = base,
+        age = 0,
+        chips = {},
+        scars = {},
+        up = up,
+        floor = (wall and 0 or position:Dot(up)) + 0.13,
+    }
     table.insert(impacts, cell)
     local tint, edge = FX.palette(kind)
     local radius = (slam or wall) and 5.4 or 3.65
@@ -616,6 +621,23 @@ function Battle.confirm(char, position, heavy, kind, id, victim)
             ghost(char, accent, 0.21)
             sound(FX.anchor(cf, 0.6), "swipe", 0.83, 0.27)
         end
+    elseif id == "Dash" then
+        FX.pressure(cf * CF(0, 0, 1.75), kind, 4, 0.85, 0.17)
+    elseif id == "Counter" or id == "Blade" then
+        local node = FX.anchor(cf, 0.52)
+        slash(cf, col, 4.1, 0.83)
+        slash(cf, accent, 3.6, -0.83)
+        FX.ring(node, 5.6, 0.24, accent, 0.31, A(0, 0, 0))
+        sound(node, "clash", id == "Counter" and 0.72 or 1.6, 0.38)
+        if id == "Counter" then
+            ghost(char, col, 0.17)
+        end
+    elseif id == "Prison" and not heavy then
+        FX.ring(FX.anchor(cf, 0.38), 2.4, 0.18, col, 0.2, A(pi / 2, 0, 0))
+        FX.sparks(FX.anchor(cf, 0.39), accent, 8, 0.45, 0.25, 5)
+    elseif id == "Knives" then
+        slash(cf, accent, 1.6, 0.74)
+        FX.shards(FX.anchor(cf, 0.34), 5, 1.8, col, 0.15)
     elseif id == "Breaker" or id == "Prison" and heavy then
         local node = FX.anchor(cf, 0.68)
         slash(cf, accent, 4.3, 0.87)
@@ -749,6 +771,9 @@ function Battle.actor(s, root, now)
             then math.floor((t - Flow.wind) / Flow.rate(s.kind))
             elseif s.mode == "jab" or s.mode == "finish" then s.contact - 1
             else -1
+        if s.mode == "rush" then
+            i = math.min(i, Flow.rushCount - 1)
+        end
         if i >= 0 and (s.note ~= s.start or s.soundBeat ~= i) then
             s.note, s.soundBeat = s.start, i
             if not s.distant then
@@ -785,6 +810,10 @@ function Battle.actor(s, root, now)
             local off = id == "Splash" and V(cos(a), sin(a), 0) * (1.29 - 0.84 * k)
                 or V(l * 0.44, 0.75 - math.abs(l) * 0.23, 0)
             local pos = origin + cf:VectorToWorldSpace(off)
+            if id == "Knives" then
+                local release = cf.Position + cast.dir * 0.95 + V(0, 0.42, 0) + cf.RightVector * l * 0.26
+                pos = pos:Lerp(release, ease((k - 0.56) / 0.44))
+            end
             local aim = CFrame.lookAt(pos, pos + cast.dir) * A(0, -l * 0.14, t * 3)
             Sculpt.place(prop, aim, ease(k * 3) * (1 - ease((k - 0.92) / 0.08)))
         end

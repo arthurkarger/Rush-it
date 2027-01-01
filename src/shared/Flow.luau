@@ -18,7 +18,8 @@ local Flow = {
     damage = { 5, 5, 6, 11 },
     wind = 0.22,
     beat = 0.083,
-    holdTimeout = 1.65,
+    rushCount = 10,
+    restoreBeats = { 0.87, 1.27, 1.68 },
     finishHit = 0.22,
     finish = 0.62,
     buffer = 0.155,
@@ -43,7 +44,7 @@ function Flow.rate(kind)
     return Flow.pattern(kind)[1]
 end
 function Flow.new()
-    return { mode = "empty", start = 0, seq = 0, last = -10, combo = 0, hits = 0 }
+    return { energy = 0, mode = "empty", start = 0, seq = 0, last = -10, combo = 0, hits = 0 }
 end
 local function switch(s, mode, t)
     s.seq += 1
@@ -92,13 +93,7 @@ function Flow.input(s, command, t)
         end
     elseif command == "press" and mode == "idle" then
         s.combo = 0
-        s.released = false
-        s.heldAt = t
         switch(s, "rush", t)
-    elseif command == "held" and mode == "rush" then
-        s.heldAt = t
-    elseif command == "release" and mode == "rush" then
-        s.released = true
     end
 end
 function Flow.advance(s, t, hit)
@@ -125,22 +120,12 @@ function Flow.advance(s, t, hit)
             end
         end
     elseif mode == "rush" then
-        if t - s.heldAt > Flow.holdTimeout then
-            s.released = true
-        end
-        if age >= Flow.wind and s.released and s.hits > 0 then
-            switch(s, "finish", t)
-        else
-            local due = math.floor((age - Flow.wind) / Flow.rate(s.kind)) + 1
-            if due > s.hits then
-                -- Never stack delayed damage if the server missed frames.
-                s.hits = due
-                hit(1.15, false)
-                if s.mode ~= mode then
-                    return
-                end
-            end
-            if s.hits > 0 and s.released then
+        -- A single request schedules a fixed sequence, even on touch devices.
+        local due = math.min(Flow.rushCount, math.floor((age - Flow.wind) / Flow.rate(s.kind)) + 1)
+        if due > s.hits then
+            s.hits = due
+            hit(1.15, false)
+            if s.mode == mode and due == Flow.rushCount then
                 switch(s, "finish", t)
             end
         end

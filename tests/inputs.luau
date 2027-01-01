@@ -124,9 +124,20 @@ input.InputBegan.fire(key, false)
 input.WindowFocusReleased.fire()
 input.InputEnded.fire(key)
 input.InputBegan.fire({ KeyCode = keys.Q }, false)
-assert(table.concat(controls, ",") == "toggle,punch,press,release,punch,press,release,toggle")
+assert(table.concat(controls, ",") == "toggle,punch,press,punch,press,toggle")
 print("Hotbar, keyboard, UI exclusion, multitouch, focus verified")
 table.clear(controls)
+made[9].InputBegan.fire(first)
+assert(#controls == 0)
+svc.Players.LocalPlayer.Character = {
+    GetAttribute = function(_, k)
+        if k == "SpecialEnergy" then
+            return 100
+        end
+    end,
+}
+input.InputBegan.fire({ KeyCode = { Name = "Five" }, UserInputType = kinds.Keyboard }, false)
+assert(table.remove(controls) == "G")
 for i, k in { "R", "T", "Y", "G" } do
     input.InputBegan.fire({ KeyCode = keys[k], UserInputType = kinds.Keyboard }, false)
     made[5 + i].InputBegan.fire(first)
@@ -424,3 +435,37 @@ talk()
 svc.Players.LocalPlayer.CharacterRemoving.fire()
 closed()
 print("Witness replies, keyboard, distance, combat interruption, Shift Lock and respawn verified")
+local answer = {}
+local askFruit = lua.load(fs.readFile("src/client/FruitDialog.luau"), { environment = env })()(
+    {
+        FireServer = function(_, command, token)
+            table.insert(answer, command .. token)
+        end,
+    },
+    lock,
+    function(value)
+        paused = value
+    end
+)
+local consume, cancel
+for _, node in uiNodes do
+    if node.Text == "Remover Stand" then
+        consume = node
+    end
+    if node.Text == "Cancelar" then
+        cancel = node
+    end
+end
+input.TouchEnabled = true
+askFruit(character, 11, "The World", root.Position)
+assert(lock.talking and paused and #answer == 0)
+cancel.Activated.fire()
+assert(not paused and not lock.talking)
+askFruit(character, 12, "The World", root.Position)
+consume.Activated.fire()
+consume.Activated.fire()
+askFruit(character, 13, "The World", root.Position + V(14, 0, 0))
+svc.RunService.Heartbeat.fire()
+assert(table.concat(answer, ",") == "decline11,eat12,decline13")
+assert(not paused and not lock.talking)
+print("Rokakaka mobile confirmation, double taps and distance verified")

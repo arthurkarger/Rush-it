@@ -80,13 +80,17 @@ return function(remote, lock)
         touchTime = 0
         sprint(false)
     end
+    local function delayLeft(char)
+        local key = char:GetAttribute("Downed") and "EscapeReadyAt" or "DashReadyAt"
+        return (char:GetAttribute(key) or 0) - workspace:GetServerTimeNow()
+    end
     local function dash()
         if lock and lock.talking then
             return
         end
         local char = player.Character
         local h = char and char:FindFirstChildOfClass("Humanoid")
-        if h and h.Health > 0 and (char:GetAttribute("DashReadyAt") or 0) <= workspace:GetServerTimeNow() then
+        if h and h.Health > 0 and delayLeft(char) <= 0 then
             remote:FireServer("dash", h.MoveDirection)
         end
     end
@@ -126,7 +130,11 @@ return function(remote, lock)
         if tap then
             tap.Visible = active == true and not char:GetAttribute("FrozenAt")
             if tap.Visible then
-                local left = (char:GetAttribute("DashReadyAt") or 0) - workspace:GetServerTimeNow()
+                local left = delayLeft(char)
+                tap.BackgroundColor3 = char:GetAttribute("Downed")
+                        and left <= 0
+                        and Color3.fromRGB(33, 132, 141)
+                    or Color3.fromRGB(19, 15, 37)
                 icon.Visible = left <= 0
                 timer.Visible = left > 0
                 if left > 0 then

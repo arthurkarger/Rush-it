@@ -54,6 +54,8 @@ local function character(kind, z)
     end
     local s = sim:add(char, { Character = char })
     s.kind, s.mode = kind, "idle"
+    assert(s.energy == 0)
+    s.energy = 100
     return s
 end
 local function setup(kind, z)
@@ -152,7 +154,7 @@ for _, kind in flow.roster do
             assert(a.char.Disarmed)
         elseif id == "StarStop" or id == "WorldStop" then
             assert(b.root.Anchored and b.frozen and not a.root.Anchored)
-            assert(math.abs(sim.time.untilTime - m.hit - (id == "StarStop" and 4 or 6)) < 0.03)
+            assert(math.abs(sim.time.untilTime - m.hit - (id == "StarStop" and 2.4 or 3)) < 0.03)
             assert(sim:hurt(a, b, 5, clock, 0, 0.1, false))
         end
         run(6.95)
@@ -180,27 +182,27 @@ for _, kind in flow.roster do
 end
 assert(count == 30)
 setup("Star Platinum", -13)
-input(a, "Y")
+input(a, "G")
 run(0.4)
 assert(a.cast.miss and not a.victim and not b.root.Anchored)
 run(0.9)
 assert(a.mode == "idle")
 setup("Star Platinum")
-input(a, "Y")
+input(a, "G")
 run(0.47)
 b.h.Health = 0
 run(0.52)
 assert(not a.root.Anchored and not a.victim)
 setup("Star Platinum")
-input(a, "Y")
+input(a, "G")
 run(0.47)
 a.h.Health = 0
 run(0.52)
 assert(not b.root.Anchored and not b.caught)
 setup("Star Platinum")
-input(a, "G")
-input(b, "G")
-assert(not b.cd.G)
+input(a, "Y")
+input(b, "Y")
+assert(not b.cd.Y)
 run(0.9)
 assert(b.frozen)
 input(b, "R")
@@ -211,24 +213,24 @@ a.h.Health = 0
 run(1)
 assert(not b.root.Anchored and not extra.root.Anchored and not sim.time)
 setup("The World", -36)
-input(a, "G")
+input(a, "Y")
 run(0.86)
 run(1.31)
 input(a, "T")
 run(2.05)
 assert(#sim.shots == 5 and b.h.Health == 500)
 local pos = sim.shots[1].pos
-run(5.8)
+run(3.6)
 assert(sim.shots[1].pos == pos)
 run(7.95)
 assert(#sim.shots == 0 and b.h.Health < 500)
 setup("Star Platinum")
-input(a, "G")
+input(a, "Y")
 run(1.15)
 input(a, "R")
 run(1.72)
 assert(b.frozen and b.pendingFall and not b.ragdoll and not b.forceLog)
-run(4.8)
+run(3.28)
 assert(b.ragdoll and not b.frozen and not b.root.Anchored and b.forceLog.Magnitude > 50)
 run(5.8)
 assert(not b.ragdoll and b.h.WalkSpeed == 16)
@@ -245,11 +247,11 @@ input(a, "punch")
 run(1.65)
 assert(not a.stun and b.h.Health == 500)
 setup("Star Platinum")
-input(a, "G")
+input(a, "Y")
 sim:hurt(b, a, 4, 0, 0, 0.3, false)
 assert(not sim.pending)
 run(1)
-input(b, "G")
+input(b, "Y")
 run(2)
 assert(a.frozen)
 sim:remove(b, clock)
@@ -315,7 +317,7 @@ for _, who in { "owner", "target", "finish" } do
     run(2.18)
     assert(not a.victim and not b.caught and not a.root.Anchored and not b.root.Anchored)
     if who == "finish" then
-        assert(b.h.Health == 460 and b.ragdoll and signals.hit == 2)
+        assert(b.h.Health == 455 and b.ragdoll and signals.hit == 5)
     end
 end
 setup("Hierophant Green", -3)
@@ -347,7 +349,7 @@ run(0.23)
 assert(not a.drive and a.h.WalkSpeed == 24 and a.h.JumpPower == 50 and not a.char.DashDirection)
 input(a, "dash", V(1, 0, 0))
 assert(not a.drive)
-run(1.67)
+run(2.23)
 assert(a.h.WalkSpeed == 16)
 a.mode = "idle"
 input(a, "sprint")
@@ -361,22 +363,22 @@ input(a, "R")
 assert(not a.cast and not a.cd.R)
 sim:freeze(a, clock)
 assert(not a.drive and a.root.Anchored)
-run(3.52)
+run(4.5)
 sim:thaw(a, clock)
 assert(not a.root.Anchored and a.h.WalkSpeed == 16)
 input(a, "dash", V(1, 0, 0))
 assert(a.drive)
 sim:hurt(b, a, 1, clock, 0, 0.24, false)
 assert(not a.drive and not a.char.DashDirection)
-run(3.89)
+run(4.84)
 input(a, "sprint")
 input(a, "R")
 assert(a.cast and a.h.WalkSpeed == 16)
-run(4.96)
+run(5.91)
 assert(a.h.WalkSpeed == 24)
 input(a, "walk")
 assert(a.h.WalkSpeed == 16)
-run(5.3)
+run(6.25)
 input(a, "dash", V(1, 0, 0))
 assert(a.drive)
 sim:remove(a, clock)
@@ -445,9 +447,8 @@ setup("Star Platinum")
 input(a, "punch")
 run(0.18)
 input(a, "press")
-input(a, "release")
-run(1.5)
-assert(a.mode == "idle" and signals.hit == 3)
+run(2.2)
+assert(a.mode == "idle" and signals.hit == 12)
 setup("Star Platinum")
 input(a, "punch")
 run(0.18)
@@ -602,14 +603,14 @@ assert(not signals.hit and not a.vector and a.root.Position.Z == 0)
 print("6 air chains, juggle protection, active arcs, whiffs and wall-limited footwork verified")
 setup("King Crimson")
 input(a, "Y")
-run(0.37)
+run(0.22)
 input(a, "punch")
-assert(not a.returnPunch)
-run(0.55)
+assert(not a.followInput)
+run(0.34)
 input(a, "punch")
-assert(a.returnPunch and a.cast and signals.hit == 1)
+assert(a.followInput and a.cast and signals.hit == 1)
 run(0.64)
-assert(a.mode == "jab" and a.combo == 1 and not a.returnPunch)
+assert(a.mode == "jab" and a.combo == 1 and not a.followInput)
 run(0.84)
 assert(signals.hit == 2)
 setup("King Crimson")
@@ -618,5 +619,228 @@ run(0.54)
 input(a, "punch")
 sim:hurt(b, a, 1, clock, 0, 0.4, false)
 run(1)
-assert(not a.returnPunch and a.mode == "idle" and signals.hit == 2)
+assert(not a.followInput and a.mode == "idle" and signals.hit == 2)
 print("Recovery buffer, anti-cancel timing and interruption verified")
+
+-- The special is a server-side cost. Invalid starts, misses and invulnerability
+-- must not create energy or clear an unrelated cooldown.
+for _, kind in flow.roster do
+    setup(kind)
+    a.energy, b.energy = 0, 0
+    input(a, "G")
+    assert(not a.cast and not a.cd.G)
+    input(b, "block")
+    assert(not sim:hurt(a, b, 20, clock, 0, 0, false))
+    assert(a.energy == 0 and b.energy == 0)
+    input(b, "unblock")
+    run(1)
+    assert(sim:hurt(a, b, 20, clock, 0, 0, false))
+    assert(a.char.SpecialEnergy == 23 and b.char.SpecialEnergy == 9)
+    assert(sim:hurt(a, b, 80, clock, 0, 0, false))
+    assert(a.energy == 100 and a.char.SpecialEnergy == 100)
+    input(a, "G", b.root.Position)
+    assert(a.cast and a.cast.id == moves.sets[kind].G.id and a.energy == 0 and a.char.SpecialEnergy == 0)
+    run(6)
+    assert(a.energy == 0, kind .. " special recharged itself")
+end
+setup("The World")
+sim.io.wall = function()
+    return nil
+end
+input(a, "G")
+assert(a.energy == 100 and not a.cd.G)
+setup("King Crimson")
+input(a, "G")
+run(0.25)
+input(b, "punch")
+run(0.5)
+assert(a.h.Health == 500 and b.h.Health == 459 and b.down and not a.evasion)
+print("Six special unlocks, valid damage, no self-refill, invalid cast and Fatal Counter verified")
+
+-- A lateral target crosses the whole volley segment between server ticks.
+setup("The World", -6)
+b.root.CFrame = CF(-3, 3, -6)
+sim:launch(a, "Knives", V(0, 3, 0), V(0, 0, -120), 0, 4.5, 1)
+b.root.CFrame = CF(3, 3, -6)
+sim:projectiles(0.1)
+assert(b.h.Health == 495.5 and #sim.shots == 0)
+for _, z in { -1.3, -8, -32, -52 } do
+    setup("The World", z)
+    input(a, "T", b.root.Position)
+    run(1.7)
+    assert(signals.hit and signals.hit >= 3 and signals.hit <= 5, "Volley at " .. z)
+end
+setup("The World", -32)
+input(a, "T", b.root.Position)
+b.root.CFrame = CF(3, 3, -32)
+b.root.AssemblyLinearVelocity = V(14, 0, 0)
+run(0.34)
+for i = 1, 29 do
+    b.root.CFrame += V(14 / 60, 0, 0)
+    run(clock + 1 / 60)
+end
+assert(signals.hit and signals.hit >= 3)
+setup("The World", -16)
+sim.io.wall = function(pos, d)
+    if pos.Z >= -15 and pos.Z + d.Z <= -15 then
+        return { Position = pos + d * ((-15 - pos.Z) / d.Z), Normal = V(0, 0, 1) }
+    end
+end
+input(a, "T", b.root.Position)
+assert(not a.cast.target)
+run(1)
+assert(not signals.hit and #sim.shots == 0)
+print("Knife volley verified at four ranges, across frames, during windup and behind cover")
+
+for _, kind in { "Star Platinum", "Crazy Diamond", "King Crimson", "The World" } do
+    setup(kind)
+    for i = 1, 3 do
+        input(a, "upper")
+        if i < 3 then
+            run(a.start + flow.gap[i] + 0.01)
+        end
+    end
+    run(a.start + 0.2)
+    assert(b.liftUntil)
+    input(a, kind == "The World" and "T" or "R", b.root.Position)
+    run(clock + 0.67)
+    if kind == "The World" then
+        assert(signals.hit >= 6)
+    else
+        assert(signals.hit == 4 and b.ragdoll and b.forceLog.Y <= -55, kind)
+    end
+end
+setup("Silver Chariot")
+input(a, "R")
+run(0.31)
+input(a, "Y")
+run(0.48)
+assert(a.cast.id == "Slash" and a.cd.R and a.cd.Y)
+run(1.6)
+assert(signals.hit == 7)
+setup("The World")
+a.h.FloorMaterial = r.Enum.Material.Concrete
+sim.io.dash = function() end
+input(a, "dash", V(0, 0, -1))
+run(0.12)
+input(a, "punch")
+run(0.46)
+assert(signals.hit == 2 and b.h.Health == 490)
+assert(sim:hurt(a, b, 5, clock, 20, 0.4, true))
+input(b, "dash", V(1, 0, 0))
+assert(not b.down and not b.ragdoll and b.safeUntil and b.char.EscapeReadyAt > clock)
+assert(not sim:hurt(a, b, 1, clock, 0, 0, false))
+run(1)
+assert(sim:hurt(a, b, 5, clock, 20, 0.4, true))
+input(b, "dash", V(1, 0, 0))
+assert(b.down)
+setup("Star Platinum")
+for i = 1, 30 do
+    if not sim:hurt(a, b, 1, clock, 0, 0.17, false) then
+        break
+    end
+    run(clock + 0.1)
+end
+assert(b.safeUntil and not b.stun and signals.hit < 30)
+print("Aerial skill branches, thrust into crosscut, dash buffer, recovery and stun limit verified")
+
+-- Real item transactions with virtual time, competing players and stale prompts.
+local delays = {}
+env.task = {
+    delay = function(seconds, cb)
+        table.insert(delays, { seconds, cb })
+    end,
+}
+local finds = load("server/Finds")
+setup("The World")
+local rng = {
+    NextInteger = function(_, lo)
+        return lo
+    end,
+}
+local drops = finds.new(sim, { FireClient = function() end }, rng)
+local destroyed = 0
+local function item(fruit)
+    local spot = V(0, 0, -2)
+    local drop = {
+        spot = spot,
+        fruit = fruit,
+        model = {
+            Destroy = function()
+                destroyed += 1
+            end,
+        },
+    }
+    drops.active[spot] = drop
+    return drop
+end
+local fruit = item(true)
+drops:collect(fruit, a.user)
+assert(drops.pending[a.user] and a.kind)
+drops:answer(a.user, 1, false)
+assert(a.kind and destroyed == 0)
+drops:collect(fruit, a.user)
+drops:answer(a.user, 1, true)
+assert(drops.pending[a.user] and a.kind)
+a.root.CFrame = CF(0, 3, -42)
+drops:answer(a.user, 2, true)
+assert(a.kind and destroyed == 0)
+a.root.CFrame = CF(0, 3, 0)
+drops:collect(fruit, a.user)
+clock = 11
+drops:answer(a.user, 3, true)
+assert(a.kind and destroyed == 0)
+drops:collect(fruit, a.user)
+drops:collect(fruit, b.user)
+sim:launch(a, "Knives", a.root.Position, V(0, 0, -90), clock, 4, 1)
+a.armor = clock + 1
+sim:motion(a)
+drops:answer(a.user, 4, true)
+drops:answer(b.user, 5, true)
+local fresh = sim.people[a.char]
+assert(fresh.mode == "empty" and not fresh.kind and fresh.energy == 0 and fresh.h.WalkSpeed == 16)
+assert(fresh.seq > a.seq and not fresh.char.LightArmor and b.kind and #sim.shots == 0)
+assert(destroyed == 1 and #delays == 1)
+local arrow = item(false)
+drops:collect(arrow, b.user)
+assert(destroyed == 1)
+drops:collect(arrow, a.user)
+drops:collect(arrow, a.user)
+assert(fresh.mode == "carry" and destroyed == 2 and #delays == 2)
+assert(flow.use(fresh, clock, rng) and fresh.mode == "awakening")
+assert(not finds.safe(function()
+    return nil
+end, V(0, 0, 0)))
+print("Item race, declined, expired, remote, repeated and confirmed pickups, arrow ritual verified")
+
+-- Start all four neighborhoods and run the actual respawn callback against a flat floor.
+table.clear(delays)
+local count = 0
+sim.io.wall = function(origin, delta)
+    if delta.Y > -5 then
+        return nil
+    end
+    return { Instance = { Name = "Quadra" }, Normal = V(0, 1, 0), Position = origin - V(0, 5.4, 0) }
+end
+finds.model = function()
+    return { Destroy = function() end }, { Triggered = { Connect = function() end } }
+end
+env.Instance = {
+    new = function()
+        return {}
+    end,
+}
+for _, area in finds.areas do
+    drops:spawn(area, true)
+    drops:spawn(area, false)
+    assert(drops.active[area[1]].fruit and not drops.active[area[2]].fruit)
+end
+local district = finds.areas[1]
+drops:consume(drops.active[district[1]])
+assert(delays[1][1] == 45 and not drops.active[district[1]])
+delays[1][2]()
+for _ in drops.active do
+    count += 1
+end
+assert(count == 8 and drops.active[district[3]].fruit)
+print("Eight non-overlapping slots and rotating respawn verified")

@@ -191,7 +191,7 @@ env.RaycastParams = {
     end,
 }
 env.script = { Parent = { Arena = lua.load(fs.readFile("src/server/Arena.luau"), { environment = env })() } }
-for _, module in { "Breakables", "Practice" } do
+for _, module in { "Breakables", "Practice", "Finds" } do
     env.script.Parent[module] =
         lua.load(fs.readFile("src/server/" .. module .. ".luau"), { environment = env })()
 end
@@ -244,23 +244,22 @@ tick(1.17)
 assert(target.hum.Health == 95)
 tick(1.6)
 input("press")
-tick(1.84)
-input("release")
-tick(1.92)
-tick(2.18)
-assert(math.abs(target.hum.Health - 83.85) < 0.001)
+for i = 1, 87 do
+    tick(1.6 + i * 0.02)
+end
+assert(math.abs(target.hum.Health - 73.5) < 0.001)
 assert(
     rear.hum.Health == 100 and side.hum.Health == 100 and far.hum.Health == 100 and caster.hum.Health == 100
 )
-tick(3)
+tick(4)
 side.root.Position = r.Vector3.new(201, -12, 91)
-tick(3.01)
+tick(4.01)
 assert(side.root.CFrame.Position == r.Vector3.new(0, 4, 10))
 side.root.Position = side.root.CFrame.Position
 input("punch")
 caster.hum.Health = 0
-tick(3.25)
-assert(math.abs(target.hum.Health - 83.85) < 0.001)
+tick(4.25)
+assert(math.abs(target.hum.Health - 73.5) < 0.001)
 print("Server damage, directional bounds, deduplication and death verified")
 -- Exercise real collision parts, per-column damage and safe reassembly.
 local walls = lua.load(fs.readFile("src/server/Breakables.luau"), { environment = table.clone(r) })()
@@ -307,7 +306,7 @@ local scriptBody = fs.readFile("src/server/Stand.server.luau")
 local rigAdapter = lua.load(
     scriptBody:sub(
         scriptBody:find("function io.ragdoll", 1, true),
-        scriptBody:find("local arena =", 1, true) - 1
+        scriptBody:find("local finds", 1, true) - 1
     ) .. "return io.ragdoll",
     { environment = liveEnv }
 )()

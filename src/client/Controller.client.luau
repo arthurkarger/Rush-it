@@ -11,7 +11,6 @@ Locomotion.start()
 local Lock = require(script.Parent.ShoulderLock)
 require(script.Parent.TravelInput)(remote, Lock)
 local Display = require(script.Parent.Display)
-local FX = require(script.Parent.Effects)
 local Hotbar = require(script.Parent.Hotbar)
 local Battle = require(script.Parent.Battle)
 local UIS = game:GetService("UserInputService")
@@ -19,8 +18,11 @@ local me = Players.LocalPlayer
 local live = {}
 local floorParams = RaycastParams.new()
 floorParams.FilterType = Enum.RaycastFilterType.Include
-floorParams.FilterDescendantsInstances =
-    { workspace:WaitForChild("Baseplate"), workspace:WaitForChild("BaiaDoSol") }
+floorParams.FilterDescendantsInstances = {
+    workspace:WaitForChild("Baseplate"),
+    workspace:WaitForChild("BaiaDoSol"),
+    workspace:WaitForChild("PracticeWalls"),
+}
 local magnitude = 0
 -- On a phone, the centre ray often hits the floor just behind the avatar.
 -- Prefer a visible torso near the reticle. The server rechecks the choice.
@@ -52,13 +54,46 @@ local function touchTarget(cam, id)
         end
         local screen, visible = cam:WorldToViewportPoint(r.Position)
         local distance = (Vector2.new(screen.X, screen.Y) - center).Magnitude
-        if visible and distance < limit and d.Magnitude <= Moves.range[id] then
+        if
+            visible
+            and distance < limit
+            and d.Magnitude <= (Moves.range[id] or Moves.aim[id])
+            and not workspace:Raycast(root.Position, d, floorParams)
+        then
             limit, best = distance, r.Position
         end
     end
     return best
 end
 local mode = "empty"
+-- Keep only usable prompts on the phone. Both interactions are still validated on the server.
+local prompts = {}
+local function usable(fruit)
+    return if fruit then mode == "idle" or mode == "off" else mode == "empty"
+end
+local function setMode(nextMode)
+    mode = nextMode
+    for prompt, fruit in prompts do
+        prompt.Enabled = usable(fruit)
+    end
+end
+task.spawn(function()
+    local drops = workspace:WaitForChild("Achados")
+    local function register(p)
+        if p:IsA("ProximityPrompt") and p.Parent and p.Parent.Parent then
+            local fruit = p.Parent.Parent.Name == "Rokakaka"
+            prompts[p] = fruit
+            p.Enabled = usable(fruit)
+        end
+    end
+    drops.DescendantAdded:Connect(register)
+    drops.DescendantRemoving:Connect(function(p)
+        prompts[p] = nil
+    end)
+    for _, p in drops:GetDescendants() do
+        register(p)
+    end
+end)
 local hud, updateBar, cooldowns, hint, confirm, suspend = Hotbar.new(function(command)
     if mode == "carry" then
         if command == "toggle" or command == "punch" then
@@ -91,13 +126,14 @@ local hud, updateBar, cooldowns, hint, confirm, suspend = Hotbar.new(function(co
             point = result and result.Position or ray.Origin + ray.Direction * 95
             local stand = live[me.Character]
             local m = stand and Moves.sets[stand.kind][command]
-            if touch and m and Moves.range[m.id] then
+            if (touch or Lock.active) and m and (Moves.range[m.id] or Moves.aim[m.id]) then
                 point = touchTarget(cam, m.id) or point
             end
         end
     end
     remote:FireServer(command, point)
 end)
+local askFruit = require(script.Parent:WaitForChild("FruitDialog"))(remote, Lock, suspend)
 task.spawn(require(script.Parent:WaitForChild("WitnessDialog")), Lock, suspend)
 local function clear(char)
     local s = live[char]
@@ -108,7 +144,7 @@ local function clear(char)
 end
 local function reset()
     magnitude = 0
-    mode = "empty"
+    setMode("empty")
     Ritual.ground(true)
     hud(mode)
 end
@@ -120,6 +156,10 @@ end)
 me.CharacterAdded:Connect(reset)
 reset()
 remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind, cast, variant)
+    if action == "fruit" then
+        askFruit(char, a, b, c)
+        return
+    end
     if action == "fx" then
         if char == "block" and b and a == me.Character then
             hint("Defesa perfeita!")
@@ -189,10 +229,13 @@ remote.OnClientEvent:Connect(function(action, char, a, b, c, d, kind, cast, vari
     Locomotion.state(char, a, b, c, cast, variant, kind)
     Ritual.state(char, a, b, kind)
     if char == me.Character then
-        mode = a
+        setMode(a)
         hud(mode, kind, cast)
     end
-    if a == "off" or a == "carry" then
+    if a == "empty" and char == me.Character then
+        Ritual.ground(true)
+    end
+    if a == "empty" or a == "off" or a == "carry" then
         clear(char)
         return
     end
@@ -247,6 +290,11 @@ Run:BindToRenderStep("StandDisplay", Enum.RenderPriority.Camera.Value + 1, funct
                 s = swap
                 live[char] = s
             end
+            local dash = char:GetAttribute("DashDirection")
+            if dash and not s.dashing and dash:Dot(root.CFrame.LookVector) > 0.72 then
+                s.dashAt = now
+            end
+            s.dashing = dash
             s.guarding = char:GetAttribute("Guard")
             s.down = hum.PlatformStand
             s.staggered = char:GetAttribute("Staggered")
